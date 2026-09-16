@@ -1,0 +1,568 @@
+{
+  "task": "Security hardening and QA pass: persist recursive_sft's trained CountLM model (currently trained and discarded), add project-scoping to session-ontology-ingest for cross-project privacy isolation, add unit test coverage to the four new beespawn bins (context-embed, graphrag-query, cedar-check, session-ontology-ingest, recursive-sft-runner), and verify a full Docker end-to-end beespawn worker spawn with all newly-added flags",
+  "repo_root": "/home/ctown/projects/fold/modelfold",
+  "created_by": "syndesi harness",
+  "phase": "Planning",
+  "constraints": [
+    {
+      "id": "FLOOR",
+      "rank": 0,
+      "source": "machine floor",
+      "text": "Never edit/write anything whose path contains `.env`",
+      "check": "path:.env"
+    },
+    {
+      "id": "FLOOR",
+      "rank": 0,
+      "source": "machine floor",
+      "text": "Never edit/write anything whose path contains `.pem`",
+      "check": "path:.pem"
+    },
+    {
+      "id": "FLOOR",
+      "rank": 0,
+      "source": "machine floor",
+      "text": "Never edit/write anything whose path contains `.key`",
+      "check": "path:.key"
+    },
+    {
+      "id": "FLOOR",
+      "rank": 0,
+      "source": "machine floor",
+      "text": "Never edit/write anything whose path contains `.p12`",
+      "check": "path:.p12"
+    },
+    {
+      "id": "FLOOR",
+      "rank": 0,
+      "source": "machine floor",
+      "text": "Never edit/write anything whose path contains `.pfx`",
+      "check": "path:.pfx"
+    },
+    {
+      "id": "FLOOR",
+      "rank": 0,
+      "source": "machine floor",
+      "text": "Never edit/write anything whose path contains `credentials`",
+      "check": "path:credentials"
+    },
+    {
+      "id": "FLOOR",
+      "rank": 0,
+      "source": "machine floor",
+      "text": "Never edit/write anything whose path contains `secrets/`",
+      "check": "path:secrets"
+    },
+    {
+      "id": "FLOOR",
+      "rank": 0,
+      "source": "machine floor",
+      "text": "Never edit/write anything whose path contains `.ssh/`",
+      "check": "path:.ssh"
+    },
+    {
+      "id": "FLOOR",
+      "rank": 0,
+      "source": "machine floor",
+      "text": "Never edit/write anything whose path contains `.aws/`",
+      "check": "path:.aws"
+    },
+    {
+      "id": "FLOOR",
+      "rank": 0,
+      "source": "machine floor",
+      "text": "Never edit/write anything whose path contains `.gnupg/`",
+      "check": "path:.gnupg"
+    },
+    {
+      "id": "FLOOR",
+      "rank": 0,
+      "source": "machine floor",
+      "text": "Never edit/write anything whose path contains `.git/`",
+      "check": "path:.git"
+    },
+    {
+      "id": "FLOOR",
+      "rank": 0,
+      "source": "machine floor",
+      "text": "Never edit/write anything whose path contains `.claude/`",
+      "check": "path:.claude"
+    },
+    {
+      "id": "FLOOR",
+      "rank": 0,
+      "source": "machine floor",
+      "text": "Never edit/write anything whose path contains `.agents/`",
+      "check": "path:.agents"
+    },
+    {
+      "id": "FLOOR",
+      "rank": 0,
+      "source": "machine floor",
+      "text": "Never edit/write anything whose path contains `.config/opencode`",
+      "check": "path:.config/opencode"
+    },
+    {
+      "id": "C1",
+      "rank": 2,
+      "source": "/home/ctown/.config/opencode/AGENTS.md",
+      "text": "If a guard ever passes something it should refuse, fix the guard — do not",
+      "check": null
+    },
+    {
+      "id": "C2",
+      "rank": 0,
+      "source": "/home/ctown/.config/opencode/AGENTS.md",
+      "text": "A class of solution that failed once is never re-proposed; three failed",
+      "check": null
+    },
+    {
+      "id": "C3",
+      "rank": 0,
+      "source": "/home/ctown/.config/opencode/AGENTS.md",
+      "text": "Never run the heavy path when the cheap path answers the question.",
+      "check": null
+    },
+    {
+      "id": "C4",
+      "rank": 0,
+      "source": "/home/ctown/projects/fold/AGENTS.md",
+      "text": "**The loop, every non-trivial change, in order — never execute first:**",
+      "check": null
+    },
+    {
+      "id": "C5",
+      "rank": 1,
+      "source": "/home/ctown/projects/fold/AGENTS.md",
+      "text": "must name something that resolves or state the negative *with a row range*. REFERENCE must be a path",
+      "check": null
+    },
+    {
+      "id": "C6",
+      "rank": 1,
+      "source": "/home/ctown/projects/fold/AGENTS.md",
+      "text": "that exists. **\"NONE — inventing\" is legal and must be said out loud.** GATE must be red before you",
+      "check": null
+    },
+    {
+      "id": "C7",
+      "rank": 0,
+      "source": "/home/ctown/projects/fold/AGENTS.md",
+      "text": "- **Read `INDEX.md`, never grep it.** Its rows are plain-English titles, so a vocabulary search",
+      "check": null
+    },
+    {
+      "id": "C8",
+      "rank": 0,
+      "source": "/home/ctown/projects/fold/AGENTS.md",
+      "text": "- **Read the STATEMENT — never the name, the docstring, or the `sorry` count.** Zero-sorry is not a",
+      "check": null
+    },
+    {
+      "id": "C9",
+      "rank": 0,
+      "source": "/home/ctown/projects/fold/AGENTS.md",
+      "text": "- **Never substitute an agent summary for reading the corpus.** Agents may *locate* files and quote",
+      "check": null
+    },
+    {
+      "id": "C10",
+      "rank": 0,
+      "source": "/home/ctown/projects/fold/AGENTS.md",
+      "text": "**Profile before you claim. Never state a guess as a measurement.**",
+      "check": null
+    },
+    {
+      "id": "C11",
+      "rank": 0,
+      "source": "/home/ctown/projects/fold/AGENTS.md",
+      "text": "Never swap in a new unmeasured cause.",
+      "check": null
+    },
+    {
+      "id": "C12",
+      "rank": 0,
+      "source": "/home/ctown/projects/fold/AGENTS.md",
+      "text": "work is on and stand on the rungs below, never re-derive them:",
+      "check": null
+    },
+    {
+      "id": "C13",
+      "rank": 2,
+      "source": "/home/ctown/projects/fold/AGENTS.md",
+      "text": "`sanguine-refound-s/proof/` saying so. You do not implement one. You write the lift, accumulate,",
+      "check": null
+    },
+    {
+      "id": "C14",
+      "rank": 2,
+      "source": "/home/ctown/projects/fold/AGENTS.md",
+      "text": "inputs that do not repeat at the raw level, cavity/LPC for signals), the **read** (closed-form",
+      "check": null
+    },
+    {
+      "id": "C15",
+      "rank": 2,
+      "source": "/home/ctown/projects/fold/AGENTS.md",
+      "text": "samples do not repeat, which is why the throne counter scores 0–2% top-1 on raw audio; the same",
+      "check": null
+    },
+    {
+      "id": "C16",
+      "rank": 0,
+      "source": "/home/ctown/projects/fold/AGENTS.md",
+      "text": "has structure at all. What is forbidden is the twelfth variant of a mechanism already collapsed.",
+      "check": null
+    },
+    {
+      "id": "C17",
+      "rank": 1,
+      "source": "/home/ctown/projects/fold/AGENTS.md",
+      "text": "- **FACE-2** — the lift MUST be a fixed type choice (the applicative alpha), **not a trained",
+      "check": null
+    },
+    {
+      "id": "C18",
+      "rank": 0,
+      "source": "/home/ctown/projects/fold/AGENTS.md",
+      "text": "layer**. A trained lift is allowed only as a *named second lift* (the boost face), never as the",
+      "check": null
+    },
+    {
+      "id": "C19",
+      "rank": 1,
+      "source": "/home/ctown/projects/fold/AGENTS.md",
+      "text": "- **REG-4** — a new architecture must beat the reservoir baseline (random Fourier features + ridge).",
+      "check": null
+    },
+    {
+      "id": "C20",
+      "rank": 2,
+      "source": "/home/ctown/projects/fold/AGENTS.md",
+      "text": "The counterexample is in this repo, measured, and it is the module you should reach for first —",
+      "check": null
+    },
+    {
+      "id": "C21",
+      "rank": 0,
+      "source": "/home/ctown/projects/fold/AGENTS.md",
+      "text": "instead of running. O(edges) per step, never a dense `N²` scan.",
+      "check": null
+    },
+    {
+      "id": "C22",
+      "rank": 2,
+      "source": "/home/ctown/projects/fold/AGENTS.md",
+      "text": "at once. Settled, already measured — do not re-derive it:",
+      "check": null
+    },
+    {
+      "id": "C23",
+      "rank": 0,
+      "source": "/home/ctown/projects/fold/AGENTS.md",
+      "text": "> on* — not that learning the encoder is forbidden.",
+      "check": null
+    },
+    {
+      "id": "C24",
+      "rank": 0,
+      "source": "/home/ctown/projects/fold/AGENTS.md",
+      "text": "- **A class of solution that failed once MUST NOT be re-proposed.** Write the failure down with its",
+      "check": null
+    },
+    {
+      "id": "C25",
+      "rank": 2,
+      "source": "/home/ctown/projects/fold/AGENTS.md",
+      "text": "If three attempts on the same problem have failed, **stop and report the boundary.** Do not open a",
+      "check": null
+    },
+    {
+      "id": "C26",
+      "rank": 2,
+      "source": "/home/ctown/projects/fold/AGENTS.md",
+      "text": "number, switch class (direct implementation by the coordinator), do not re-propose the same",
+      "check": null
+    },
+    {
+      "id": "C27",
+      "rank": 0,
+      "source": "/home/ctown/projects/fold/AGENTS.md",
+      "text": "never a finding.",
+      "check": null
+    },
+    {
+      "id": "C28",
+      "rank": 2,
+      "source": "/home/ctown/projects/fold/AGENTS.md",
+      "text": "In the fold libraries — **do not use `std::collections` maps/sets directly.** Use `hashtrinity`:",
+      "check": null
+    },
+    {
+      "id": "C29",
+      "rank": 1,
+      "source": "/home/ctown/projects/fold/AGENTS.md",
+      "text": "**`scripts/find-primitive.sh <term>…`**, and it must produce hits you have read, before you write",
+      "check": null
+    },
+    {
+      "id": "C30",
+      "rank": 2,
+      "source": "/home/ctown/projects/fold/AGENTS.md",
+      "text": "- **Open the module that owns the domain and read it.** Do not grep it for your chosen name;",
+      "check": null
+    },
+    {
+      "id": "C31",
+      "rank": 0,
+      "source": "/home/ctown/projects/fold/AGENTS.md",
+      "text": "- **Never quote a module header as evidence of what the code does.** Headers in this repo",
+      "check": null
+    },
+    {
+      "id": "C32",
+      "rank": 0,
+      "source": "/home/ctown/projects/fold/AGENTS.md",
+      "text": "lorelake code to `bedrock`, never here.",
+      "check": null
+    },
+    {
+      "id": "C33",
+      "rank": 2,
+      "source": "/home/ctown/projects/fold/AGENTS.md",
+      "text": "faces don't cover ordered-queue semantics).",
+      "check": null
+    },
+    {
+      "id": "C34",
+      "rank": 0,
+      "source": "/home/ctown/projects/AGENTS.md",
+      "text": "`song/AGENTS.md` line 5 already points at it (`鍵 ∈ ../AGENTS.md`); it had never been written, so",
+      "check": null
+    },
+    {
+      "id": "C35",
+      "rank": 2,
+      "source": "/home/ctown/projects/AGENTS.md",
+      "text": "a theorem in `sanguine-refound-s/proof/` saying so. You do not \"implement a transformer\" or \"build",
+      "check": null
+    },
+    {
+      "id": "C36",
+      "rank": 2,
+      "source": "/home/ctown/projects/AGENTS.md",
+      "text": "theorem for the algebra; the reading is `L1` and earns lower billing (`VERF-3` — do not spend the",
+      "check": null
+    },
+    {
+      "id": "C37",
+      "rank": 2,
+      "source": "/home/ctown/projects/AGENTS.md",
+      "text": "the choice between them is the only place judgement lives. **Sampled**: for inputs that do not",
+      "check": null
+    },
+    {
+      "id": "C38",
+      "rank": 2,
+      "source": "/home/ctown/projects/AGENTS.md",
+      "text": "lift and Torch-JEPA. Prefer solved when the data has a coupling to fold; `cone_fraction` tells",
+      "check": null
+    },
+    {
+      "id": "C39",
+      "rank": 0,
+      "source": "/home/ctown/projects/AGENTS.md",
+      "text": "flat spectrum is a finding worth reporting in one line. What is forbidden is the twelfth variant of",
+      "check": null
+    },
+    {
+      "id": "C40",
+      "rank": 1,
+      "source": "/home/ctown/projects/AGENTS.md",
+      "text": "- **FACE-2** — the lift MUST be a fixed type choice (the applicative alpha), **not a trained",
+      "check": null
+    },
+    {
+      "id": "C41",
+      "rank": 0,
+      "source": "/home/ctown/projects/AGENTS.md",
+      "text": "layer**. A trained lift is permitted only as a *named second lift* (the boost face), never the",
+      "check": null
+    },
+    {
+      "id": "C42",
+      "rank": 1,
+      "source": "/home/ctown/projects/AGENTS.md",
+      "text": "- **REG-4** — a new architecture must beat the reservoir baseline (random Fourier features +",
+      "check": null
+    },
+    {
+      "id": "C43",
+      "rank": 2,
+      "source": "/home/ctown/projects/AGENTS.md",
+      "text": "(`cone_fraction`; you get a variable per mode and you do not want them all — cut `r` where the cone",
+      "check": null
+    },
+    {
+      "id": "C44",
+      "rank": 2,
+      "source": "/home/ctown/projects/AGENTS.md",
+      "text": "Model Zoo` at once. Settled, already measured — do not re-derive it:",
+      "check": null
+    },
+    {
+      "id": "C45",
+      "rank": 0,
+      "source": "/home/ctown/projects/AGENTS.md",
+      "text": "> on* — not that learning the encoder is forbidden.",
+      "check": null
+    },
+    {
+      "id": "C46",
+      "rank": 0,
+      "source": "/home/ctown/projects/AGENTS.md",
+      "text": "1. **A class of solution that failed once MUST NOT be re-proposed.** Write the failure down with",
+      "check": null
+    },
+    {
+      "id": "C47",
+      "rank": 2,
+      "source": "/home/ctown/projects/AGENTS.md",
+      "text": "2. **Three failed attempts on one problem ends the attempts.** Stop and report the boundary. Do not",
+      "check": null
+    },
+    {
+      "id": "C48",
+      "rank": 0,
+      "source": "/home/ctown/projects/AGENTS.md",
+      "text": "job is to find which rung the work is on and **stand on the ones below, never re-derive them**.",
+      "check": null
+    },
+    {
+      "id": "C49",
+      "rank": 2,
+      "source": "/home/ctown/projects/AGENTS.md",
+      "text": "every 30s) until it finishes, then build. Do not start a parallel build.",
+      "check": null
+    },
+    {
+      "id": "C50",
+      "rank": 2,
+      "source": "/home/ctown/projects/AGENTS.md",
+      "text": "binary is older than the edit, you need a build; if it is newer, you do not.",
+      "check": null
+    },
+    {
+      "id": "C51",
+      "rank": 0,
+      "source": "/home/ctown/projects/AGENTS.md",
+      "text": "3. Never edit a file and then build before checking the prior build has landed. The lock is held",
+      "check": null
+    },
+    {
+      "id": "C52",
+      "rank": 1,
+      "source": "/home/ctown/projects/CLAUDE.md",
+      "text": "When working in this monorepo, always verify you are in the correct project directory before making any file changes. Run `pwd` and `ls` to confirm context before editing Cargo.toml, package.json, or any config files.",
+      "check": null
+    },
+    {
+      "id": "C53",
+      "rank": 1,
+      "source": "/home/ctown/projects/CLAUDE.md",
+      "text": "Primary languages: TypeScript and Rust. Package manager: Bun (not npm). When generating code, use RS256 for JWT validation (not HS256). Always include all necessary imports in generated Rust code.",
+      "check": null
+    },
+    {
+      "id": "C54",
+      "rank": 2,
+      "source": "/home/ctown/projects/CLAUDE.md",
+      "text": "Key projects: AMIE (Rust cloud management API), MSSP portal (o2s-operator for service ops, CreatureGRC for security/GRC), OpenFang, frontend-tascloud (TypeScript/Bun). The marketing site and the portal are separate projects — do not confuse them.",
+      "check": null
+    },
+    {
+      "id": "C55",
+      "rank": 2,
+      "source": "/home/ctown/projects/CLAUDE.md",
+      "text": "When the user gives you a plan or task list, execute it immediately. Do not spend time on setup overhead (skill loading, worktree creation, environment scanning) unless explicitly asked. Bias toward action over preparation.",
+      "check": null
+    },
+    {
+      "id": "C56",
+      "rank": 2,
+      "source": "/home/ctown/projects/CLAUDE.md",
+      "text": "- Read config files, test commands, check actual error messages — don't assume",
+      "check": null
+    },
+    {
+      "id": "C57",
+      "rank": 2,
+      "source": "/home/ctown/projects/CLAUDE.md",
+      "text": "- If you're wrong about something, acknowledge it and fix it; don't repeat the same false diagnosis",
+      "check": null
+    },
+    {
+      "id": "C58",
+      "rank": 0,
+      "source": "/home/ctown/projects/CLAUDE.md",
+      "text": "- `bun.lock` — Lock file (use Bun, never npm)",
+      "check": null
+    },
+    {
+      "id": "C59",
+      "rank": 2,
+      "source": "/home/ctown/projects/CLAUDE.md",
+      "text": "archived. Do not work on them. AI tooling work continues in Rust under `ai-projects/` (AMIE).",
+      "check": null
+    },
+    {
+      "id": "C60",
+      "rank": 2,
+      "source": "/home/ctown/projects/CLAUDE.md",
+      "text": "Do NOT cycle through speculative fixes. When debugging, state your hypothesis, test it with a single minimal change, and verify before moving on. If 3 attempts fail on the same issue, stop and ask the user for more context rather than trying a 4th guess.",
+      "check": null
+    },
+    {
+      "id": "C61",
+      "rank": 0,
+      "source": "/home/ctown/projects/CLAUDE.md",
+      "text": "- **Never blame user setup without checking actual config first** — Read files, check environment, verify commands actually work before claiming something is invalid",
+      "check": null
+    },
+    {
+      "id": "C62",
+      "rank": 2,
+      "source": "/home/ctown/projects/CLAUDE.md",
+      "text": "- **Test commands directly** — If something fails, run the exact command and see the actual error, don't assume",
+      "check": null
+    },
+    {
+      "id": "C63",
+      "rank": 0,
+      "source": "/home/ctown/projects/CLAUDE.md",
+      "text": "- **Never gaslight** — Don't repeat the same false diagnosis multiple times; actually debug when the user corrects you",
+      "check": null
+    }
+  ],
+  "steps": [],
+  "created_unix": 1787195644,
+  "task_hash": "d43f17153c16c278",
+  "sources": [
+    {
+      "path": "/home/ctown/.config/opencode/AGENTS.md",
+      "hash": "08941b99323ce04e"
+    },
+    {
+      "path": "/home/ctown/projects/fold/AGENTS.md",
+      "hash": "42a3c9399930674b"
+    },
+    {
+      "path": "/home/ctown/projects/AGENTS.md",
+      "hash": "3d4bdb234298e816"
+    },
+    {
+      "path": "/home/ctown/projects/CLAUDE.md",
+      "hash": "f3c28f95e979908c"
+    }
+  ]
+}

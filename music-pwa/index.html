@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#10131c" />
+  <title>fold music studio</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="masthead">
+    <div class="brand-mark" aria-hidden="true">f/</div>
+    <div>
+      <p class="eyebrow">fold music studio</p>
+      <h1>Make a song before you read a manual.</h1>
+      <p class="subtitle">Tap a chord. Hear the idea. Keep the good bits.</p>
+    </div>
+    <div class="audio-badge" id="audio-status">sound is off</div>
+  </header>
+
+  <main>
+    <section class="studio-card" aria-labelledby="play-heading">
+      <div class="studio-toolbar">
+        <div>
+          <p class="eyebrow">01 / play</p>
+          <h2 id="play-heading">Find a feeling</h2>
+        </div>
+        <div class="controls" aria-label="Studio controls">
+          <label class="range-control" for="tempo">
+            <span>tempo <output id="tempo-value">96</output> BPM</span>
+            <input id="tempo" type="range" min="60" max="160" value="96" />
+          </label>
+          <label class="range-control" for="volume">
+            <span>level <output id="volume-value">70</output>%</span>
+            <input id="volume" type="range" min="0" max="100" value="70" />
+          </label>
+          <button id="audio-start" class="button quiet">Turn sound on</button>
+        </div>
+      </div>
+
+      <div class="now-playing" aria-live="polite">
+        <span class="now-label">playing</span>
+        <strong id="now-playing">Pick a chord</strong>
+        <span id="beat-status">Your first idea is one tap away.</span>
+      </div>
+
+      <div class="pad-grid" id="chord-pads" aria-label="Chord pads">
+        <button class="chord-pad" data-chord="C" data-key="A"><strong>C</strong><kbd>A</kbd><span>home</span></button>
+        <button class="chord-pad" data-chord="Am" data-key="S"><strong>Am</strong><kbd>S</kbd><span>soft</span></button>
+        <button class="chord-pad" data-chord="F" data-key="D"><strong>F</strong><kbd>D</kbd><span>warm</span></button>
+        <button class="chord-pad" data-chord="G" data-key="F"><strong>G</strong><kbd>F</kbd><span>lift</span></button>
+        <button class="chord-pad" data-chord="Em" data-key="G"><strong>Em</strong><kbd>G</kbd><span>moody</span></button>
+        <button class="chord-pad" data-chord="Dm" data-key="H"><strong>Dm</strong><kbd>H</kbd><span>deep</span></button>
+        <button class="chord-pad" data-chord="E" data-key="J"><strong>E</strong><kbd>J</kbd><span>bright</span></button>
+        <button class="chord-pad" data-chord="Gm" data-key="K"><strong>Gm</strong><kbd>K</kbd><span>night</span></button>
+      </div>
+
+      <div class="custom-chord">
+        <label for="chord-text">Or name your own chord</label>
+        <div class="custom-row">
+          <input id="chord-text" type="text" placeholder="C, Am, F#m" autocomplete="off" spellcheck="false" />
+          <button id="play" class="button quiet">Play chord</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="studio-card take-card" aria-labelledby="take-heading">
+      <div class="section-heading">
+        <div>
+          <p class="eyebrow">02 / shape it</p>
+          <h2 id="take-heading">Your take</h2>
+        </div>
+        <span class="take-count" id="take-count">0 chords</span>
+      </div>
+      <div class="timeline" id="timeline" aria-live="polite">
+        <p class="empty-state">Your chords will land here. Turn on record if you want to capture the pauses between taps.</p>
+      </div>
+      <div class="take-actions">
+        <button id="record" class="button primary">Record take</button>
+        <button id="play-take" class="button quiet">Play take</button>
+        <button id="export-take" class="button quiet">Export take</button>
+        <button id="clear-take" class="text-button">Clear</button>
+      </div>
+      <p class="hint" id="record-hint">Tap chords in any order. Record keeps your timing; without it, each tap becomes one beat.</p>
+    </section>
+
+    <section class="studio-card mic-card" aria-labelledby="capture-heading">
+      <div class="section-heading">
+        <div>
+          <p class="eyebrow">04 / capture</p>
+          <h2 id="capture-heading">Capture a performance</h2>
+        </div>
+        <span class="mic-timer" id="mic-timer">00:00</span>
+      </div>
+      <p class="section-intro">Use your microphone when the idea is ready. Your browser asks for permission and keeps the recording on this device.</p>
+      <div class="mic-actions">
+        <button id="mic-record" class="button primary">Record microphone</button>
+        <audio id="mic-playback" controls hidden></audio>
+        <a id="mic-download" class="button quiet" hidden>Download audio</a>
+      </div>
+      <p class="hint" id="mic-status">No performance recorded yet.</p>
+    </section>
+
+    <section class="studio-card ideas-card" aria-labelledby="ideas-heading">
+      <div class="section-heading">
+        <div>
+          <p class="eyebrow">03 / keep going</p>
+          <h2 id="ideas-heading">Try next</h2>
+        </div>
+        <span class="source-pill" id="prediction-source">local ideas</span>
+      </div>
+      <p class="section-intro">The fold can replace these with corpus-backed suggestions when you connect it below.</p>
+      <div class="suggestions" id="candidates" aria-live="polite"></div>
+    </section>
+
+    <details class="advanced">
+      <summary>Connect the fold engine (optional)</summary>
+      <div class="advanced-grid">
+        <div>
+          <p class="eyebrow">foldmusicd</p>
+          <label for="server-url">HTTP endpoint</label>
+          <input id="server-url" type="text" value="http://127.0.0.1:7878" spellcheck="false" />
+          <button id="connect" class="button quiet">Connect &amp; ping</button>
+          <pre id="server-status">not connected; local play still works</pre>
+        </div>
+        <div>
+          <p class="eyebrow">live companion</p>
+          <label for="osc-url">fold-osc-server WebSocket</label>
+          <input id="osc-url" type="text" value="ws://127.0.0.1:8081/" spellcheck="false" />
+          <button id="osc-connect" class="button quiet">Subscribe</button>
+          <ol id="osc-events"><li class="empty">no events yet</li></ol>
+        </div>
+      </div>
+    </details>
+
+    <footer>
+      <span>One tap to sound. No account. No server required.</span>
+      <span>fold-native prediction is an optional upgrade.</span>
+    </footer>
+  </main>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>

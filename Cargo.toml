@@ -1,0 +1,258 @@
+[package]
+name = "modelfold"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "The ML primitives of x = B/U — emit (GPU kernel-gen), carrier (quantization), and the fold (closed-form training) — standing on the hashtrinity Table. The reusable substrate a serving application composes."
+
+# Rust Implementation Standard clause 4.2 / Annex E.2. The gates read this field to
+# decide which controls apply; a crate with no profile has no controls above the L1 floor.
+[package.metadata]
+x-rust-standard-profile = "L2"
+
+[lints.rust]
+missing_docs = "warn"
+
+[dependencies]
+hashtrinity = { git = "https://gitlab.tas.twn.network/twn/ptyktos/hashtrinity.git", branch = "main", default-features = false, features = ["codec", "compress", "syntax", "derive", "hex", "base64", "syncfold"] }
+rayon = "1.12"
+libc = "0.2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+transcode = { git = "https://gitlab.tas.twn.network/twn/ptyktos/transcode.git", branch = "main" }
+cast-cli-macro = { path = "cast-cli-macro" }
+# parquet/arrow: OPTIONAL and behind the `mrnet` feature, deliberately NOT a dev-dependency.
+# Cargo charges dev-deps to every example, and this crate has ~100 of them — the same trap the
+# bedrock note below records. Only a build that asks for `--features mrnet` pays for arrow.
+parquet = { version = "54", default-features = false, features = ["arrow", "snap", "zstd"], optional = true }
+arrow-array = { version = "54", optional = true }
+arrow-schema = { version = "54", optional = true }
+# subsumed into hashtrinity::crypto
+
+[dev-dependencies]
+fontdue = "0.9"
+# bedrock is NOT a dev-dependency here, and must not become one again. Cargo applies dev-deps to
+# every example, so the two files that wanted it (examples/ont.rs, examples/food_inspect.rs) were
+# charging bedrock's whole subtree to all ~100 of modelfold's examples. Measured on 10.0.63.10,
+# 2026-08-11: `cargo tree -p modelfold --edges normal` = 24 crates, `--edges normal,dev` = 215,
+# and `cargo tree -p bedrock --edges normal` = 205 of those. A 9x build for two files.
+# Their real home is now ont_tools/, an isolated [workspace] on the same pattern as bench_h2h/:
+#   cargo run -p modelfold-ont --bin ont
+#   cargo run -p modelfold-ont --bin food-inspect
+
+[features]
+default = ["codec"]
+# MRNet ingest: HuggingFace parquet with Array3D<float16> planes → medical::knee::SliceCache.
+# Optional + feature-gated so arrow is NOT charged to this crate's ~100 examples (see the
+# dev-dependency note above — the same trap, one aisle over).
+mrnet = ["dep:parquet", "dep:arrow-array", "dep:arrow-schema"]
+# The `.seed` store faces (Seal::pack/unpack, CountLM save/load, gptq chart serialization) that ride
+# hashtrinity's codec — the code guarded by `#[cfg(feature = "codec")]` in these modules. On by default.
+codec = []
+# The sovereign GPU runtime (src/gpu): dlopen Vulkan device + dispatch. The kernel-gen (simt/simt_nn)
+# stays always-on; this gates the runtime that dispatches it, and the emit examples that touch it.
+gpu = []
+# Dense checkpoint forwards used only as parity teachers during distillation. They are not the
+# fold-native serving path and remain off by default.
+vision-teachers = []
+# resize_h2h is transcode-only now (purecv dropped); builds directly with no feature gate.
+# Gate for examples/ont.rs and examples/food_inspect.rs only. Never enabled from here — those two
+# need `bedrock`, which is deliberately absent from this manifest (see [dev-dependencies]).
+# Build them from ont_tools/: `cargo run -p modelfold-ont --bin ont`.
+ont-tools = []
+# Gate for examples/voice_agent_bridge.rs only. Never enabled from here — that file needs
+# `appfold`, absent for the same reason `bedrock` is (see [dev-dependencies] above). Build it
+# from voice_tools/: `cargo run -p modelfold-voice --bin voice-agent-bridge`.
+voice-tools = []
+# These exploratory examples target APIs that are intentionally not part of the current public
+# surface. Keep them explicit so the workspace gate checks maintained examples by default.
+diagnostic-examples = []
+
+# `bench_h2h/` (`benchmarks/h2h`) is the head-to-head harness's real home: its `[[bin]] resize-h2h`
+# points back at this same file and builds it with transcode (the purecv baseline was dropped).
+# cargo auto-discovers `examples/*.rs`, so this file also builds from modelfold directly (transcode-only).
+# Build it as intended from benchmarks/h2h/: `cargo run -p modelfold-h2h --bin resize-h2h`.
+# (Its sibling vision_h2h.rs needs only modelfold + std, so it auto-discovers fine.)
+[[example]]
+name = "resize_h2h"
+
+# Same treatment as resize_h2h, for the same reason: cargo auto-discovers examples/*.rs, so these
+# two would still be built (and fail on the missing `bedrock`) even though the dev-dependency is
+# gone. Gated off here; ont_tools/ is where they build. The feature is never enabled from this
+# manifest — modelfold has no bedrock dependency to enable.
+[[example]]
+name = "ont"
+required-features = ["ont-tools"]
+
+[[example]]
+name = "food_inspect"
+required-features = ["ont-tools"]
+
+[[example]]
+name = "voice_agent_bridge"
+required-features = ["voice-tools"]
+
+[[example]]
+name = "select_face_demo"
+required-features = ["diagnostic-examples"]
+
+[[example]]
+name = "spectral_debug"
+required-features = ["diagnostic-examples"]
+
+[[example]]
+name = "verify_ridge"
+required-features = ["diagnostic-examples"]
+
+[[example]]
+name = "test_dct"
+required-features = ["diagnostic-examples"]
+
+[[example]]
+name = "rotor_capacity_sweep"
+required-features = ["diagnostic-examples"]
+
+[[example]]
+name = "inspect_bright_codes"
+required-features = ["diagnostic-examples"]
+
+[[example]]
+name = "qwen35_debug"
+required-features = ["diagnostic-examples"]
+
+[[example]]
+name = "rotor_forward_mode_check"
+required-features = ["diagnostic-examples"]
+
+[[example]]
+name = "qwen35_debug_shapes"
+required-features = ["diagnostic-examples"]
+
+[[example]]
+name = "ridge_quant_bench"
+required-features = ["diagnostic-examples"]
+
+[[example]]
+name = "rotor_rope_fold"
+required-features = ["diagnostic-examples"]
+
+[[example]]
+name = "single_patch_test"
+required-features = ["diagnostic-examples"]
+
+[[example]]
+name = "trace_denoise"
+required-features = ["diagnostic-examples"]
+
+[[example]]
+name = "trace_worst"
+required-features = ["diagnostic-examples"]
+
+[[example]]
+name = "inspect_cases"
+required-features = ["diagnostic-examples"]
+
+[[example]]
+name = "flow_fold"
+required-features = ["diagnostic-examples"]
+
+[[example]]
+name = "rsna_cache_build"
+required-features = ["diagnostic-examples"]
+
+[[example]]
+name = "rsna_run"
+required-features = ["diagnostic-examples"]
+
+[[example]]
+name = "check_code_mean"
+required-features = ["diagnostic-examples"]
+
+[[example]]
+name = "inspect_ridge"
+required-features = ["diagnostic-examples"]
+
+[[example]]
+name = "trace_pixels"
+required-features = ["diagnostic-examples"]
+
+[[example]]
+name = "debug_bad_codes"
+required-features = ["diagnostic-examples"]
+
+[[example]]
+name = "debug_bright_ridge"
+required-features = ["diagnostic-examples"]
+
+[[example]]
+name = "test_one_img"
+required-features = ["diagnostic-examples"]
+
+# Examples that dispatch on the GPU runtime (src/gpu) — gated on `gpu` so a featureless build
+# compiles the kernel-gen alone. The rest (foldtrain/countlm/foldnet_demo/… CPU folds) auto-discover.
+[[example]]
+name = "gemv_coop_bench"
+required-features = ["gpu"]
+
+[[example]]
+name = "moe_gemv_check"
+required-features = ["gpu"]
+
+[[example]]
+name = "moe_route_check"
+required-features = ["gpu"]
+
+[[example]]
+name = "gridsync_bench"
+required-features = ["gpu"]
+
+[[example]]
+name = "gemm"
+required-features = ["gpu"]
+
+[[example]]
+name = "simt_check"
+required-features = ["gpu"]
+
+[[example]]
+name = "simt_gemv"
+required-features = ["gpu"]
+
+[[example]]
+name = "simt_sass"
+required-features = ["gpu"]
+
+[[example]]
+name = "simt_overhead"
+required-features = ["gpu"]
+
+[[example]]
+name = "simt_nn_check"
+required-features = ["gpu"]
+
+[[example]]
+name = "ts_probe"
+required-features = ["gpu"]
+
+[[example]]
+name = "energy_bracket"
+required-features = ["gpu"]
+
+[[example]]
+name = "vk_coopmat_probe"
+required-features = ["gpu"]
+
+[[example]]
+name = "knee_mri"
+
+[[example]]
+name = "host_ptr_probe"
+required-features = ["gpu"]
+
+[[example]]
+name = "submit_latency"
+required-features = ["gpu"]
+
+[[example]]
+name = "mrnet_to_knee"
+required-features = ["mrnet"]
