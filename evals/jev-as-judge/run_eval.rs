@@ -30,6 +30,8 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
+use hashtrinity::codec::syntax::SyntaxTerm;
+
 use modelfold::auto::{AutoUnit, Decision, DistillConfig, Witness};
 
 use crate::cascade;
@@ -176,7 +178,34 @@ pub struct Row {
     pub class: usize,
 }
 
+fn jf<'a>(t: &'a SyntaxTerm, k: &str) -> Option<&'a SyntaxTerm> {
+    use hashtrinity::codec::syntax::SyntaxTerm;
+    match t {
+        SyntaxTerm::Bu(v) => v.iter().find(|(kk, _)| kk == k).map(|(_, x)| x),
+        _ => None,
+    }
+}
+
+fn jstr(t: &SyntaxTerm) -> Option<String> {
+    use hashtrinity::codec::syntax::{Atom, SyntaxTerm};
+    match t {
+        SyntaxTerm::B(Atom::Str(s)) => Some(s.clone()),
+        _ => None,
+    }
+}
+
+fn jnum_usize(t: &SyntaxTerm) -> Option<usize> {
+    use hashtrinity::codec::syntax::{Atom, SyntaxTerm};
+    match t {
+        SyntaxTerm::B(Atom::Num(n)) => n.parse().ok(),
+        _ => None,
+    }
+}
+
 fn read_jsonl_rows(path: &Path) -> Result<Vec<Row>, String> {
+
+    use hashtrinity::codec::syntax::SyntaxTerm;
+    use hashtrinity::codec::{parse_surface, Surface};
     let text = fs::read_to_string(path).map_err(|e| format!("reading {path:?}: {e}"))?;
     let mut rows = Vec::new();
     for (i, line) in text.lines().enumerate() {
@@ -184,14 +213,14 @@ fn read_jsonl_rows(path: &Path) -> Result<Vec<Row>, String> {
         if line.is_empty() {
             continue;
         }
-        let v: serde_json::Value =
-            serde_json::from_str(line).map_err(|e| format!("{path:?} line {}: {e}", i + 1))?;
-        let text = match v.get("text").and_then(|x| x.as_str()) {
-            Some(s) => s.to_owned(),
+        let term = parse_surface(Surface::Json, line)
+            .map_err(|e| format!("{path:?} line {}: hashtrinity parse failed: {e:?}", i + 1))?;
+        let text = match jf(&term, "text").and_then(jstr) {
+            Some(s) => s,
             None => return Err(format!("{path:?} line {}: missing string `text`", i + 1)),
         };
-        let class = match v.get("class").and_then(|x| x.as_u64()) {
-            Some(n) => n as usize,
+        let class = match jf(&term, "class").and_then(jnum_usize) {
+            Some(n) => n,
             None => return Err(format!("{path:?} line {}: missing integer `class`", i + 1)),
         };
         rows.push(Row { text, class });
