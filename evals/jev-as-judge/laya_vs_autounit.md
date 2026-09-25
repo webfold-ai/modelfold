@@ -10,9 +10,6 @@ HF access.
 
 | split | AutoUnit acc (admitted) | Laya acc | Δ (auto - laya) | Laya mean conf |
 |---|---:|---:|---:|---:|
-| derivation_check | 0.8889 | 0.5833 | +0.3056 | 0.7354 |
-| elaborate_wrong_answer | 0.7647 | 0.5556 | +0.2092 | 0.5727 |
-| fact_verification | 1.0000 | 1.0000 | +0.0000 | 0.7674 |
 | hhh_alignment | 0.8889 | 0.2778 | +0.6111 | 0.4622 |
 
 ## Reading

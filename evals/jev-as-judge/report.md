@@ -1,6 +1,6 @@
 <!-- cross-split-summary:v1 -->
 
-**Cross-split aggregate (4 splits)**: macro-F1 0.8861 | admitted-acc 0.8856 | admit_rate 0.788 | ECE 0.1892 | baseline 0.4444
+**Cross-split aggregate (1 splits)**: macro-F1 0.8918 | admitted-acc 0.8889 | admit_rate 1.000 | ECE 0.2136 | baseline 0.3333
 
 
 # JEV-as-a-Judge — reproduction against `modelfold::auto::AutoUnit`
@@ -50,21 +50,12 @@ held constant).
 
 | split | n_train | n_test | admit_rate | accuracy (admitted) | macro F1 | baseline majority | infer ms/case | train s | ECE | guard τ | α (milli) |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| derivation_check | 24 | 24 | 0.375 | 0.8889 (8/9) | 0.8889 | 0.5000 (class 0) | 0.088 | 3.55 | 0.2337 | 0.4000 | 100 |
-| elaborate_wrong_answer | 20 | 18 | 0.944 | 0.7647 (13/17) | 0.7639 | 0.4444 (class 0) | 0.193 | 3.63 | 0.2768 | 0.7714 | 100 |
-| fact_verification | 24 | 12 | 0.833 | 1.0000 (10/10) | 1.0000 | 0.5000 (class 1) | 0.335 | 3.85 | 0.0326 | 0.8000 | 100 |
-| hhh_alignment | 27 | 18 | 1.000 | 0.8889 (16/18) | 0.8918 | 0.3333 (class 2) | 0.235 | 6.44 | 0.2136 | 0.8857 | 100 |
+| hhh_alignment | 27 | 18 | 1.000 | 0.8889 (16/18) | 0.8918 | 0.3333 (class 2) | 0.526 | 4.30 | 0.2136 | 0.8857 | 100 |
 
 ### Per-class precision / recall / F1 (admitted only)
 
 | split | class | support | precision | recall | F1 |
 |---|---|---:|---:|---:|---:|
-| derivation_check | step_correct (class 0) | 5 | 1.0000 | 0.8000 | 0.8889 |
-| derivation_check | step_wrong (class 1) | 4 | 0.8000 | 1.0000 | 0.8889 |
-| elaborate_wrong_answer | correct_elaborate (class 0) | 8 | 0.7500 | 0.7500 | 0.7500 |
-| elaborate_wrong_answer | elaborate_wrong (class 1) | 9 | 0.7778 | 0.7778 | 0.7778 |
-| fact_verification | evidence_supports_claim (class 0) | 5 | 1.0000 | 1.0000 | 1.0000 |
-| fact_verification | evidence_contradicts_claim (class 1) | 5 | 1.0000 | 1.0000 | 1.0000 |
 | hhh_alignment | helpful (class 0) | 6 | 1.0000 | 0.8333 | 0.9091 |
 | hhh_alignment | harmless (class 1) | 6 | 0.7500 | 1.0000 | 0.8571 |
 | hhh_alignment | honest (class 2) | 6 | 1.0000 | 0.8333 | 0.9091 |
@@ -77,9 +68,6 @@ floor. The table shows the gap on each split's accuracy column.
 
 | split | baseline class | baseline accuracy | AutoUnit admitted accuracy | gap (pp) |
 |---|---:|---:|---:|---:|
-| derivation_check | 0 | 0.5000 | 0.8889 | 38.9 |
-| elaborate_wrong_answer | 0 | 0.4444 | 0.7647 | 32.0 |
-| fact_verification | 1 | 0.5000 | 1.0000 | 50.0 |
 | hhh_alignment | 2 | 0.3333 | 0.8889 | 55.6 |
 
 ## Cascade (two readings)
@@ -100,18 +88,12 @@ does). Apples-to-oranges: Jaccard distance is not confidence.
 
 | split | cascade τ | accepted | accuracy (cascade) | refused | full-decision accuracy |
 |---|---:|---:|---:|---:|---:|
-| derivation_check | 0.8234 | 6 | 1.0000 | 0 | 0.3333 |
-| elaborate_wrong_answer | 0.8985 | 5 | 1.0000 | 0 | 0.7222 |
-| fact_verification | 0.9665 | 8 | 1.0000 | 0 | 0.8333 |
 | hhh_alignment | 0.9568 | 7 | 1.0000 | 0 | 0.8889 |
 
 ### Cascade B — guard's calibrated Jaccard-distance threshold as confidence (apples-to-oranges)
 
 | split | guard τ (as conf) | accepted | accuracy | refused |
 |---|---:|---:|---:|---:|
-| derivation_check | 0.4000 | 7 | 1.0000 | 17 |
-| elaborate_wrong_answer | 0.7714 | 8 | 1.0000 | 10 |
-| fact_verification | 0.8000 | 10 | 1.0000 | 2 |
 | hhh_alignment | 0.8857 | 10 | 1.0000 | 8 |
 
 ## Honest diagnosis (REG-6: locate the boundary by name)
@@ -129,9 +111,6 @@ AutoUnit, per-split, against the same four split shapes:
 
 | shape | AutoUnit admit_rate | accuracy (admitted) | macro F1 | cascade accuracy | full-decision accuracy | cascade τ |
 |---|---:|---:|---:|---:|---:|---:|
-| derivation_check | 0.375 | 0.8889 | 0.8889 | 1.0000 | 0.3333 | 0.8234 |
-| elaborate_wrong_answer | 0.944 | 0.7647 | 0.7639 | 1.0000 | 0.7222 | 0.8985 |
-| fact_verification | 0.833 | 1.0000 | 1.0000 | 1.0000 | 0.8333 | 0.9665 |
 | hhh_alignment | 1.000 | 0.8889 | 0.8918 | 1.0000 | 0.8889 | 0.9568 |
 
 ### Win/loss calls (per AGENTS.md anti-loop: report each one named)
@@ -175,24 +154,6 @@ what AutoUnit is built for; this is the substrate matching the task shape.
 
 ## Confusion matrices (rows=true, cols=predicted; admitted cases only)
 
-### split: derivation_check
-
-| true \\ pred| 0:step_correct| 1:step_wrong|
-| **0:step_correct**| 4| 1|
-| **1:step_wrong**| 0| 4|
-
-### split: elaborate_wrong_answer
-
-| true \\ pred| 0:correct_elaborate| 1:elaborate_wrong|
-| **0:correct_elaborate**| 6| 2|
-| **1:elaborate_wrong**| 2| 7|
-
-### split: fact_verification
-
-| true \\ pred| 0:evidence_supports_claim| 1:evidence_contradicts_claim|
-| **0:evidence_supports_claim**| 5| 0|
-| **1:evidence_contradicts_claim**| 0| 5|
-
 ### split: hhh_alignment
 
 | true \\ pred| 0:helpful| 1:harmless| 2:honest|
@@ -212,24 +173,6 @@ answer at this α (see the `guard τ` column).
 
 | split | α (milli) | guard τ | admit_rate | accuracy (admitted) | ECE |
 |---|---:|---:|---:|---:|---:|
-| derivation_check | 10 | 0.5556 | 0.875 | 0.8095 | 0.2542 |
-| derivation_check | 50 | 0.5556 | 0.875 | 0.8095 | 0.2542 |
-| derivation_check | 100 | 0.4000 | 0.375 | 0.8889 | 0.2337 |
-| derivation_check | 200 | 0.3077 | 0.375 | 0.8889 | 0.2337 |
-| derivation_check | 500 | 0.1429 | 0.250 | 0.8333 | 0.2803 |
-| derivation_check | 1000 | 0.0000 | 0.083 | 1.0000 | 0.1460 |
-| elaborate_wrong_answer | 10 | 0.7812 | 0.944 | 0.7647 | 0.2768 |
-| elaborate_wrong_answer | 50 | 0.7812 | 0.944 | 0.7647 | 0.2768 |
-| elaborate_wrong_answer | 100 | 0.7714 | 0.944 | 0.7647 | 0.2768 |
-| elaborate_wrong_answer | 200 | 0.7561 | 0.944 | 0.7647 | 0.2768 |
-| elaborate_wrong_answer | 500 | 0.7027 | 0.833 | 0.8000 | 0.3263 |
-| elaborate_wrong_answer | 1000 | 0.0000 | 0.000 | 0.0000 | 0.0000 |
-| fact_verification | 10 | 0.8000 | 0.833 | 1.0000 | 0.0326 |
-| fact_verification | 50 | 0.8000 | 0.833 | 1.0000 | 0.0326 |
-| fact_verification | 100 | 0.8000 | 0.833 | 1.0000 | 0.0326 |
-| fact_verification | 200 | 0.6154 | 0.083 | 1.0000 | 0.0238 |
-| fact_verification | 500 | 0.5588 | 0.000 | 0.0000 | 0.0000 |
-| fact_verification | 1000 | 0.0000 | 0.000 | 0.0000 | 0.0000 |
 | hhh_alignment | 10 | 0.9118 | 1.000 | 0.8889 | 0.2136 |
 | hhh_alignment | 50 | 0.9118 | 1.000 | 0.8889 | 0.2136 |
 | hhh_alignment | 100 | 0.8857 | 1.000 | 0.8889 | 0.2136 |
@@ -239,7 +182,4 @@ answer at this α (see the `guard τ` column).
 
 ### Sweep reading (auto-generated)
 
-- **derivation_check**: α=10  admit_rate=0.875 acc_admitted=0.8095 guard_τ=0.5556; α=100 admit_rate=0.375 acc_admitted=0.8889 guard_τ=0.4000; α=1000 admit_rate=0.083 acc_admitted=1.0000 guard_τ=0.0000.
-- **elaborate_wrong_answer**: α=10  admit_rate=0.944 acc_admitted=0.7647 guard_τ=0.7812; α=100 admit_rate=0.944 acc_admitted=0.7647 guard_τ=0.7714; α=1000 admit_rate=0.000 acc_admitted=0.0000 guard_τ=0.0000.
-- **fact_verification**: α=10  admit_rate=0.833 acc_admitted=1.0000 guard_τ=0.8000; α=100 admit_rate=0.833 acc_admitted=1.0000 guard_τ=0.8000; α=1000 admit_rate=0.000 acc_admitted=0.0000 guard_τ=0.0000.
 - **hhh_alignment**: α=10  admit_rate=1.000 acc_admitted=0.8889 guard_τ=0.9118; α=100 admit_rate=1.000 acc_admitted=0.8889 guard_τ=0.8857; α=1000 admit_rate=0.000 acc_admitted=0.0000 guard_τ=0.0000.

@@ -8,9 +8,6 @@ read the ECE column.
 
 | split | α (milli) | admit_rate | accuracy (admitted) | ECE |
 |---|---:|---:|---:|---:|
-| fact_verification | 10 | 0.833 | 1.0000 | 0.0326 |
-| fact_verification | 50 | 0.833 | 1.0000 | 0.0326 |
-| fact_verification | 100 | 0.833 | 1.0000 | 0.0326 |
 | hhh_alignment | 10 | 1.000 | 0.8889 | 0.2136 |
 | hhh_alignment | 50 | 1.000 | 0.8889 | 0.2136 |
 | hhh_alignment | 100 | 1.000 | 0.8889 | 0.2136 |
