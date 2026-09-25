@@ -1,0 +1,12 @@
+{
+  "split": "fact_verification",
+  "n_test": 12,
+  "accuracy": 1.0,
+  "mean_confidence": 0.7673916666666667,
+  "wall_secs": 49.51543372600008,
+  "model": "english",
+  "criteria": [
+    "evidence_supports_claim",
+    "evidence_contradicts_claim"
+  ]
+}

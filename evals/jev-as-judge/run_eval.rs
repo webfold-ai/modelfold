@@ -233,7 +233,7 @@ pub struct Row {
     pub class: usize,
 }
 
-fn jf<'a>(t: &'a SyntaxTerm, k: &str) -> Option<&'a SyntaxTerm> {
+pub fn jf<'a>(t: &'a SyntaxTerm, k: &str) -> Option<&'a SyntaxTerm> {
     use hashtrinity::codec::SyntaxTerm;
     match t {
         SyntaxTerm::Bu(v) => v.iter().find(|(kk, _)| kk == k).map(|(_, x)| x),
@@ -241,7 +241,7 @@ fn jf<'a>(t: &'a SyntaxTerm, k: &str) -> Option<&'a SyntaxTerm> {
     }
 }
 
-fn jstr(t: &SyntaxTerm) -> Option<String> {
+pub fn jstr(t: &SyntaxTerm) -> Option<String> {
     use hashtrinity::codec::syntax::{Atom, SyntaxTerm};
     match t {
         SyntaxTerm::B(Atom::Str(s)) => Some(s.clone()),
@@ -793,7 +793,7 @@ pub fn run_one_split(bench_root: &Path, meta: &SplitMeta) -> Result<SplitResult,
 /// Expected Calibration Error over `M` equal-width bins of confidence. Same
 /// definition used by the literature; counted only over cases the guard
 /// admitted (deopts have no calibrated probability to score against).
-fn expected_calibration_error(rows: &[(f64, bool)], m: usize) -> f64 {
+pub fn expected_calibration_error(rows: &[(f64, bool)], m: usize) -> f64 {
     if rows.is_empty() {
         return 0.0;
     }

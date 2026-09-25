@@ -31,6 +31,8 @@ mod run_eval;
 mod cascade;
 #[path = "swot.rs"]
 mod swot;
+#[path = "laya_backend.rs"]
+mod laya_backend;
 
 use std::env;
 use std::fs;
@@ -304,6 +306,58 @@ fn main() {
     // ---- Append cross-split summary at the top of report.md ----
     if let Err(e) = append_cross_split_to_report(&bench_dir, &summary) {
         eprintln!("warn: cross-split summary not appended: {e}");
+    }
+
+    // ---- Laya vs AutoUnit regression comparison ----
+    // Reads `splits/<name>/{laya_outputs.jsonl,laya_summary.json}` (the
+    // pre-captured Laya decisions from `scripts/capture_laya.py`)
+    // and emits `laya_vs_autounit.{md,json}` next to `report.md`.
+    // The Python side runs once and lives outside the bench binary;
+    // the Rust side is hashtrinity-only.
+    let mut laya_pairs: Vec<(String, Vec<laya_backend::LayaCase>, laya_backend::LayaSummary, Vec<String>)> = Vec::new();
+    let mut missing: Vec<String> = Vec::new();
+    for split in &splits {
+        let split_name = split.name.clone();
+        let out_p = bench_dir.join("splits").join(&split_name).join("laya_outputs.jsonl");
+        let sum_p = bench_root()
+            .join("splits")
+            .join(&split_name)
+            .join("laya_summary.json");
+        if !out_p.exists() || !sum_p.exists() {
+            missing.push(split_name);
+            continue;
+        }
+        let class_names = split.class_names.clone();
+        match (
+            laya_backend::read_laya_outputs(&out_p),
+            laya_backend::read_laya_summary(&sum_p),
+        ) {
+            (Ok(cases), Ok(summary)) => laya_pairs.push((split_name, cases, summary, class_names)),
+            (Err(e), _) | (_, Err(e)) => {
+                eprintln!("warn: laya read failed for {}: {e}", split_name);
+            }
+        }
+    }
+    if !laya_pairs.is_empty() {
+        if let Err(e) =
+            laya_backend::write_laya_comparison(&bench_dir, &report_rows, &laya_pairs)
+        {
+            eprintln!("warn: laya_vs_autounit.* not written: {e}");
+        } else {
+            println!(
+                "laya_vs_autounit: wrote {{md,json}} across {} splits{}",
+                laya_pairs.len(),
+                if missing.is_empty() {
+                    String::new()
+                } else {
+                    format!(" (no laya capture for: {})", missing.join(", "))
+                }
+            );
+        }
+    } else {
+        println!(
+            "laya_vs_autounit: skipped — no splits with laya_outputs.jsonl on disk"
+        );
     }
 
     println!(

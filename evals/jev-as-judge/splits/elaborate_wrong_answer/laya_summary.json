@@ -1,0 +1,12 @@
+{
+  "split": "elaborate_wrong_answer",
+  "n_test": 18,
+  "accuracy": 0.5555555555555556,
+  "mean_confidence": 0.5726666666666665,
+  "wall_secs": 106.5249375580006,
+  "model": "english",
+  "criteria": [
+    "correct_elaborate",
+    "elaborate_wrong"
+  ]
+}
