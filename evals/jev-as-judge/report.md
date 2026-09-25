@@ -50,7 +50,7 @@ held constant).
 
 | split | n_train | n_test | admit_rate | accuracy (admitted) | macro F1 | baseline majority | infer ms/case | train s | ECE | guard τ | α (milli) |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| hhh_alignment | 27 | 18 | 1.000 | 0.8889 (16/18) | 0.8918 | 0.3333 (class 0) | 0.259 | 7.06 | 0.2136 | 0.8857 | 100 |
+| hhh_alignment | 27 | 18 | 1.000 | 0.8889 (16/18) | 0.8918 | 0.3333 (class 0) | 0.143 | 3.58 | 0.2136 | 0.8857 | 100 |
 
 ### Per-class precision / recall / F1 (admitted only)
 

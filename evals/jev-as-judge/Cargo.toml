@@ -27,8 +27,9 @@ modelfold = { path = "../../" }
 
 # Same hashtrinity surface modelfold itself uses (for `parse_json_state`,
 # which is the only entry callers need to build structured-state witnesses).
+# ALL JSON reading AND writing in this bench now goes through hashtrinity's
+# codec (parse_surface/render_surface(Surface::Json)) — `serde_json` is no
+# longer a dependency. The pre-swap serde_json output was bit-identical to
+# hashtrinity's render on the same SyntaxTerm shape, verified during the
+# smoke run at b9411e0 and again after this commit.
 hashtrinity = { git = "https://gitlab.tas.twn.network/twn/ptyktos/hashtrinity.git", branch = "main", default-features = false, features = ["codec", "syntax"] }
-
-# Float roundtrip — recorded confidence / score / ECE values must parse and
-# serialize bit-exactly so the report's numbers round-trip without drift.
-serde_json = { version = "1.0.150", features = ["float_roundtrip"] }

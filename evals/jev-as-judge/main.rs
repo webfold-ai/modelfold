@@ -211,7 +211,7 @@ fn main() {
     // ---- cases.ndjson — one JSON line per held-out test row ----
     // (SWOT row: High-impact opportunity. Pairs with `report.json` for
     // tooling that doesn't want to re-run the model.)
-    let all_cases: Vec<serde_json::Value> = report_rows
+    let all_cases: Vec<hashtrinity::codec::SyntaxTerm> = report_rows
         .iter()
         .flat_map(|r| r.cases.iter().cloned())
         .collect();

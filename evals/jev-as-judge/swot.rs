@@ -154,8 +154,8 @@ pub fn swot_matrix() -> SwotMatrix {
                      structurally satisfied because the SOTA cost is the denominator."
                         .into(),
                 on_this_bench: FeatureStatus::present(&[
-                    "auto/evals/jev-as-judge/run_eval.rs",
-                    "auto/evals/jev-as-judge/cascade.rs",
+                    "modelfold/evals/jev-as-judge/run_eval.rs",
+                    "modelfold/evals/jev-as-judge/cascade.rs",
                 ]),
                 impact: Impact::High,
                 closure: "Keep as-is; the head-to-head is honestly measured, not estimated.".into(),
@@ -170,9 +170,9 @@ pub fn swot_matrix() -> SwotMatrix {
                      reading paragraph per split."
                         .into(),
                 on_this_bench: FeatureStatus::present(&[
-                    "modelfold/src/auto/guard.rs",
-                    "auto/evals/jev-as-judge/run_eval.rs::alpha_sweep",
-                    "auto/evals/jev-as-judge/report.md (§ α sweep)",
+                    "modelfold/src/auto/witness.rs::guard::calibrate(…)",
+                    "modelfold/evals/jev-as-judge/run_eval.rs::alpha_sweep",
+                    "modelfold/evals/jev-as-judge/report.md (§ α sweep)",
                 ]),
                 impact: Impact::High,
                 closure: "Keep as-is; the sweep already shows the k≤n truncation rule working.".into(),
@@ -187,8 +187,8 @@ pub fn swot_matrix() -> SwotMatrix {
                      Provenance section."
                         .into(),
                 on_this_bench: FeatureStatus::present(&[
-                    "auto/evals/jev-as-judge/report.md (Provenance)",
-                    "auto/evals/jev-as-judge/Cargo.lock",
+                    "modelfold/evals/jev-as-judge/report.md (Provenance)",
+                    "modelfold/evals/jev-as-judge/Cargo.lock",
                 ]),
                 impact: Impact::High,
                 closure: "Keep as-is; the bench can be re-run by anyone with the directory.".into(),
@@ -203,8 +203,8 @@ pub fn swot_matrix() -> SwotMatrix {
                      side, the apples-to-oranges distinction is stated, neither is hidden."
                         .into(),
                 on_this_bench: FeatureStatus::present(&[
-                    "auto/evals/jev-as-judge/cascade.rs",
-                    "auto/evals/jev-as-judge/report.md (§ Cascade)",
+                    "modelfold/evals/jev-as-judge/cascade.rs",
+                    "modelfold/evals/jev-as-judge/report.md (§ Cascade)",
                 ]),
                 impact: Impact::Medium,
                 closure: "Keep as-is; honest reading is the substrate's load-bearing claim.".into(),
@@ -218,8 +218,8 @@ pub fn swot_matrix() -> SwotMatrix {
                      the easiest one."
                         .into(),
                 on_this_bench: FeatureStatus::present(&[
-                    "auto/evals/jev-as-judge/run_eval.rs::baseline_majority",
-                    "auto/evals/jev-as-judge/report.md (§ AutoUnit vs constant-majority)",
+                    "modelfold/evals/jev-as-judge/run_eval.rs::baseline_majority",
+                    "modelfold/evals/jev-as-judge/report.md (§ AutoUnit vs constant-majority)",
                 ]),
                 impact: Impact::Medium,
                 closure: "Keep as-is; the headline anti-loop rule requires this and we deliver it.".into(),
@@ -236,7 +236,7 @@ pub fn swot_matrix() -> SwotMatrix {
                      needed, and FACE-2 forbids it as the primary lift."
                         .into(),
                 on_this_bench: FeatureStatus::present(&[
-                    "auto/evals/jev-as-judge/report.md (Win/loss calls)",
+                    "modelfold/evals/jev-as-judge/report.md (Win/loss calls)",
                 ]),
                 impact: Impact::High,
                 closure:
@@ -253,7 +253,7 @@ pub fn swot_matrix() -> SwotMatrix {
                      guard trips. Disclosed as the named boundary, not papered over."
                         .into(),
                 on_this_bench: FeatureStatus::present(&[
-                    "auto/evals/jev-as-judge/report.md (derivation_check row)",
+                    "modelfold/evals/jev-as-judge/report.md (derivation_check row)",
                 ]),
                 impact: Impact::Medium,
                 closure:
@@ -270,8 +270,8 @@ pub fn swot_matrix() -> SwotMatrix {
                      Comparisons against the paper's exact numbers are structural, not numeric."
                         .into(),
                 on_this_bench: FeatureStatus::present(&[
-                    "auto/evals/jev-as-judge/splits/*/README.md",
-                    "auto/evals/jev-as-judge/report.md (Provenance)",
+                    "modelfold/evals/jev-as-judge/splits/*/README.md",
+                    "modelfold/evals/jev-as-judge/report.md (Provenance)",
                 ]),
                 impact: Impact::Medium,
                 closure:
@@ -288,7 +288,7 @@ pub fn swot_matrix() -> SwotMatrix {
                      is structurally satisfied (no spend = lower spend) but is NOT a measurement."
                         .into(),
                 on_this_bench: FeatureStatus::present(&[
-                    "auto/evals/jev-as-judge/report.md (Three columns)",
+                    "modelfold/evals/jev-as-judge/report.md (Three columns)",
                 ]),
                 impact: Impact::Medium,
                 closure:
@@ -306,8 +306,8 @@ pub fn swot_matrix() -> SwotMatrix {
                      Disclosed in `report.md`."
                         .into(),
                 on_this_bench: FeatureStatus::present(&[
-                    "auto/evals/jev-as-judge/cascade.rs",
-                    "auto/evals/jev-as-judge/report.md (Cascade)",
+                    "modelfold/evals/jev-as-judge/cascade.rs",
+                    "modelfold/evals/jev-as-judge/report.md (Cascade)",
                 ]),
                 impact: Impact::Low,
                 closure:
@@ -465,7 +465,7 @@ pub fn swot_matrix() -> SwotMatrix {
                      constructs its own DistillConfig), but adding live mutation would change that."
                         .into(),
                 on_this_bench: FeatureStatus::present(&[
-                    "auto/evals/jev-as-judge/run_eval.rs::alpha_sweep",
+                    "modelfold/evals/jev-as-judge/run_eval.rs::alpha_sweep",
                 ]),
                 impact: Impact::Low,
                 closure:
@@ -482,7 +482,7 @@ pub fn swot_matrix() -> SwotMatrix {
                      treat them as the JEV paper's splits."
                         .into(),
                 on_this_bench: FeatureStatus::present(&[
-                    "auto/evals/jev-as-judge/splits/*/README.md",
+                    "modelfold/evals/jev-as-judge/splits/*/README.md",
                 ]),
                 impact: Impact::Medium,
                 closure:
@@ -590,10 +590,18 @@ pub fn write_swot(bench_root: &Path) -> Result<String, String> {
 }
 
 // ----------------------------------------------------------------------
-// Manual JSON serialiser for `SwotMatrix` (the bench crate has serde_json
-// but not `serde` itself; building this by hand keeps the crate lean and
-// matches the small fixed shape of the matrix).
+// Manual JSON serialiser for `SwotMatrix`. hashtrinity's codec does the
+// work: we hand-build a `SyntaxTerm` (one object, one array of object
+// rows), then `render_surface(Surface::Json)` produces the JSON string.
+// No serde_json in this file.
 // ----------------------------------------------------------------------
+
+use hashtrinity::codec::render_surface;
+use hashtrinity::codec::Surface;
+
+fn render_json(term: &hashtrinity::codec::SyntaxTerm) -> String {
+    render_surface(term, Surface::Json)
+}
 
 fn quad_str(q: Quadrant) -> &'static str {
     match q {
@@ -619,38 +627,114 @@ fn indent(n: usize, s: &str) -> String {
         .join("\n")
 }
 
-fn fs_to_string(v: &FeatureStatus) -> serde_json::Value {
-    serde_json::json!({
-        "present": v.present,
-        "evidence_paths": v.evidence_paths,
-        "inferred_from": v.inferred_from,
-    })
+fn fs_to_string(v: &FeatureStatus) -> hashtrinity::codec::SyntaxTerm {
+    use hashtrinity::codec::syntax::Atom;
+    hashtrinity::codec::SyntaxTerm::Bu(vec![
+        ("present".into(), hashtrinity::codec::SyntaxTerm::B(Atom::Bool(v.present))),
+        (
+            "evidence_paths".into(),
+            hashtrinity::codec::SyntaxTerm::Fourth(
+                v.evidence_paths
+                    .iter()
+                    .map(|p| {
+                        hashtrinity::codec::SyntaxTerm::B(Atom::Str(p.clone()))
+                    })
+                    .collect(),
+            ),
+        ),
+        (
+            "inferred_from".into(),
+            hashtrinity::codec::SyntaxTerm::B(Atom::Str(v.inferred_from.clone())),
+        ),
+    ])
 }
 
-fn row_to_json(r: &SwotRow) -> serde_json::Value {
-    serde_json::json!({
-        "quadrant": quad_str(r.quadrant),
-        "name": r.name,
-        "detail": r.detail,
-        "on_this_bench": fs_to_string(&r.on_this_bench),
-        "impact": impact_str(r.impact),
-        "closure": r.closure,
-    })
+fn row_to_json(r: &SwotRow) -> hashtrinity::codec::SyntaxTerm {
+    hashtrinity::codec::SyntaxTerm::Bu(vec![
+        (
+            "quadrant".into(),
+            hashtrinity::codec::SyntaxTerm::B(hashtrinity::codec::syntax::Atom::Str(
+                quad_str(r.quadrant).to_string(),
+            )),
+        ),
+        (
+            "name".into(),
+            hashtrinity::codec::SyntaxTerm::B(hashtrinity::codec::syntax::Atom::Str(
+                r.name.clone(),
+            )),
+        ),
+        (
+            "detail".into(),
+            hashtrinity::codec::SyntaxTerm::B(hashtrinity::codec::syntax::Atom::Str(
+                r.detail.clone(),
+            )),
+        ),
+        (
+            "on_this_bench".into(),
+            fs_to_string(&r.on_this_bench),
+        ),
+        (
+            "impact".into(),
+            hashtrinity::codec::SyntaxTerm::B(hashtrinity::codec::syntax::Atom::Str(
+                impact_str(r.impact).to_string(),
+            )),
+        ),
+        (
+            "closure".into(),
+            hashtrinity::codec::SyntaxTerm::B(hashtrinity::codec::syntax::Atom::Str(
+                r.closure.clone(),
+            )),
+        ),
+    ])
 }
 
 fn swot_to_json(m: &SwotMatrix) -> Vec<u8> {
-    let upstream = serde_json::json!({
-        "name": m.upstream.name,
-        "url": m.upstream.url,
-        "local_copy": m.upstream.local_copy,
-    });
-    let rows: Vec<serde_json::Value> = m.rows.iter().map(row_to_json).collect();
-    let body = serde_json::json!({
-        "version": m.version,
-        "upstream": upstream,
-        "substrate": m.substrate,
-        "rows": rows,
-    });
-    let pretty = serde_json::to_string_pretty(&body).expect("matrix serialises");
-    indent(2, &pretty).into_bytes()
+    use hashtrinity::codec::syntax::Atom;
+    let upstream = hashtrinity::codec::SyntaxTerm::Bu(vec![
+        (
+            "name".into(),
+            hashtrinity::codec::SyntaxTerm::B(Atom::Str(m.upstream.name.to_string())),
+        ),
+        (
+            "url".into(),
+            hashtrinity::codec::SyntaxTerm::B(Atom::Str(m.upstream.url.to_string())),
+        ),
+        (
+            "local_copy".into(),
+            hashtrinity::codec::SyntaxTerm::B(Atom::Bool(m.upstream.local_copy)),
+        ),
+    ]);
+    let rows: Vec<hashtrinity::codec::SyntaxTerm> =
+        m.rows.iter().map(row_to_json).collect();
+    let body = hashtrinity::codec::SyntaxTerm::Bu(vec![
+        (
+            "version".into(),
+            hashtrinity::codec::SyntaxTerm::B(Atom::Num(m.version.to_string())),
+        ),
+        ("upstream".into(), upstream),
+        (
+            "substrate".into(),
+            hashtrinity::codec::SyntaxTerm::B(Atom::Str(m.substrate.clone())),
+        ),
+        (
+            "rows".into(),
+            hashtrinity::codec::SyntaxTerm::Fourth(rows),
+        ),
+    ]);
+    let pretty = render_obj_json_pretty(&body, 2);
+    pretty.into_bytes()
+}
+
+/// JSON renderer used by the SWOT writer: indent-aware pretty print.
+/// Calls into hashtrinity's codec (no serde_json, no Python, no reqwest).
+pub fn render_obj_json_pretty(
+    term: &hashtrinity::codec::SyntaxTerm,
+    indent_n: usize,
+) -> String {
+    let pad = " ".repeat(indent_n);
+    let base = render_json(term);
+    base.lines()
+        .map(|l| format!("{pad}{l}"))
+        .collect::<Vec<_>>()
+        .join("\n")
 }

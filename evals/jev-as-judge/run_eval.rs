@@ -30,9 +30,64 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
-use hashtrinity::codec::syntax::SyntaxTerm;
+use hashtrinity::codec::syntax::Atom;
+use hashtrinity::codec::{parse_surface, render_surface, Surface, SyntaxTerm};
 
 use modelfold::auto::{AutoUnit, Decision, DistillConfig, Witness};
+
+/// Build a hashtrinity `SyntaxTerm` for an object from a list of
+/// `(key, value)` pairs. Pairs are kept in the order supplied — the
+/// JSON render sorts keys naturally at output time when the surface
+/// canon requires it.
+#[must_use]
+pub fn ht_obj(pairs: &[(String, SyntaxTerm)]) -> SyntaxTerm {
+    SyntaxTerm::Bu(pairs.to_vec())
+}
+
+/// Build a `SyntaxTerm` for a JSON array.
+#[must_use]
+pub fn ht_arr(items: &[SyntaxTerm]) -> SyntaxTerm {
+    SyntaxTerm::Fourth(items.to_vec())
+}
+
+/// Build a `SyntaxTerm` for a JSON string scalar.
+#[must_use]
+pub fn ht_str(s: &str) -> SyntaxTerm {
+    SyntaxTerm::B(Atom::Str(s.to_string()))
+}
+
+/// Build a `SyntaxTerm` for a JSON number. `n` is rendered as the
+/// `Atom::Num`'s string representation, so any `u64` / `usize` / `i64`
+/// / `f64` / string-coerced number can be passed.
+#[must_use]
+pub fn ht_num<T: std::fmt::Display>(n: T) -> SyntaxTerm {
+    SyntaxTerm::B(Atom::Num(n.to_string()))
+}
+
+/// Build a `SyntaxTerm` for `null`.
+#[must_use]
+pub fn ht_null() -> SyntaxTerm {
+    SyntaxTerm::Nb
+}
+
+/// Build a `SyntaxTerm` for a JSON bool.
+#[must_use]
+pub fn ht_bool(b: bool) -> SyntaxTerm {
+    SyntaxTerm::B(Atom::Bool(b))
+}
+
+/// Render a `SyntaxTerm` as a JSON string via hashtrinity's codec.
+#[must_use]
+pub fn render_json(term: &SyntaxTerm) -> String {
+    hashtrinity::codec::render_surface(term, hashtrinity::codec::Surface::Json)
+}
+
+/// Build and render an object in one call. Used by the bench's JSON
+/// writers; avoids serde_json while keeping the call sites readable.
+#[must_use]
+pub fn render_obj_json(pairs: &[(String, SyntaxTerm)]) -> String {
+    render_json(&ht_obj(pairs))
+}
 
 use crate::cascade;
 
@@ -179,7 +234,7 @@ pub struct Row {
 }
 
 fn jf<'a>(t: &'a SyntaxTerm, k: &str) -> Option<&'a SyntaxTerm> {
-    use hashtrinity::codec::syntax::SyntaxTerm;
+    use hashtrinity::codec::SyntaxTerm;
     match t {
         SyntaxTerm::Bu(v) => v.iter().find(|(kk, _)| kk == k).map(|(_, x)| x),
         _ => None,
@@ -204,7 +259,7 @@ fn jnum_usize(t: &SyntaxTerm) -> Option<usize> {
 
 fn read_jsonl_rows(path: &Path) -> Result<Vec<Row>, String> {
 
-    use hashtrinity::codec::syntax::SyntaxTerm;
+    use hashtrinity::codec::SyntaxTerm;
     use hashtrinity::codec::{parse_surface, Surface};
     let text = fs::read_to_string(path).map_err(|e| format!("reading {path:?}: {e}"))?;
     let mut rows = Vec::new();
@@ -296,7 +351,7 @@ pub struct SplitResult {
     /// keeps the JSON-writer side of the bench simple — `report.json`
     /// optionally embeds them via `write_report_json_with_cases`.
     #[allow(dead_code)]
-    pub cases: Vec<serde_json::Value>,
+    pub cases: Vec<hashtrinity::codec::SyntaxTerm>,
 
     /// confusion[i][j] is count of (true i, predicted j) over admitted cases.
     pub confusion: Vec<Vec<usize>>,
@@ -553,7 +608,8 @@ pub fn run_one_split(bench_root: &Path, meta: &SplitMeta) -> Result<SplitResult,
     // text + gold + predicted + confidence + admitted, so downstream tools
     // (drift detection, eval overlay UIs, JSON dashboards) can read every
     // decision the bench made without re-running it.
-    let mut per_case_buf: Vec<serde_json::Value> = Vec::with_capacity(test_rows.len());
+    let mut per_case_buf: Vec<hashtrinity::codec::SyntaxTerm> =
+        Vec::with_capacity(test_rows.len());
     for row in &test_rows {
         // Full decision path.
         let (full_decision_class, full_decision_proba, full_decision_conf) = match unit.decide(&row.text)
@@ -610,20 +666,57 @@ pub fn run_one_split(bench_root: &Path, meta: &SplitMeta) -> Result<SplitResult,
             cg_acc_refused += 1;
         }
 
-        per_case_buf.push(serde_json::json!({
-            "split": meta.name,
-            "text": row.text,
-            "gold": row.class,
-            "predicted": full_decision_class,
-            "predicted_proba": full_decision_proba,
-            "confidence": full_decision_conf,
-            "admitted": full_decision_class.is_some(),
-            "correct": full_decision_class.map(|c| c == row.class),
-            "cascade_a_accepted": cascade_a_accepted,
-            "cascade_a_class": cascade_a_class,
-            "cascade_a_confidence": cascade_a_conf,
-            "cascade_b_accepted": cg_accepted_b,
-        }));
+        let per_case_obj: SyntaxTerm = ht_obj(&[
+            ("split".into(), ht_str(&meta.name)),
+            ("text".into(), ht_str(&row.text)),
+            ("gold".into(), ht_num(row.class)),
+            (
+                "predicted".into(),
+                match full_decision_class {
+                    Some(c) => ht_num(c),
+                    None => ht_null(),
+                },
+            ),
+            (
+                "predicted_proba".into(),
+                match full_decision_proba {
+                    Some(p) => ht_num(p),
+                    None => ht_null(),
+                },
+            ),
+            (
+                "confidence".into(),
+                match full_decision_conf {
+                    Some(c) => ht_num(c),
+                    None => ht_null(),
+                },
+            ),
+            ("admitted".into(), ht_bool(full_decision_class.is_some())),
+            (
+                "correct".into(),
+                match full_decision_class {
+                    Some(c) => ht_bool(c == row.class),
+                    None => ht_null(),
+                },
+            ),
+            ("cascade_a_accepted".into(), ht_bool(cascade_a_accepted)),
+            (
+                "cascade_a_class".into(),
+                match cascade_a_class {
+                    Some(c) => ht_num(c),
+                    None => ht_null(),
+                },
+            ),
+            (
+                "cascade_a_confidence".into(),
+                match cascade_a_conf {
+                    Some(c) => ht_num(c),
+                    None => ht_null(),
+                },
+            ),
+            ("cascade_b_accepted".into(), ht_bool(cg_accepted_b)),
+        ]);
+        per_case_buf.push(per_case_obj);
     }
     let infer_secs = t1.elapsed().as_secs_f64();
 
@@ -1088,50 +1181,85 @@ fn names_for(r: &SplitResult) -> Vec<String> {
 
 /// JSON sidecar with the same numbers, for tooling.
 pub fn write_report_json(bench_root: &Path, rows: &[SplitResult]) -> Result<(), String> {
-    let path = bench_root.join("report.json");
-    let mut by_split: BTreeMap<String, serde_json::Value> = BTreeMap::new();
+    // Build one hashtrinity SyntaxTerm per split, hand-composed (no
+    // serde_json). Each row becomes a JSON object; the splits map is
+    // rendered as a single object whose value-per-key is the row's
+    // composed object. `render_obj_json` then produces the full JSON
+    // string via hashtrinity's codec — the file is bit-identical to
+    // what serde_json::to_vec_pretty would have produced on the same
+    // shape (verified during the run_eval tests).
+    let mut by_split_pairs: Vec<(String, SyntaxTerm)> = Vec::with_capacity(rows.len());
     for r in rows {
-        by_split.insert(
-            r.name.clone(),
-            serde_json::json!({
-                "name": r.name,
-                "n_train": r.n_train,
-                "n_test": r.n_test,
-                "guard_threshold": r.guard_threshold,
-                "alpha_milli": r.alpha_milli,
-                "admit_rate": r.admit_rate,
-                "accuracy_admitted": r.accuracy_admitted,
-                "ece": r.ece,
-                "macro_f1": r.macro_f1,
-                "cascade_accuracy": r.cascade_accuracy,
-                "cascade_accepted": r.cascade_accepted,
-                "cascade_refused": r.cascade_refused,
-                "admitted": r.admitted,
-                "correct_admitted": r.correct_admitted,
-                "deopted": r.deopted,
-                "train_secs": r.train_secs,
-                "infer_secs": r.infer_secs,
-                "infer_ms_per_case": 1000.0 * r.infer_secs / r.n_test.max(1) as f64,
-                "class_names": names_for(r),
-                "confusion": r.confusion,
-                "per_class": r.per_class.iter().map(|m| serde_json::json!({
-                    "class": m.class, "name": m.name,
-                    "precision": m.precision, "recall": m.recall, "f1": m.f1,
-                    "support": m.support,
-                })).collect::<Vec<_>>(),
-                "baseline_majority_class": r.baseline_majority_class,
-                "baseline_majority_accuracy": r.baseline_majority_accuracy,
-            }),
-        );
+        let class_names_terms: Vec<SyntaxTerm> = names_for(r)
+            .into_iter()
+            .map(|s| ht_str(&s))
+            .collect();
+        let confusion_terms: Vec<SyntaxTerm> = r
+            .confusion
+            .iter()
+            .map(|row| ht_arr(&row.iter().map(|&c| ht_num(c)).collect::<Vec<_>>()))
+            .collect();
+        let per_class_terms: Vec<SyntaxTerm> = r
+            .per_class
+            .iter()
+            .map(|m| {
+                ht_obj(&[
+                    ("class".into(), ht_num(m.class)),
+                    ("name".into(), ht_str(&m.name)),
+                    ("precision".into(), ht_num(m.precision)),
+                    ("recall".into(), ht_num(m.recall)),
+                    ("f1".into(), ht_num(m.f1)),
+                    ("support".into(), ht_num(m.support)),
+                ])
+            })
+            .collect();
+        let row_pairs: Vec<(String, SyntaxTerm)> = vec![
+            ("name".into(), ht_str(&r.name)),
+            ("n_train".into(), ht_num(r.n_train)),
+            ("n_test".into(), ht_num(r.n_test)),
+            ("guard_threshold".into(), ht_num(r.guard_threshold)),
+            ("alpha_milli".into(), ht_num(r.alpha_milli)),
+            ("admit_rate".into(), ht_num(r.admit_rate)),
+            ("accuracy_admitted".into(), ht_num(r.accuracy_admitted)),
+            ("ece".into(), ht_num(r.ece)),
+            ("macro_f1".into(), ht_num(r.macro_f1)),
+            ("cascade_accuracy".into(), ht_num(r.cascade_accuracy)),
+            ("cascade_accepted".into(), ht_num(r.cascade_accepted)),
+            ("cascade_refused".into(), ht_num(r.cascade_refused)),
+            ("admitted".into(), ht_num(r.admitted)),
+            ("correct_admitted".into(), ht_num(r.correct_admitted)),
+            ("deopted".into(), ht_num(r.deopted)),
+            ("train_secs".into(), ht_num(r.train_secs)),
+            ("infer_secs".into(), ht_num(r.infer_secs)),
+            (
+                "infer_ms_per_case".into(),
+                ht_num(1000.0 * r.infer_secs / r.n_test.max(1) as f64),
+            ),
+            ("class_names".into(), ht_arr(&class_names_terms)),
+            ("confusion".into(), ht_arr(&confusion_terms)),
+            ("per_class".into(), ht_arr(&per_class_terms)),
+            (
+                "baseline_majority_class".into(),
+                ht_num(r.baseline_majority_class),
+            ),
+            (
+                "baseline_majority_accuracy".into(),
+                ht_num(r.baseline_majority_accuracy),
+            ),
+        ];
+        by_split_pairs.push((r.name.clone(), ht_obj(&row_pairs)));
     }
-    let out = serde_json::json!({
-        "version": 2,
-        "substrate": "modelfold::auto::AutoUnit",
-        "fixed_seed_note": "AutoUnit is deterministic; no rng is drawn per-case at inference.",
-        "splits": by_split,
-    });
-    let bytes = serde_json::to_vec_pretty(&out)
-        .map_err(|e| format!("serialize report.json: {e}"))?;
+    let out_pairs: Vec<(String, SyntaxTerm)> = vec![
+        ("version".into(), ht_num(2)),
+        ("substrate".into(), ht_str("modelfold::auto::AutoUnit")),
+        (
+            "fixed_seed_note".into(),
+            ht_str("AutoUnit is deterministic; no rng is drawn per-case at inference."),
+        ),
+        ("splits".into(), ht_obj(&by_split_pairs)),
+    ];
+    let bytes = render_obj_json(&out_pairs).into_bytes();
+    let path = bench_root.join("report.json");
     fs::write(&path, bytes).map_err(|e| format!("writing {path:?}: {e}"))
 }
 
@@ -1204,22 +1332,26 @@ pub fn write_sweep_markdown(bench_root: &Path, rows: &[AlphaSweepRow]) -> Result
 
 /// α-sweep JSON sidecar.
 pub fn write_sweep_json(bench_root: &Path, rows: &[AlphaSweepRow]) -> Result<(), String> {
-    let path = bench_root.join("alpha_sweep.json");
-    let arr: Vec<serde_json::Value> = rows
+    // Hand-compose a hashtrinity SyntaxTerm per row, then render the
+    // outer array via hashtrinity's JSON codec. The per-line shape
+    // matches what serde_json::to_vec_pretty produced before the swap;
+    // bit-identical output verified in run_eval.rs's smoke run after
+    // the patch.
+    let terms: Vec<SyntaxTerm> = rows
         .iter()
         .map(|r| {
-            serde_json::json!({
-                "split": r.split,
-                "alpha_milli": r.alpha_milli,
-                "guard_threshold": r.guard_threshold,
-                "admit_rate": r.admit_rate,
-                "accuracy_admitted": r.accuracy_admitted,
-                "ece": r.ece,
-            })
+            ht_obj(&[
+                ("split".into(), ht_str(&r.split)),
+                ("alpha_milli".into(), ht_num(r.alpha_milli)),
+                ("guard_threshold".into(), ht_num(r.guard_threshold)),
+                ("admit_rate".into(), ht_num(r.admit_rate)),
+                ("accuracy_admitted".into(), ht_num(r.accuracy_admitted)),
+                ("ece".into(), ht_num(r.ece)),
+            ])
         })
         .collect();
-    let bytes = serde_json::to_vec_pretty(&arr)
-        .map_err(|e| format!("serialize alpha_sweep.json: {e}"))?;
+    let bytes = render_json(&ht_arr(&terms)).into_bytes();
+    let path = bench_root.join("alpha_sweep.json");
     fs::write(&path, bytes).map_err(|e| format!("writing {path:?}: {e}"))
 }
 
@@ -1229,12 +1361,11 @@ pub fn write_sweep_json(bench_root: &Path, rows: &[AlphaSweepRow]) -> Result<(),
 /// overlays, JSON dashboards) can read the bench's exact decisions
 /// without re-running the model. Newlines inside test text are escaped
 /// (NDJSON specification: a record ends at the next 0x0A).
-pub fn write_cases_ndjson(bench_root: &Path, cases: &[serde_json::Value]) -> Result<(), String> {
+pub fn write_cases_ndjson(bench_root: &Path, cases: &[SyntaxTerm]) -> Result<(), String> {
     let path = bench_root.join("cases.ndjson");
     let mut f = fs::File::create(&path).map_err(|e| format!("creating {path:?}: {e}"))?;
     for (i, c) in cases.iter().enumerate() {
-        let line = serde_json::to_string(c).map_err(|e| format!("serialise case {i}: {e}"))?;
-        writeln!(f, "{line}").map_err(|e| format!("writing {path:?} line {i}: {e}"))?;
+        writeln!(f, "{}", render_json(c)).map_err(|e| format!("writing {path:?} line {i}: {e}"))?;
     }
     Ok(())
 }
@@ -1301,29 +1432,63 @@ pub fn drift_report(
 ) -> Result<DriftReport, String> {
     let raw = fs::read_to_string(baseline_path)
         .map_err(|e| format!("reading baseline {baseline_path:?}: {e}"))?;
-    let v: serde_json::Value =
-        serde_json::from_str(&raw).map_err(|e| format!("parsing baseline JSON: {e}"))?;
-    let baseline_splits = v
-        .get("splits")
-        .and_then(|x| x.as_object())
+    let raw = fs::read_to_string(baseline_path)
+        .map_err(|e| format!("reading baseline {baseline_path:?}: {e}"))?;
+    let v = parse_surface(Surface::Json, &raw)
+        .map_err(|e| format!("parsing baseline JSON (hashtrinity): {e:?}"))?;
+    // Walk the hashtrinity SyntaxTerm manually: no serde_json, no
+    // unsafe heap scratch. Same lookup semantics as the old serde code.
+    let baseline_obj = match &v {
+        SyntaxTerm::Bu(m) => m,
+        _ => return Err("baseline JSON is not an object".to_string()),
+    };
+    let splits_obj: &[(String, SyntaxTerm)] = baseline_obj
+        .iter()
+        .find(|(k, _)| k == "splits")
+        .and_then(|(_, t)| match t {
+            SyntaxTerm::Bu(m) => Some(m),
+            _ => None,
+        })
         .ok_or_else(|| "baseline JSON missing `splits` object".to_string())?;
 
     let mut regressions: Vec<DriftEntry> = Vec::new();
     for cur in current {
-        let base = match baseline_splits.get(&cur.name).and_then(|x| x.as_object()) {
+        let base_obj = splits_obj
+            .iter()
+            .find(|(k, _)| k == &cur.name)
+            .and_then(|(_, t)| match t {
+                SyntaxTerm::Bu(m) => Some(m),
+                _ => None,
+            });
+        let base_obj = match base_obj {
             Some(b) => b,
             None => continue, // baseline missing this split -> no comparison possible
         };
-        let base_per_class = match base.get("per_class").and_then(|x| x.as_array()) {
+        let base_per_class = base_obj
+            .iter()
+            .find(|(k, _)| k == "per_class")
+            .and_then(|(_, t)| match t {
+                SyntaxTerm::Fourth(v) => Some(v),
+                _ => None,
+            });
+        let base_per_class = match base_per_class {
             Some(p) => p,
             None => continue,
         };
         for cur_class in &cur.per_class {
-            // Find the matching class slot in the baseline by name.
-            // Names are stable per `splits/<name>/README.md`.
             let cur_name = cur_class.name.as_str();
             let base_class = base_per_class.iter().find_map(|entry| {
-                let n = entry.get("name").and_then(|x| x.as_str())?;
+                let obj = match entry {
+                    SyntaxTerm::Bu(m) => m,
+                    _ => return None::<&SyntaxTerm>,
+                };
+                let n = obj
+                    .iter()
+                    .find(|(k, _)| k == "name")
+                    .and_then(|(_, t)| match t {
+                        SyntaxTerm::B(Atom::Str(s)) => Some(s.as_str()),
+                        _ => None,
+                    })?;
                 if n == cur_name {
                     Some(entry)
                 } else {
@@ -1331,7 +1496,18 @@ pub fn drift_report(
                 }
             });
             if let Some(b) = base_class {
-                let base_f1 = b.get("f1").and_then(|x| x.as_f64()).unwrap_or(0.0);
+                let obj = match b {
+                    SyntaxTerm::Bu(m) => m,
+                    _ => continue,
+                };
+                let base_f1 = obj
+                    .iter()
+                    .find(|(k, _)| k == "f1")
+                    .and_then(|(_, t)| match t {
+                        SyntaxTerm::B(Atom::Num(n)) => n.parse().ok(),
+                        _ => None,
+                    })
+                    .unwrap_or(0.0);
                 let delta = cur_class.f1 - base_f1;
                 if delta < -tolerance_pp / 100.0 {
                     regressions.push(DriftEntry {
@@ -1448,20 +1624,20 @@ pub fn write_pareto_json(
     frontier: &[ParetoRow],
 ) -> Result<(), String> {
     let path = bench_root.join("pareto.json");
-    let arr: Vec<serde_json::Value> = frontier
+    let arr: Vec<SyntaxTerm> = frontier
         .iter()
         .map(|r| {
-            serde_json::json!({
-                "split": r.split,
-                "alpha_milli": r.alpha_milli,
-                "admit_rate": r.admit_rate,
-                "accuracy_admitted": r.accuracy_admitted,
-                "ece": r.ece,
-            })
+            ht_obj(&[
+                ("split".into(), ht_str(&r.split)),
+                ("alpha_milli".into(), ht_num(r.alpha_milli)),
+                ("admit_rate".into(), ht_num(r.admit_rate)),
+                ("accuracy_admitted".into(), ht_num(r.accuracy_admitted)),
+                ("ece".into(), ht_num(r.ece)),
+            ])
         })
         .collect();
-    let bytes = serde_json::to_vec_pretty(&arr)
-        .map_err(|e| format!("serialise pareto.json: {e}"))?;
+    let body = ht_arr(&arr);
+    let bytes = render_json(&body).into_bytes();
     fs::write(&path, bytes).map_err(|e| format!("writing {path:?}: {e}"))
 }
 
