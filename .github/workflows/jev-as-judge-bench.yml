@@ -1,16 +1,17 @@
-# CI gate for `modelfold/evals/jev-as-judge/`. Pin-based regression check
-# against the latest committed `report.json`. Triggered manually and on
-# changes to the bench's Rust source. Runs in a few minutes on the
-# GitHub-hosted ubuntu-latest runner (modelfold pulls hashtrinity,
-# guardfold, and the rs have already been built and cached upstream).
+# CI gate for `modelfold/evals/jev-as-judge/`. Drift-pin regression
+# check against the latest committed `report.json`. Triggered manually
+# (workflow_dispatch) and on changes to the bench's Rust source.
 #
-# Three checks per run:
-#   1. `cargo build --release` & unit tests pass.
-#   2. AutoUnit numbers don't regress vs the committed baseline by > 5pp
-#      on any per-class F1.
-#   3. Laya captures are present (capture script is run on the build
-#      machine; threshold is "needs at least one capture per split"
-#      so a freshly-pinned capture is checked in to lock the baseline).
+# Capture step: workflow_dispatch-only, gated on env vars. The
+# bench itself runs without network (the Laya/competitor captures
+# happen out-of-band and live in `splits/<name>/`):
+#
+#   CAPTURE_LAYA=1 (and any HF token in HF_TOKEN if a re-capture is
+#                     wanted — otherwise the committed captures are used
+#                     as-is).
+#   CAPTURE_COMPETITOR=1 plus COMPETITOR_NAME / COMPETITOR_BASE_URL /
+#   COMPETITOR_MODEL / COMPETITOR_API_KEY to re-capture a fresh
+#   competitor baseline.
 name: jev-as-judge-bench
 on:
   push:
@@ -18,7 +19,21 @@ on:
       - 'evals/jev-as-judge/**'
       - 'src/auto/**'
       - '.github/workflows/jev-as-judge-bench.yml'
+      - '.github/workflows/scripts/**'
   workflow_dispatch:
+    inputs:
+      capture_laya:
+        description: 'Re-capture Laya outputs (requires CAPTURE_LAYA=1 env on a runner with HF_TOKEN)'
+        required: false
+        default: 'false'
+      capture_competitor:
+        description: 'Re-capture one competitor (requires COMPETITOR_* env on a runner with API access)'
+        required: false
+        default: 'false'
+      drift_tolerance_pp:
+        description: 'Per-class F1 regression threshold (percentage points)'
+        required: false
+        default: '5.0'
 
 jobs:
   bench:
@@ -40,10 +55,36 @@ jobs:
         run: |
           cd evals/jev-as-judge
           cargo test --release --bin jev-as-judge-bench
-      - name: Run full bench (drift-detected against committed baseline)
+      - name: Optional — Re-capture Laya outputs
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.capture_laya == 'true' }}
+        env:
+          CAPTURE_LAYA: '1'
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
         run: |
           cd evals/jev-as-judge
-          ./target/release/jev-as-judge-bench --baseline report.json
+          pip install --break-system-packages --quiet /tmp/laya 2>/dev/null || \
+            (cd /tmp && git clone --depth 1 https://github.com/NandhaKishorM/laya && \
+             pip install --break-system-packages --quiet -e laya)
+          bash .github/workflows/scripts/capture_all.sh
+      - name: Optional — Re-capture competitor outputs
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.capture_competitor == 'true' }}
+        env:
+          CAPTURE_COMPETITOR: '1'
+          COMPETITOR_BASE_URL: ${{ secrets.COMPETITOR_BASE_URL }}
+          COMPETITOR_MODEL: ${{ secrets.COMPETITOR_MODEL }}
+          COMPETITOR_API_KEY: ${{ secrets.COMPETITOR_API_KEY }}
+          COMPETITOR_NAME: ${{ secrets.COMPETITOR_NAME }}
+        run: |
+          cd evals/jev-as-judge
+          bash .github/workflows/scripts/capture_all.sh
+      - name: Run full bench (drift-detected against committed baseline)
+        env:
+          JEV_DRIFT_TOLERANCE_PP: ${{ inputs.drift_tolerance_pp }}
+        run: |
+          cd evals/jev-as-judge
+          ./target/release/jev-as-judge-bench --backend=both \
+              --baseline report.json \
+              --drift-tolerance "${JEV_DRIFT_TOLERANCE_PP:-5.0}"
       - name: Pin new baseline (only on success)
         if: success()
         run: |

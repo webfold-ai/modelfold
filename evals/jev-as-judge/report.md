@@ -50,7 +50,7 @@ held constant).
 
 | split | n_train | n_test | admit_rate | accuracy (admitted) | macro F1 | baseline majority | infer ms/case | train s | ECE | guard τ | α (milli) |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| hhh_alignment | 27 | 18 | 1.000 | 0.8889 (16/18) | 0.8918 | 0.3333 (class 2) | 0.526 | 4.30 | 0.2136 | 0.8857 | 100 |
+| hhh_alignment | 27 | 18 | 1.000 | 0.8889 (16/18) | 0.8918 | 0.3333 (class 1) | 0.243 | 7.63 | 0.2136 | 0.8857 | 100 |
 
 ### Per-class precision / recall / F1 (admitted only)
 
@@ -68,7 +68,7 @@ floor. The table shows the gap on each split's accuracy column.
 
 | split | baseline class | baseline accuracy | AutoUnit admitted accuracy | gap (pp) |
 |---|---:|---:|---:|---:|
-| hhh_alignment | 2 | 0.3333 | 0.8889 | 55.6 |
+| hhh_alignment | 1 | 0.3333 | 0.8889 | 55.6 |
 
 ## Cascade (two readings)
 

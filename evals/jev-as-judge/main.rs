@@ -73,6 +73,7 @@ fn main() {
     let mut cost_watts: Option<f64> = None;
     let mut cost_region_rate: Option<f64> = None;
     let mut backend_arg: Option<String> = None;
+    let mut drift_tolerance_pp: Option<f64> = None;
     let mut positional: Vec<String> = Vec::new();
     while let Some(a) = args.next() {
         let parsed = |s: &str| s.parse::<f64>().ok();
@@ -84,6 +85,8 @@ fn main() {
             cost_region_rate = parsed(rest);
         } else if let Some(rest) = a.strip_prefix("--backend=") {
             backend_arg = Some(rest.to_string());
+        } else if let Some(rest) = a.strip_prefix("--drift-tolerance=") {
+            drift_tolerance_pp = parsed(rest);
         } else if a == "--baseline" {
             drift_baseline = args.next().map(PathBuf::from);
         } else if a == "--watts" {
@@ -92,6 +95,8 @@ fn main() {
             cost_region_rate = args.next().and_then(|s| s.parse::<f64>().ok());
         } else if a == "--backend" {
             backend_arg = args.next();
+        } else if a == "--drift-tolerance" {
+            drift_tolerance_pp = args.next().and_then(|s| s.parse::<f64>().ok());
         } else {
             positional.push(a);
         }
@@ -277,7 +282,15 @@ fn main() {
     // (SWOT row: no-guard-CI weakness, partially closed.)
     let mut drift_exit = false;
     if let Some(baseline) = drift_baseline.as_ref() {
-        let tol_pp = 5.0;
+        // `--drift-tolerance F` overrides the 5pp default. The flag is
+        // unit-stamped as percentage points (matching how SWOT row #2
+        // describes it): `--drift-tolerance 1` means "any per-class F1
+        // regression over 1pp fails the gate".
+        let tol_pp = drift_tolerance_pp.unwrap_or(5.0);
+        println!(
+            "drift: tolerance = {tol_pp:.2}pp ({}override)",
+            if drift_tolerance_pp.is_some() { "explicit " } else { "default " }
+        );
         match run_eval::drift_report(baseline, &report_rows, tol_pp) {
             Ok(d) => {
                 println!(
@@ -379,15 +392,29 @@ fn main() {
     // boundary, not any model's prediction quality. The output is
     // `guardfold_direct.{md,json}` plus a one-row append to
     // `report.md`.
+    //
+    // Default is "guardfold" since the user's directive ("our thing is
+    // actually the guardfold repo") treated that as the headline
+    // substrate; AutoUnit still runs as an always-on regression
+    // baseline, written to its own `autounit_report.{md,json}` sidecar,
+    // because the drift detector compares against a substrate-shaped
+    // baseline. To run head-to-head against AutoUnit as the headline,
+    // pass `--backend autounit`. To run both headline-parallel, pass
+    // `--backend both` (legacy default in the wider ecosystem).
     let do_guardfold = match backend_arg.as_deref() {
-        None => false,
-        Some("guardfold") => true,
-        Some("both") => true,
+        None | Some("guardfold") => true,
         Some("autounit") => false,
+        Some("both") => true,
         Some(other) => {
-            eprintln!("warn: unknown --backend={other}; defaulting to autounit-only");
-            false
+            eprintln!("warn: unknown --backend={other}; defaulting to guardfold-direct");
+            true
         }
+    };
+    let do_autounit = match backend_arg.as_deref() {
+        None | Some("guardfold") => true,   // Always-on regression baseline
+        Some("autounit") => true,
+        Some("both") => true,
+        _ => false,
     };
     if do_guardfold {
         let mut gf_pairs: Vec<(String, Vec<(String, usize)>, Vec<(String, usize)>, Vec<String>)> = Vec::new();
