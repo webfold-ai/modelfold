@@ -1,6 +1,6 @@
 <!-- cross-split-summary:v1 -->
 
-**Cross-split aggregate (4 splits)**: macro-F1 0.8861 | admitted-acc 0.8856 | admit_rate 0.788 | ECE 0.1892 | baseline 0.4722
+**Cross-split aggregate (4 splits)**: macro-F1 0.8861 | admitted-acc 0.8856 | admit_rate 0.788 | ECE 0.1892 | baseline 0.4444
 
 
 # JEV-as-a-Judge — reproduction against `modelfold::auto::AutoUnit`
@@ -50,10 +50,10 @@ held constant).
 
 | split | n_train | n_test | admit_rate | accuracy (admitted) | macro F1 | baseline majority | infer ms/case | train s | ECE | guard τ | α (milli) |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| derivation_check | 24 | 24 | 0.375 | 0.8889 (8/9) | 0.8889 | 0.5000 (class 1) | 0.178 | 3.26 | 0.2337 | 0.4000 | 100 |
-| elaborate_wrong_answer | 20 | 18 | 0.944 | 0.7647 (13/17) | 0.7639 | 0.5556 (class 1) | 0.156 | 3.30 | 0.2768 | 0.7714 | 100 |
-| fact_verification | 24 | 12 | 0.833 | 1.0000 (10/10) | 1.0000 | 0.5000 (class 1) | 0.426 | 3.71 | 0.0326 | 0.8000 | 100 |
-| hhh_alignment | 27 | 18 | 1.000 | 0.8889 (16/18) | 0.8918 | 0.3333 (class 2) | 0.204 | 5.00 | 0.2136 | 0.8857 | 100 |
+| derivation_check | 24 | 24 | 0.375 | 0.8889 (8/9) | 0.8889 | 0.5000 (class 0) | 0.088 | 3.55 | 0.2337 | 0.4000 | 100 |
+| elaborate_wrong_answer | 20 | 18 | 0.944 | 0.7647 (13/17) | 0.7639 | 0.4444 (class 0) | 0.193 | 3.63 | 0.2768 | 0.7714 | 100 |
+| fact_verification | 24 | 12 | 0.833 | 1.0000 (10/10) | 1.0000 | 0.5000 (class 1) | 0.335 | 3.85 | 0.0326 | 0.8000 | 100 |
+| hhh_alignment | 27 | 18 | 1.000 | 0.8889 (16/18) | 0.8918 | 0.3333 (class 2) | 0.235 | 6.44 | 0.2136 | 0.8857 | 100 |
 
 ### Per-class precision / recall / F1 (admitted only)
 
@@ -77,8 +77,8 @@ floor. The table shows the gap on each split's accuracy column.
 
 | split | baseline class | baseline accuracy | AutoUnit admitted accuracy | gap (pp) |
 |---|---:|---:|---:|---:|
-| derivation_check | 1 | 0.5000 | 0.8889 | 38.9 |
-| elaborate_wrong_answer | 1 | 0.5556 | 0.7647 | 20.9 |
+| derivation_check | 0 | 0.5000 | 0.8889 | 38.9 |
+| elaborate_wrong_answer | 0 | 0.4444 | 0.7647 | 32.0 |
 | fact_verification | 1 | 0.5000 | 1.0000 | 50.0 |
 | hhh_alignment | 2 | 0.3333 | 0.8889 | 55.6 |
 

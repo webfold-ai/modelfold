@@ -24,6 +24,11 @@ path = "main.rs"
 # Path dep — modelfold at the worktree root. Read-only on it; this is the
 # only thing we touch outside the modelfold/evals/jev-as-judge/ subtree.
 modelfold = { path = "../../" }
+# Direct substrate. The user clarified "our thing is actually the guardfold
+# repo" — this bench now exposes a guardfold-direct substrate alongside the
+# AutoUnit path so the split-conformal guard is regression-tested AS the
+# thing under test, not just as a wrapper inside AutoUnit.
+guardfold = { path = "../../../guardfold" }
 
 # Same hashtrinity surface modelfold itself uses (for `parse_json_state`,
 # which is the only entry callers need to build structured-state witnesses).

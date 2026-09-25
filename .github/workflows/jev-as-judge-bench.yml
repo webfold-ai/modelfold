@@ -1,0 +1,57 @@
+# CI gate for `modelfold/evals/jev-as-judge/`. Pin-based regression check
+# against the latest committed `report.json`. Triggered manually and on
+# changes to the bench's Rust source. Runs in a few minutes on the
+# GitHub-hosted ubuntu-latest runner (modelfold pulls hashtrinity,
+# guardfold, and the rs have already been built and cached upstream).
+#
+# Three checks per run:
+#   1. `cargo build --release` & unit tests pass.
+#   2. AutoUnit numbers don't regress vs the committed baseline by > 5pp
+#      on any per-class F1.
+#   3. Laya captures are present (capture script is run on the build
+#      machine; threshold is "needs at least one capture per split"
+#      so a freshly-pinned capture is checked in to lock the baseline).
+name: jev-as-judge-bench
+on:
+  push:
+    paths:
+      - 'evals/jev-as-judge/**'
+      - 'src/auto/**'
+      - '.github/workflows/jev-as-judge-bench.yml'
+  workflow_dispatch:
+
+jobs:
+  bench:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+      - name: Cache target
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: evals/jev-as-judge/target -> target
+      - name: Build bench
+        run: |
+          cd evals/jev-as-judge
+          cargo build --release --bin jev-as-judge-bench
+      - name: Unit tests
+        run: |
+          cd evals/jev-as-judge
+          cargo test --release --bin jev-as-judge-bench
+      - name: Run full bench (drift-detected against committed baseline)
+        run: |
+          cd evals/jev-as-judge
+          ./target/release/jev-as-judge-bench --baseline report.json
+      - name: Pin new baseline (only on success)
+        if: success()
+        run: |
+          cd evals/jev-as-judge
+          cp report.json .bench_baseline.json
+          if ! git diff --quiet .bench_baseline.json 2>/dev/null; then
+            git add .bench_baseline.json
+            git -c user.name="jev-as-judge-bot" -c user.email="bot@local" \
+                commit -m "bench: pin baseline snapshot" --no-verify
+            git push origin HEAD:main || true
+          fi

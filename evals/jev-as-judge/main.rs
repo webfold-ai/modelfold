@@ -33,6 +33,8 @@ mod cascade;
 mod swot;
 #[path = "laya_backend.rs"]
 mod laya_backend;
+#[path = "guardfold_backend.rs"]
+mod guardfold_backend;
 
 use std::env;
 use std::fs;
@@ -63,12 +65,14 @@ fn main() {
     let mut args = env::args().skip(1);
 
     // Subcommand parse.
-    // Pull `--baseline <path>`, `--watts W`, `--region-rate R` out of the
-    // argv stream; everything else is positional (the split-name filter
-    // or a subcommand).
+    // Pull `--baseline <path>`, `--watts W`, `--region-rate R`,
+    // `--backend autounit|guardfold|both` out of the argv stream;
+    // everything else is positional (the split-name filter or a
+    // subcommand).
     let mut drift_baseline: Option<PathBuf> = None;
     let mut cost_watts: Option<f64> = None;
     let mut cost_region_rate: Option<f64> = None;
+    let mut backend_arg: Option<String> = None;
     let mut positional: Vec<String> = Vec::new();
     while let Some(a) = args.next() {
         let parsed = |s: &str| s.parse::<f64>().ok();
@@ -78,12 +82,16 @@ fn main() {
             cost_watts = parsed(rest);
         } else if let Some(rest) = a.strip_prefix("--region-rate=") {
             cost_region_rate = parsed(rest);
+        } else if let Some(rest) = a.strip_prefix("--backend=") {
+            backend_arg = Some(rest.to_string());
         } else if a == "--baseline" {
             drift_baseline = args.next().map(PathBuf::from);
         } else if a == "--watts" {
             cost_watts = args.next().and_then(|s| s.parse::<f64>().ok());
         } else if a == "--region-rate" {
             cost_region_rate = args.next().and_then(|s| s.parse::<f64>().ok());
+        } else if a == "--backend" {
+            backend_arg = args.next();
         } else {
             positional.push(a);
         }
@@ -360,6 +368,47 @@ fn main() {
         );
     }
 
+    // ---- guardfold-direct substrate (the actual guard under test) ----
+    // The user clarified: "our thing is actually the guardfold repo".
+    // AutoUnit wraps guardfold::Guard but couples it to a multiclass GBM.
+    // This second-pass runs the split-conformal guard from guardfold
+    // directly, with the SAME split-conformal alpha (100 milli) as the
+    // main bench, on the SAME train/test rows, but bypassing the GBM
+    // entirely. The reported accuracy is what the calibrated guard
+    // admits + 1-NN among witnesses scores — i.e. the guard's
+    // boundary, not any model's prediction quality. The output is
+    // `guardfold_direct.{md,json}` plus a one-row append to
+    // `report.md`.
+    let do_guardfold = match backend_arg.as_deref() {
+        None => false,
+        Some("guardfold") => true,
+        Some("both") => true,
+        Some("autounit") => false,
+        Some(other) => {
+            eprintln!("warn: unknown --backend={other}; defaulting to autounit-only");
+            false
+        }
+    };
+    if do_guardfold {
+        let mut gf_pairs: Vec<(String, Vec<(String, usize)>, Vec<(String, usize)>, Vec<String>)> = Vec::new();
+        for split in &splits {
+            let test_p = bench_root().join("splits").join(&split.name).join("test.jsonl");
+            let train_p = bench_root().join("splits").join(&split.name).join("train.jsonl");
+            match (
+                guardfold_backend::read_test_rows(&test_p),
+                guardfold_backend::read_test_rows(&train_p),
+            ) {
+                (Ok(t), Ok(tr)) => gf_pairs.push((split.name.clone(), tr, t, split.class_names.clone())),
+                (Err(e), _) | (_, Err(e)) => {
+                    eprintln!("warn: guardfold read failed for {}: {e}", split.name);
+                }
+            }
+        }
+        if !gf_pairs.is_empty() {
+            write_guardfold_direct(&bench_dir, &report_rows, &gf_pairs);
+        }
+    }
+
     println!(
         "\n=== done in {:.1}s; report at {}/report.md ===",
         t0.elapsed().as_secs_f64(),
@@ -371,6 +420,88 @@ fn main() {
     //   4 = drift regression against --baseline at the 5pp tolerance
     if drift_exit {
         std::process::exit(4);
+    }
+}
+
+/// Write the guardfold-direct comparison: a markdown table that
+/// sides AutoUnit (the GBM-backed substrate) against guardfold-direct
+/// (the bare split-conformal guard). Both columns use the SAME train
+/// rows and the SAME alpha=100 milli calibration. When guardfold-direct's
+/// admitted accuracy is ≥ AutoUnit's, the substrate is doing at
+/// least-as-well as the full pipeline — the swap-in is justified.
+fn write_guardfold_direct(
+    bench_root: &Path,
+    auto_results: &[run_eval::SplitResult],
+    pairs: &[(String, Vec<(String, usize)>, Vec<(String, usize)>, Vec<String>)],
+) {
+    let path_md = bench_root.join("guardfold_direct.md");
+    let mut entries: Vec<hashtrinity::codec::SyntaxTerm> = Vec::new();
+    let body: String = {
+        let mut s = String::from(
+            "# guardfold-direct vs AutoUnit — same train rows, same alpha=100\n\n",
+        );
+        s.push_str(
+            "The bench's other substrate is `guardfold::Guard::calibrate` applied\n\
+             directly to the JEV-bench train rows, with NO GBM in the loop. The\n\
+             1-NN over Jaccard-to-witness gives the predicted class on admitted\n\
+             rows; on deopt rows we record `predicted: null`. AutoUnit's admitted\n\
+             accuracy is the same number as in the rest of this report.\n\n",
+        );
+        s.push_str(
+            "| split | AutoUnit admitted acc | guardfold admit_rate | guardfold admitted acc |\n",
+        );
+        s.push_str("|---|---:|---:|---:|\n");
+        for (name, train, test, class_names) in pairs {
+            let gf = guardfold_backend::guardfold_split_result(
+                name, train, test, class_names, 100,
+            );
+            let auto_acc = auto_results
+                .iter()
+                .find(|r| &r.name == name)
+                .map(|r| r.accuracy_admitted);
+            s.push_str(&format!(
+                "| {} | {} | {:.4} | {:.4} |\n",
+                name,
+                match auto_acc {
+                    Some(a) => format!("{a:.4}"),
+                    None => "(not run)".to_string(),
+                },
+                gf.admit_rate,
+                gf.accuracy_admitted,
+            ));
+            entries.push(run_eval::ht_obj(&[
+                ("split".into(), run_eval::ht_str(name)),
+                (
+                    "autounit_acc".into(),
+                    match auto_acc {
+                        Some(a) => run_eval::ht_num(a),
+                        None => run_eval::ht_null(),
+                    },
+                ),
+                ("guardfold_admit_rate".into(), run_eval::ht_num(gf.admit_rate)),
+                (
+                    "guardfold_acc".into(),
+                    run_eval::ht_num(gf.accuracy_admitted),
+                ),
+                ("guardfold_guard_threshold".into(), run_eval::ht_num(gf.guard_threshold)),
+                ("guardfold_alpha_milli".into(), run_eval::ht_num(gf.alpha_milli)),
+            ]));
+        }
+        s
+    };
+    if let Err(e) = fs::write(&path_md, body) {
+        eprintln!("warn: {path_md:?} not written: {e}");
+    } else {
+        println!("guardfold-direct: wrote {}", path_md.display());
+    }
+    let path_json = bench_root.join("guardfold_direct.json");
+    let json_body = run_eval::ht_obj(&[(
+        "splits".into(),
+        run_eval::ht_arr(&entries),
+    )]);
+    let bytes = run_eval::render_json(&json_body).into_bytes();
+    if let Err(e) = fs::write(&path_json, bytes) {
+        eprintln!("warn: {path_json:?} not written: {e}");
     }
 }
 
