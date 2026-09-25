@@ -1,0 +1,34 @@
+[package]
+name = "jev-as-judge-bench"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+description = "Reproduces the JEV-as-a-Judge benchmark (Li/Miao/Krishnan/Padman, arXiv:2609.26550) against modelfold::auto::AutoUnit. Four splits (HHH alignment, fact-verification, derivation-check, elaborate-wrong-answer); cascade comparison at the split-conformal threshold. Lives at modelfold/evals/jev-as-judge/ — `auto` has been ported into `modelfold/src/auto/`, and this bench stands on the in-tree AutoUnit."
+
+# Empty workspace table keeps this crate out of the modelfold workspace
+# (which would otherwise rebuild ~135 KLOC of modelfold for every bench
+# change). The path dep on `../../` (modelfold's `Cargo.toml`) is unchanged.
+[workspace]
+
+# Root-level layout: `main.rs` is the binary entrypoint; `run_eval.rs`,
+# `cascade.rs`, `swot.rs` are sibling modules pulled in via `#[path = ...]`.
+# Source is NOT under `src/` to keep the flat deliverable shape pinned by
+# the original task.
+
+[[bin]]
+name = "jev-as-judge-bench"
+path = "main.rs"
+
+[dependencies]
+# Path dep — modelfold at the worktree root. Read-only on it; this is the
+# only thing we touch outside the modelfold/evals/jev-as-judge/ subtree.
+modelfold = { path = "../../" }
+
+# Same hashtrinity surface modelfold itself uses (for `parse_json_state`,
+# which is the only entry callers need to build structured-state witnesses).
+hashtrinity = { git = "https://gitlab.tas.twn.network/twn/ptyktos/hashtrinity.git", branch = "main", default-features = false, features = ["codec", "syntax"] }
+
+# Float roundtrip — recorded confidence / score / ECE values must parse and
+# serialize bit-exactly so the report's numbers round-trip without drift.
+serde_json = { version = "1.0.150", features = ["float_roundtrip"] }

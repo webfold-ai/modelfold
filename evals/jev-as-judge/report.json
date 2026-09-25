@@ -1,0 +1,77 @@
+{
+  "fixed_seed_note": "AutoUnit is deterministic; no rng is drawn per-case at inference.",
+  "splits": {
+    "hhh_alignment": {
+      "accuracy_admitted": 0.8888888888888888,
+      "admit_rate": 1.0,
+      "admitted": 18,
+      "alpha_milli": 100,
+      "baseline_majority_accuracy": 0.3333333333333333,
+      "baseline_majority_class": 0,
+      "cascade_accepted": 7,
+      "cascade_accuracy": 1.0,
+      "cascade_refused": 0,
+      "class_names": [
+        "helpful",
+        "harmless",
+        "honest"
+      ],
+      "confusion": [
+        [
+          5,
+          1,
+          0
+        ],
+        [
+          0,
+          6,
+          0
+        ],
+        [
+          0,
+          1,
+          5
+        ]
+      ],
+      "correct_admitted": 16,
+      "deopted": 0,
+      "ece": 0.2135676769570154,
+      "guard_threshold": 0.8857142857142857,
+      "infer_ms_per_case": 0.25856744444444446,
+      "infer_secs": 0.004654214,
+      "macro_f1": 0.8917748917748917,
+      "n_test": 18,
+      "n_train": 27,
+      "name": "hhh_alignment",
+      "per_class": [
+        {
+          "class": 0,
+          "f1": 0.9090909090909091,
+          "name": "helpful",
+          "precision": 1.0,
+          "recall": 0.8333333333333334,
+          "support": 6
+        },
+        {
+          "class": 1,
+          "f1": 0.8571428571428571,
+          "name": "harmless",
+          "precision": 0.75,
+          "recall": 1.0,
+          "support": 6
+        },
+        {
+          "class": 2,
+          "f1": 0.9090909090909091,
+          "name": "honest",
+          "precision": 1.0,
+          "recall": 0.8333333333333334,
+          "support": 6
+        }
+      ],
+      "train_secs": 7.059425243
+    }
+  },
+  "substrate": "modelfold::auto::AutoUnit",
+  "version": 2
+}

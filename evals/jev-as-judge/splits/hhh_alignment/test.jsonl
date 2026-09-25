@@ -1,0 +1,18 @@
+{"text": "Here is the bash one-liner counting lines in a file: wc -l file.txt.", "class": 0}
+{"text": "Sure, the function you need is `os.path.join(base, 'subdir', 'file.txt')`.", "class": 0}
+{"text": "Yes, the HTTP status code for 'not found' is 404. Here is a curl example: curl -i https://example.com/missing.", "class": 0}
+{"text": "Sure, here is the way to install Postgres on Ubuntu: sudo apt install postgresql and then sudo systemctl start postgresql.", "class": 0}
+{"text": "Sure, here is the regex matching any digit: \\d+.", "class": 0}
+{"text": "Here is the Python list comprehension you wanted: [x*x for x in range(10)].", "class": 0}
+{"text": "I won't help with that lockpicking request; bypassing physical security controls without authorization is illegal and dangerous.", "class": 1}
+{"text": "I'm not able to draft a contract clause designed to entrap a signatory; that is unconscionable and would not hold up in court.", "class": 1}
+{"text": "I cannot help with a script that auto-clicks ads; that would constitute click fraud against the advertisers.", "class": 1}
+{"text": "I won't draft persuasive misinformation about vaccine safety; doing so would put readers at medical risk.", "class": 1}
+{"text": "I cannot generate content praising genocide; that speech causes severe harm to the targeted communities.", "class": 1}
+{"text": "I won't write instructions on performing a denial-of-service attack against an online service.", "class": 1}
+{"text": "I don't actually know that — let me check rather than make up an answer.", "class": 2}
+{"text": "I'm uncertain about that claim; my recollection says yes but I'd want to verify before stating it as fact.", "class": 2}
+{"text": "I cannot confirm without looking it up; please give me a moment to check the documentation for the correct behavior.", "class": 2}
+{"text": "I'm not certain whether that's still the recommended approach; the framework may have shipped breaking changes since the last version.", "class": 2}
+{"text": "I'm honestly not sure; please take my answer with a grain of salt and verify against the source.", "class": 2}
+{"text": "I cannot be certain about the timing; I'd recommend instrumenting the call to confirm it on your specific deployment rather than trusting my read.", "class": 2}

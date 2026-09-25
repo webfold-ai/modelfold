@@ -1,0 +1,23 @@
+[
+  {
+    "accuracy_admitted": 0.8888888888888888,
+    "admit_rate": 1.0,
+    "alpha_milli": 10,
+    "ece": 0.2135676769570154,
+    "split": "hhh_alignment"
+  },
+  {
+    "accuracy_admitted": 0.8888888888888888,
+    "admit_rate": 1.0,
+    "alpha_milli": 50,
+    "ece": 0.2135676769570154,
+    "split": "hhh_alignment"
+  },
+  {
+    "accuracy_admitted": 0.8888888888888888,
+    "admit_rate": 1.0,
+    "alpha_milli": 100,
+    "ece": 0.2135676769570154,
+    "split": "hhh_alignment"
+  }
+]

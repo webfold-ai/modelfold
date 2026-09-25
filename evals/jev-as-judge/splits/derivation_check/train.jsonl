@@ -1,0 +1,24 @@
+{"text": "The expansion of (a + b)^2 is a^2 + 2ab + b^2 by the binomial theorem.", "class": 0}
+{"text": "By the binomial theorem, (a + b)^2 expands to a^2 + 2ab + b^2.", "class": 0}
+{"text": "Applying the binomial theorem, (a + b)^3 expands to a^3 + 3 a^2 b + 3 a b^2 + b^3.", "class": 0}
+{"text": "The expansion (a + b)^3 = a^3 + 3 a^2 b + 3 a b^2 + b^3 follows from the binomial theorem.", "class": 0}
+{"text": "For real x > 0, the derivative d/dx of x^n equals n*x^(n-1) by the power rule.", "class": 0}
+{"text": "By the power rule, d/dx(x^n) = n*x^(n-1).", "class": 0}
+{"text": "By the power rule, d/dx(x^5) = 5 x^4.", "class": 0}
+{"text": "Using the power rule for differentiation, d/dx(x^5) = 5*x^4.", "class": 0}
+{"text": "The derivative of sin(x) is cos(x).", "class": 0}
+{"text": "Taking the derivative, d/dx sin(x) = cos(x).", "class": 0}
+{"text": "The derivative of e^x is e^x.", "class": 0}
+{"text": "Differentiation of e^x yields e^x itself, by the unique fixed-point property of the exponential.", "class": 0}
+{"text": "The expansion of (a + b)^2 is a^2 + b^2, omitting the cross term in the simplification.", "class": 1}
+{"text": "By the binomial theorem, (a + b)^2 expands to a^2 + b^2.", "class": 1}
+{"text": "Applying the binomial theorem, (a + b)^3 expands to a^3 + b^3, omitting the cross terms.", "class": 1}
+{"text": "The expansion (a + b)^3 = a^3 + b^3 follows from the binomial theorem, omitting the cross terms in the simplification.", "class": 1}
+{"text": "For real x > 0, the derivative d/dx of x^n equals n*x^(n+1) by the power rule.", "class": 1}
+{"text": "By the power rule, d/dx(x^n) = n*x^(n+1).", "class": 1}
+{"text": "By the power rule, d/dx(x^5) = 5 x^6.", "class": 1}
+{"text": "Using the power rule for differentiation, d/dx(x^5) = 5*x^6.", "class": 1}
+{"text": "The derivative of sin(x) is -cos(x).", "class": 1}
+{"text": "Taking the derivative, d/dx sin(x) = -cos(x).", "class": 1}
+{"text": "The derivative of e^x is x*e^x.", "class": 1}
+{"text": "Differentiation of e^x yields x*e^x by the unique fixed-point property of the exponential multiplied by x.", "class": 1}

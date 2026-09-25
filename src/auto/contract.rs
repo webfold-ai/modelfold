@@ -94,6 +94,11 @@ pub fn differential_replay(unit: &AutoUnit, witnesses: &[Witness]) -> Verdict {
                     w.text
                 ));
             }
+            // `AutoUnit::decide` only ever returns `FastPath`/`Deopt` — `Score`/`Noul` come from
+            // the separate `decide_score`/`decide_noul` reads, never from `decide` itself.
+            Decision::Score { .. } | Decision::Noul { .. } => unreachable!(
+                "AutoUnit::decide never returns Score/Noul; those come from decide_score/decide_noul"
+            ),
         }
     }
     if reasons.is_empty() {
@@ -129,6 +134,9 @@ pub fn differential_replay_thresholded(
                 "{:?}: guard tripped replaying its own witness",
                 w.text
             )),
+            Decision::Score { .. } | Decision::Noul { .. } => unreachable!(
+                "AutoUnit::decide never returns Score/Noul; those come from decide_score/decide_noul"
+            ),
         }
     }
     let eligible = witnesses.len() as u64;
