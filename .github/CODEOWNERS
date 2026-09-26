@@ -1,0 +1,57 @@
+# modelfold CODEOWNERS.
+
+# Default: no owner (so unrelated drive-by PRs are not auto-requested).
+# Specific overrides below.
+
+# Headline substrate — modelfold::auto
+/src/auto/                          @ptyktos/auto-maintainers
+/src/auto/contract.rs              @ptyktos/auto-maintainers
+/src/auto/witness.rs               @ptyktos/auto-maintainers
+/src/auto/mod.rs                    @ptyktos/auto-maintainers
+/src/auto/dual.rs                   @ptyktos/auto-maintainers
+/src/auto/flow.rs                   @ptyktos/auto-maintainers
+/src/auto/artifact.rs               @ptyktos/auto-maintainers
+
+# Fold primitive
+/src/foldtrain.rs                   @ptyktos/foldtrain-maintainers
+/src/foldtrain/                     @ptyktos/foldtrain-maintainers
+
+# Spectral
+/src/spectral.rs                    @ptyktos/spectral-maintainers
+/src/spectral_image.rs              @ptyktos/spectral-maintainers
+/src/sparse_fft.rs                  @ptyktos/spectral-maintainers
+
+# Quantization
+/src/quant.rs                       @ptyktos/cast-maintainers
+/src/cast/                          @ptyktos/cast-maintainers
+/src/cast-cli-macro/                @ptyktos/cast-maintainers
+
+# GPU kernel gen
+/src/simt_nn.rs                     @ptyktos/simt-maintainers
+/src/simt_nn/                       @ptyktos/simt-maintainers
+/src/simt.rs                        @ptyktos/simt-maintainers
+/src/gpu/                           @ptyktos/simt-maintainers
+
+# Text + pipelines
+/src/text.rs                        @ptyktos/text-maintainers
+/src/text_embed.rs                  @ptyktos/text-maintainers
+/src/pipeline.rs                    @ptyktos/pipeline-maintainers
+/src/pipeline_numeric.rs            @ptyktos/pipeline-maintainers
+
+# Plant + eval + tracker
+/src/plant/                         @ptyktos/plant-maintainers
+/src/eval/                          @ptyktos/eval-maintainers
+/src/tracker.rs                     @ptyktos/tracker-maintainers
+
+# Counts
+/src/countlm.rs                     @ptyktos/countlm-maintainers
+/src/dna.rs                         @ptyktos/countlm-maintainers
+
+# Release + security + governance
+/SECURITY.md                        @ptyktos/security
+/LICENSE                            @ptyktos/legal
+/CHANGELOG.md                       @ptyktos/modelfold-maintainers
+
+# CI
+/.github/                           @ptyktos/devops
+/.github/workflows/                 @ptyktos/devops

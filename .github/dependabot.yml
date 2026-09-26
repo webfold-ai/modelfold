@@ -1,0 +1,38 @@
+# modelfold dependabot — runs alongside the Ptyktos-wide
+# `Ptyktos/caretaker` (Renovate/Dependabot equivalent).
+
+version: 2
+updates:
+  - package-ecosystem: "cargo"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "tuesday"
+      time: "06:00"
+      timezone: "UTC"
+    allow:
+      - dependency-type: "direct"
+        update-type: "version-update:semver-patch"
+      - dependency-type: "direct"
+        update-type: "version-update:semver-minor"
+    labels:
+      - "dependencies"
+      - "caretaker-pending"
+    commit-message:
+      prefix: "deps"
+    open-pull-requests-limit: 8
+    ignore:
+      - dependency-name: "hashtrinity"
+        # Cross-repo monorepo dep; caretakers handle these.
+      - dependency-name: "guardfold"
+        # Path-dep; caretakers handle the bump.
+    versioning-strategy: "increase-if-necessary"
+
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "wednesday"
+    labels: ["ci", "caretaker-pending"]
+    commit-message:
+      prefix: "ci"
