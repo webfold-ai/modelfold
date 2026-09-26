@@ -273,3 +273,8 @@ pub mod train;
 /// `SyntaxTerm` and shares the term library's serializers. No serde, no clap, no
 /// `serde_json`/`serde_yaml` — just the B face over hashtrinity.
 pub mod eval;
+
+/// Sparse FFT — the cone-fraction-gated path for k-sparse spectra. The gate
+/// decision is proved in `proof/Substrate/Algebra/SparseFFT/SparseFFTGate.lean`;
+/// this is its implementation.
+pub mod sparse_fft;

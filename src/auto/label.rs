@@ -268,6 +268,9 @@ impl Labeller {
                     .unwrap_or_else(|| format!("class{class}")),
                 proba,
             },
+            Decision::Score { .. } | Decision::Noul { .. } => unreachable!(
+                "AutoUnit::decide never returns Score/Noul; those come from decide_score/decide_noul"
+            ),
         }
     }
 

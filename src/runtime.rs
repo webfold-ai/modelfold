@@ -753,6 +753,9 @@ pub mod registry {
                 TrainedModel::Auto(unit) => match unit.decide(text) {
                     Decision::FastPath { class, .. } => Some(class),
                     Decision::Deopt => None,
+                    Decision::Score { .. } | Decision::Noul { .. } => unreachable!(
+                        "AutoUnit::decide never returns Score/Noul; those come from decide_score/decide_noul"
+                    ),
                 },
                 TrainedModel::ChampionBoost(boost) => boost.classify(text),
                 TrainedModel::ChampionSequence(seq) => seq.classify(text),
@@ -1361,6 +1364,9 @@ pub mod registry {
                     assert_eq!(class, 1, "should route the bug-shaped text to class 1")
                 }
                 Decision::Deopt => {} // guard is allowed to refuse; not a test failure, just not the assertion above
+                Decision::Score { .. } | Decision::Noul { .. } => unreachable!(
+                    "AutoUnit::decide never returns Score/Noul; those come from decide_score/decide_noul"
+                ),
             }
         }
     }

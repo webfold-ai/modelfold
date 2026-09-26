@@ -487,6 +487,9 @@ impl DualEngine {
                 gbm_class: gbm,
             },
             Decision::Deopt => ConsensusVerdict::Deopt,
+            Decision::Score { .. } | Decision::Noul { .. } => unreachable!(
+                "AutoUnit::decide never returns Score/Noul; those come from decide_score/decide_noul"
+            ),
         }
     }
 
