@@ -95,6 +95,10 @@ pub mod screen;
 /// gated on `session-readers`.
 pub mod read;
 
+/// Redacted per-provider fixtures for the reader/export controls (C1–C6). Test-only.
+#[cfg(test)]
+pub(crate) mod fixtures;
+
 /// The span `kind` every tool call is recorded under, so `Trace::witnesses_for(TOOL_CALL, name, …)`
 /// and Auto's own taxonomy agree on one string instead of two spellings of it.
 pub const TOOL_CALL: &str = "tool_call";
