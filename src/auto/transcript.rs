@@ -365,6 +365,15 @@ pub struct SessionStats {
     /// `world_state` / `turn_context` — the harness's own control lines. Distinct from
     /// `lines_skipped`: these are recognised but contain no conversation.
     pub lines_harness: usize,
+    /// Distinct lines (JSONL) / messages (SQLite) that produced at least one [`Event`]. A line
+    /// that emits several events (a Claude user line carrying both text and a `tool_result`)
+    /// is still counted once here; `reconcile` partitions *lines*, not events.
+    pub lines_emitted: usize,
+    /// Lines that only *opened* a tool call into the pending table (stored, no event yet) and
+    /// emitted nothing else. The call itself is counted under [`SessionStats::tools`] when its
+    /// result arrives, on the result's line — this bucket exists so the opening line is not
+    /// silently dropped from the per-line partition.
+    pub lines_pending: usize,
     pub user_turns: usize,
     /// Of `user_turns`, how many were harness-authored rather than human.
     pub user_turns_synthetic: usize,
@@ -388,6 +397,8 @@ impl SessionStats {
         self.lines_unknown_kind += o.lines_unknown_kind;
         self.lines_corrupt += o.lines_corrupt;
         self.lines_harness += o.lines_harness;
+        self.lines_emitted += o.lines_emitted;
+        self.lines_pending += o.lines_pending;
         self.user_turns += o.user_turns;
         self.user_turns_synthetic += o.user_turns_synthetic;
         self.assistant_turns += o.assistant_turns;
@@ -397,20 +408,22 @@ impl SessionStats {
         self.results_unmatched += o.results_unmatched;
     }
 
-    /// Accounting line: every input unit is either an event, a counted skip, or never-seen.
-    /// If this doesn't reconcile with `lines_read`, the reader has a leak. The accounting
-    /// identity is:
+    /// Accounting line: every input unit lands in exactly one bucket. If this doesn't reconcile
+    /// with `lines_read`, the reader has a leak. The identity partitions *lines* (not events —
+    /// one line can emit several events), so it holds even for a line carrying both text and a
+    /// tool result:
     ///
     /// ```text
-    /// lines_read == (user_turns + assistant_turns + tools)        ← events emitted
-    ///             + lines_unparsed                               ← JSON parser refused
+    /// lines_read == lines_emitted                          ← produced >= 1 event
+    ///             + lines_pending                          ← opened a tool call, no event yet
+    ///             + lines_unparsed                         ← JSON parser refused
     ///             + lines_skipped + lines_unknown_kind
-    ///               + lines_corrupt + lines_harness               ← parsed but not conversation
+    ///               + lines_corrupt + lines_harness         ← parsed but not conversation
     /// ```
     #[must_use]
     pub fn reconcile(&self) -> ReconcileReport {
-        let emitted = self.user_turns + self.assistant_turns + self.tools;
-        let accounted = emitted
+        let accounted = self.lines_emitted
+            + self.lines_pending
             + self.lines_unparsed
             + self.lines_skipped
             + self.lines_unknown_kind
@@ -418,7 +431,7 @@ impl SessionStats {
             + self.lines_harness;
         ReconcileReport {
             lines_read: self.lines_read,
-            events_emitted: emitted,
+            events_emitted: self.user_turns + self.assistant_turns + self.tools,
             accounted,
             gap: self.lines_read as i64 - accounted as i64,
         }
@@ -430,6 +443,8 @@ impl SessionStats {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ReconcileReport {
     pub lines_read: usize,
+    /// Total events produced (`user_turns + assistant_turns + tools`); informational, and
+    /// `>=` the number of emitted lines because one line can emit several events.
     pub events_emitted: usize,
     pub accounted: usize,
     pub gap: i64,
@@ -538,7 +553,10 @@ fn emit_turn(
     let synthetic = is_meta || is_synthetic_user_text(text);
     let cleaned = strip_system_reminders(text);
     if cleaned.is_empty() && !synthetic {
-        return; // a turn that was nothing but injection
+        // A turn that was nothing but injection: it emitted no event, so it must be counted
+        // here or it leaks out of the per-line partition (see `SessionStats::reconcile`).
+        st.lines_skipped += 1;
+        return;
     }
     st.user_turns += 1;
     if synthetic {

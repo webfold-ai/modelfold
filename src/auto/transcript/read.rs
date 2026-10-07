@@ -98,6 +98,8 @@ impl ClaudeReader {
         visit: &mut impl FnMut(ProvenanceEvent),
     ) {
         let path = self.source.clone();
+        let snap = (st.user_turns, st.assistant_turns, st.tools);
+        let mut opened = false;
         let Ok(t) = parse_surface(Surface::Json, line) else {
             st.lines_unparsed += 1;
             return;
@@ -178,6 +180,7 @@ impl ClaudeReader {
                             }
                             if let Some(id) = jf(b, "id").and_then(jstr) {
                                 self.pending.put(id, (name, input, args));
+                                opened = true;
                             }
                         }
                         "tool_result" => {
@@ -230,6 +233,13 @@ impl ClaudeReader {
             _ => {
                 st.lines_skipped += 1;
             }
+        }
+        // A line that only opened a tool call (stored to pending) and emitted nothing is not
+        // dropped: it is counted in `lines_pending` so the per-line partition stays closed.
+        let emitted =
+            st.user_turns > snap.0 || st.assistant_turns > snap.1 || st.tools > snap.2;
+        if !emitted && opened {
+            st.lines_pending += 1;
         }
     }
 
@@ -294,6 +304,8 @@ impl CodexReader {
         visit: &mut impl FnMut(ProvenanceEvent),
     ) {
         let path = self.source.clone();
+        let snap = (st.user_turns, st.assistant_turns, st.tools);
+        let mut opened = false;
         let Ok(t) = parse_surface(Surface::Json, line) else {
             st.lines_unparsed += 1;
             return;
@@ -364,6 +376,7 @@ impl CodexReader {
                         let call_id = jf(p, "call_id").and_then(jstr).unwrap_or_default();
                         if !call_id.is_empty() {
                             self.pending.put(call_id, (name, input, Vec::new()));
+                            opened = true;
                         }
                     }
                     "custom_tool_call_output" | "function_call_output" => {
@@ -414,6 +427,11 @@ impl CodexReader {
             _ => {
                 st.lines_unknown_kind += 1;
             }
+        }
+        let emitted =
+            st.user_turns > snap.0 || st.assistant_turns > snap.1 || st.tools > snap.2;
+        if !emitted && opened {
+            st.lines_pending += 1;
         }
     }
 
@@ -477,6 +495,8 @@ impl PiReader {
         visit: &mut impl FnMut(ProvenanceEvent),
     ) {
         let path = self.source.clone();
+        let snap = (st.user_turns, st.assistant_turns, st.tools);
+        let mut opened = false;
         let Ok(t) = parse_surface(Surface::Json, line) else {
             st.lines_unparsed += 1;
             return;
@@ -547,6 +567,7 @@ impl PiReader {
                                         }
                                         if let Some(id) = jf(b, "id").and_then(jstr) {
                                             self.pending.put(id, (name, input));
+                                            opened = true;
                                         }
                                     }
                                     _ => {}
@@ -598,6 +619,11 @@ impl PiReader {
             _ => {
                 st.lines_unknown_kind += 1;
             }
+        }
+        let emitted =
+            st.user_turns > snap.0 || st.assistant_turns > snap.1 || st.tools > snap.2;
+        if !emitted && opened {
+            st.lines_pending += 1;
         }
     }
 
@@ -701,10 +727,14 @@ fn read_jsonl(
         let start = consumed - (line.len() as u64 + 1);
         let end = start + line.len() as u64;
 
+        let snap = (st.user_turns, st.assistant_turns, st.tools);
         match guard {
             ShapeGuard::Claude => claude.line(&line, start, end, &mut st, &mut visit),
             ShapeGuard::Codex => codex.line(&line, start, end, &mut st, &mut visit),
             ShapeGuard::Pi => pi.line(&line, start, end, &mut st, &mut visit),
+        }
+        if st.user_turns > snap.0 || st.assistant_turns > snap.1 || st.tools > snap.2 {
+            st.lines_emitted += 1; // this line produced >= 1 event
         }
         if consumed >= max_bytes {
             break;
@@ -745,11 +775,15 @@ pub fn read_any(path: &str, max_bytes: u64, mut visit: impl FnMut(ProvenanceEven
         let start = consumed - (line.len() as u64 + 1);
         let end = start + line.len() as u64;
 
+        let snap = (st.user_turns, st.assistant_turns, st.tools);
         match super::Shape::auto_detect(&line) {
             super::Shape::Codex => codex.line(&line, start, end, &mut st, &mut visit),
             super::Shape::Pi => pi.line(&line, start, end, &mut st, &mut visit),
             // ClaudeRich / ClaudeFlat / OpencodeDb-from-a-line all land on the Claude reader.
             _ => claude.line(&line, start, end, &mut st, &mut visit),
+        }
+        if st.user_turns > snap.0 || st.assistant_turns > snap.1 || st.tools > snap.2 {
+            st.lines_emitted += 1;
         }
         if consumed >= max_bytes {
             break;
@@ -839,12 +873,11 @@ pub mod opencode {
             };
             // materialise this message's parts only (bounded per message, never the whole DB)
             let blobs: Vec<String> = part_rows.flatten().collect();
-            if blobs.is_empty() {
-                st.lines_corrupt += 1;
-                continue;
-            }
-            st.lines_read += 1; // one input unit = one message
+            // One input unit = one `part` row (the JSONL analogue of a line), so the per-line
+            // reconciliation partition in `SessionStats::reconcile` applies unchanged.
             for blob in &blobs {
+                st.lines_read += 1;
+                let snap = (st.user_turns, st.assistant_turns, st.tools);
                 let bytes = blob.as_bytes();
                 let mk = || Provenance {
                     agent: crate::auto::transcript::AGENT_OPENCODE,
@@ -869,6 +902,7 @@ pub mod opencode {
                         let synthetic = is_synthetic_user_text(&text);
                         let cleaned = strip_system_reminders(&text);
                         if cleaned.is_empty() && !synthetic {
+                            st.lines_skipped += 1; // nothing but injection
                             continue;
                         }
                         st.user_turns += 1;
@@ -941,8 +975,12 @@ pub mod opencode {
                         st.lines_unknown_kind += 1;
                     }
                 }
+                if st.user_turns > snap.0 || st.assistant_turns > snap.1 || st.tools > snap.2 {
+                    st.lines_emitted += 1;
+                }
             }
         }
+        let _ = &mut pending; // reserved for a future split-call shape; opencode fuses call+result
         st
     }
 
