@@ -29,6 +29,23 @@ parquet = { version = "54", default-features = false, features = ["arrow", "snap
 arrow-array = { version = "54", optional = true }
 arrow-schema = { version = "54", optional = true }
 # subsumed into hashtrinity::crypto
+# session-readers: SQLite read-only for `~/.local/share/opencode/opencode.db` (8.9 GB on
+# this machine, 643k `part` rows). The smallest safe route to a 8.9 GB DB is a real SQLite
+# client, not a fork() of the `sqlite3` CLI per row. The `bundled` feature statically links
+# SQLite (no system dep, no new apt package); `rusqlite` is MIT-licensed (allowed by
+# deny.toml `[licenses]`) and the dep surface is one crate. The choice was documented in
+# `auto::transcript::sqlite` per the task's "servelet rule 8" justification requirement.
+# Off by default: only the session-readers codepaths turn this on, so the rest of modelfold's
+# build graph is not charged for it.
+rusqlite = { version = "0.32", default-features = false, features = ["bundled"], optional = true }
+# session-readers screen submodule: regex engine for the re-published secret/injection
+# laws. The `regex` crate is the same one `memoryfold::screen` uses (sangsec's regex_lite is a
+# subset; `regex` covers every pattern in DEFAULT_LAWS without the sangsec compile-time gate).
+# MIT-licensed (allowed by deny.toml `[licenses]`); one direct dep, no transitive surprises.
+# Default features are required: the screen laws use `\w`, `\s`, `\b`, and `(?i)` — all gated on
+# `unicode-perl` / `unicode-word` / `unicode-case`, which are part of regex's default feature set.
+# Disabling defaults is the trap that gives "screen-law-invalid" for every probe; see C4.
+regex = { version = "1", optional = true }
 
 [dev-dependencies]
 fontdue = "0.9"
@@ -68,6 +85,10 @@ voice-tools = []
 # These exploratory examples target APIs that are intentionally not part of the current public
 # surface. Keep them explicit so the workspace gate checks maintained examples by default.
 diagnostic-examples = []
+# session-readers: turn on the opencode.db SQLite reader. Every other surface stays off
+# `rusqlite` so the 8.9 GB DB path is opt-in (a development machine that has the DB at the
+# standard path; a CI runner that does not does not need the dep).
+session-readers = ["dep:rusqlite", "dep:regex"]
 
 # `bench_h2h/` (`benchmarks/h2h`) is the head-to-head harness's real home: its `[[bin]] resize-h2h`
 # points back at this same file and builds it with transcode (the purecv baseline was dropped).

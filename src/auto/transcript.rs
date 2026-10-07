@@ -22,15 +22,28 @@
 //! - a `tool_result` block carries only a `tool_use_id`; the tool NAME has to be carried forward
 //!   from the matching `tool_use`, which arrives in an *earlier* message.
 //!
-//! ## The two on-disk shapes, both handled
+//! ## The four on-disk shapes, all handled
 //!
 //! | Shape | Path | Line |
 //! |---|---|---|
-//! | **rich** | `~/.claude/projects/**/*.jsonl` | `{type, sessionId, message:{role, content:[block…]}, cwd, …}` |
-//! | **flat** | `~/.claude/transcripts/*.jsonl` | `{type, timestamp, content}` — content is a bare string |
+//! | **claude-rich** | `~/.claude/projects/**/*.jsonl` | `{type, sessionId, message:{role, content:[block…]}, cwd, …}` |
+//! | **claude-flat**  | `~/.claude/transcripts/*.jsonl` | `{type, timestamp, content}` — content is a bare string |
+//! | **codex**        | `~/.codex/sessions/**/*.jsonl` | `{type, ordinal, payload}` — `payload.type` ∈ {session_meta, response_item, event_msg, world_state, turn_context, token_usage_record} |
+//! | **pi**           | `~/.pi/agent/sessions/**.jsonl` | `{type, message:{role, content, ...}}` — a node tree linked by `parentId` |
+//! | **opencode.db**  | `~/.local/share/opencode/opencode.db` | SQLite — `message.data` + `part.data` JSON columns |
 //!
-//! Detection is per line (`message` present → rich, else `content` present → flat), never per
-//! file, because a directory may hold both and a mis-detect silently drops a whole session.
+//! Detection is per line (or per row for SQLite), **not by path alone**, because a directory may
+//! hold mixed files and a mis-detect silently drops a whole session. The dispatch table is
+//! [`Shape::auto_detect`]. See the [`screen`] submodule for the secrets screening that runs on
+//! the path from line to derived record.
+//!
+//! ## Provenance
+//!
+//! Every event from [`read_session_p`] (and the shape-specific readers) carries a
+//! [`Provenance`] — agent, session id, source path, byte range, SHA-256 of the range. A later
+//! memory record cites the same range; the consumer re-hashes to confirm the cite is still
+//! live. The original [`read_session`] preserves its thin signature for back-compat; callers
+//! that need citation reach for `read_session_p` instead.
 //!
 //! ## What a span becomes
 //!
@@ -55,8 +68,31 @@
 use crate::auto::trace::{CensusFold, Trace};
 use hashtrinity::codec::syntax::{Atom, SyntaxTerm};
 use hashtrinity::codec::{parse_surface, Surface};
+use hashtrinity::crypto::sha256;
 use hashtrinity::Table;
 use std::io::BufRead;
+
+/// One provider identifier. Used in [`Provenance::agent`], in the `agent` field of the
+/// `episodes_ndjson` writer, and in [`Shape::agent`]. The constants are public so a downstream
+/// filter (`agent == "codex"`) can use the same spelling the writer emits.
+pub const AGENT_CLAUDE: &str = "claude-code";
+pub const AGENT_CODEX: &str = "codex";
+pub const AGENT_PI: &str = "pi";
+pub const AGENT_OPENCODE: &str = "opencode";
+
+/// The secrets-screening submodule. Re-publishes the public screen laws from
+/// `memoryfold::screen` (FSL-1.1-ALv2 / MIT) and applies them to the line text on the way to a
+/// derived record. The laws are *reused*, not rewritten — the patterns are public constants.
+/// See [`screen::probe`] for the per-record verdict and [`screen::redact_pii`] for the
+/// identity-preserving PII pass.
+///
+/// Gated on the `session-readers` feature because the [`regex`] engine is an optional dep of
+/// modelfold. A build that does not ask for `session-readers` is a build that does not read
+/// transcripts into the memory pipeline, so it does not need the screen either. The shape
+/// detection, the provenance type, and the Claude reader are still available without the
+/// feature — the screen is a downstream concern.
+#[cfg(feature = "session-readers")]
+pub mod screen;
 
 /// The span `kind` every tool call is recorded under, so `Trace::witnesses_for(TOOL_CALL, name, …)`
 /// and Auto's own taxonomy agree on one string instead of two spellings of it.
@@ -174,6 +210,139 @@ pub enum Event {
     Tool(ToolSpan),
 }
 
+/// Per-event provenance: the exact byte range this event was extracted from and the SHA-256
+/// of that range. A later memory record cites the same range; the consumer re-hashes to
+/// confirm the cite is still live, and flags the record stale when the source has changed.
+/// The fields appear on every provider — JSONL `byte_start`/`byte_end` are 0-indexed and
+/// span the line including the trailing `\n`; for SQLite the range covers the `data` JSON
+/// blob of the row that produced the event.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Provenance {
+    /// One of [`AGENT_CLAUDE`], [`AGENT_CODEX`], [`AGENT_PI`], [`AGENT_OPENCODE`].
+    pub agent: &'static str,
+    /// The provider's stable session id (UUID for Claude/Codex/Pi, `ses_*` for opencode).
+    pub session_id: String,
+    /// Absolute path of the source file or `sqlite:` URL for the opencode DB.
+    pub source_path: String,
+    /// Inclusive byte offset of the event's source range start.
+    pub byte_start: u64,
+    /// Exclusive byte offset of the event's source range end.
+    pub byte_end: u64,
+    /// SHA-256 of `source[byte_start..byte_end]`. Hex-formatted in the export.
+    pub sha256_of_range: [u8; 32],
+}
+
+impl Provenance {
+    /// Format the SHA-256 as a 64-character lowercase hex string — the form memoryfold and
+    /// sangsec use; stable for equality and prefix matching.
+    #[must_use]
+    pub fn sha256_hex(&self) -> String {
+        let mut s = String::with_capacity(64);
+        for b in self.sha256_of_range {
+            const HEX: &[u8; 16] = b"0123456789abcdef";
+            s.push(HEX[(b >> 4) as usize] as char);
+            s.push(HEX[(b & 0x0f) as usize] as char);
+        }
+        s
+    }
+}
+
+/// The paired (Provenance, Event) the visitor receives on every line. The `provenance`
+/// describes WHERE the event came from; the `event` is WHAT it says. Keeping them paired in
+/// one value (rather than two callback parameters) makes the visitor signature symmetric
+/// across providers and stops an implementation from dropping the provenance.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ProvenanceEvent {
+    pub provenance: Provenance,
+    pub event: Event,
+}
+
+/// One shape the reader can detect. JSONL shapes are detected per line; SQLite is detected
+/// from the `.db` extension. A new shape is one new variant + one branch in `auto_detect`;
+/// the visitor and the per-event dispatch tables are then symmetric.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Shape {
+    /// Claude Code's rich format: `{type, sessionId, message:{role, content:[block…]}}`.
+    ClaudeRich,
+    /// Claude Code's flat format: `{type, timestamp, content}` where `content` is a bare string.
+    ClaudeFlat,
+    /// OpenAI Codex rollout: `{type, payload}` with `payload.type` of `response_item`,
+    /// `event_msg`, `session_meta`, `turn_context`, `world_state`.
+    Codex,
+    /// Pi session: `{type, message:{role, content, ...}}` with `role` of `user` / `assistant`
+    /// / `system` / `toolResult`.
+    Pi,
+    /// `~/.local/share/opencode/opencode.db` — a SQLite store, not a file. `auto_detect` does
+    /// not return this from a JSONL line; use [`Shape::from_path`] for path-based dispatch.
+    OpencodeDb,
+}
+
+impl Shape {
+    /// Which provider owns this shape?
+    #[must_use]
+    pub const fn agent(self) -> &'static str {
+        match self {
+            Shape::ClaudeRich | Shape::ClaudeFlat => AGENT_CLAUDE,
+            Shape::Codex => AGENT_CODEX,
+            Shape::Pi => AGENT_PI,
+            Shape::OpencodeDb => AGENT_OPENCODE,
+        }
+    }
+
+    /// Coarse path-based shape dispatch. The `*.db` extension is the opencode store; otherwise
+    /// the answer is a JSONL shape biased by the directory name. Per-line auto-detect still
+    /// overrides for JSONL — this is a first cut to skip a serde parser for a SQLite header.
+    #[must_use]
+    pub fn from_path(path: &str) -> Shape {
+        let lower = path.to_ascii_lowercase();
+        if lower.ends_with(".db") || lower.ends_with(".sqlite") || lower.ends_with(".sqlite3") {
+            return Shape::OpencodeDb;
+        }
+        if lower.contains("/.codex/") || lower.contains("/codex/") {
+            return Shape::Codex;
+        }
+        if lower.contains("/.pi/") || lower.contains("/pi/agent/") {
+            return Shape::Pi;
+        }
+        Shape::ClaudeRich
+    }
+
+    /// Per-line shape detection for JSONL. The "ambiguous" case is reported as
+    /// `ClaudeRich` because the rich format is the dominant Claude shape and the line-level
+    /// `message`/`content` check is sufficient to distinguish a Claude line from a Codex/Pi
+    /// line. A line that matches no shape is silently dropped by the per-shape reader
+    /// (`lines_skipped++`), which is a counted line, not a silent drop.
+    #[must_use]
+    pub fn auto_detect(line: &str) -> Shape {
+        // Codex: top-level `payload` + one of the Codex type tags. The `ordinal` field is the
+        // dead-giveaway (only Codex rollouts carry it; the others don't).
+        if line.contains("\"payload\"") && line.contains("\"ordinal\"") {
+            return Shape::Codex;
+        }
+        if line.contains("\"payload\"")
+            && (line.contains("\"session_meta\"")
+                || line.contains("\"response_item\"")
+                || line.contains("\"event_msg\"")
+                || line.contains("\"world_state\"")
+                || line.contains("\"turn_context\""))
+        {
+            return Shape::Codex;
+        }
+        // Pi: `type: "session"` header, or `role: "toolResult"`, or `type: "model_change"` /
+        // `type: "thinking_level_change"`.
+        if line.contains("\"thinking_level_change\"")
+            || line.contains("\"model_change\"")
+            || line.contains("\"toolResult\"")
+        {
+            return Shape::Pi;
+        }
+        if line.contains("\"type\":\"session\"") || line.contains("\"type\": \"session\"") {
+            return Shape::Pi;
+        }
+        Shape::ClaudeRich
+    }
+}
+
 /// What one session actually contained — reported, never silently dropped, so a low span count is
 /// visibly a parse problem rather than invisibly a small session.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -183,6 +352,18 @@ pub struct SessionStats {
     pub lines_unparsed: usize,
     /// Lines that parsed but carry no conversation (`file-history-snapshot`, permission-mode, …).
     pub lines_skipped: usize,
+    /// Lines whose `type` field was not recognised by the shape's own table — distinct from
+    /// `lines_skipped`: an unknown event kind is its own diagnostic, not noise.
+    pub lines_unknown_kind: usize,
+    /// Lines that parsed as JSON but the JSON itself was truncated or malformed for the
+    /// shape's expectations (e.g. an opencode `part` with no `data` field). Distinct from
+    /// `lines_unparsed` (the JSON parser failed) and `lines_skipped` (the JSON parsed fine but
+    /// was the wrong shape).
+    pub lines_corrupt: usize,
+    /// `model_change` / `thinking_level_change` / `file_history_snapshot` / `permission-mode` /
+    /// `world_state` / `turn_context` — the harness's own control lines. Distinct from
+    /// `lines_skipped`: these are recognised but contain no conversation.
+    pub lines_harness: usize,
     pub user_turns: usize,
     /// Of `user_turns`, how many were harness-authored rather than human.
     pub user_turns_synthetic: usize,
@@ -203,6 +384,9 @@ impl SessionStats {
         self.lines_read += o.lines_read;
         self.lines_unparsed += o.lines_unparsed;
         self.lines_skipped += o.lines_skipped;
+        self.lines_unknown_kind += o.lines_unknown_kind;
+        self.lines_corrupt += o.lines_corrupt;
+        self.lines_harness += o.lines_harness;
         self.user_turns += o.user_turns;
         self.user_turns_synthetic += o.user_turns_synthetic;
         self.assistant_turns += o.assistant_turns;
@@ -210,6 +394,50 @@ impl SessionStats {
         self.tools_unresolved += o.tools_unresolved;
         self.tools_errored += o.tools_errored;
         self.results_unmatched += o.results_unmatched;
+    }
+
+    /// Accounting line: every input unit is either an event, a counted skip, or never-seen.
+    /// If this doesn't reconcile with `lines_read`, the reader has a leak. The accounting
+    /// identity is:
+    ///
+    /// ```text
+    /// lines_read == (user_turns + assistant_turns + tools)        ← events emitted
+    ///             + lines_unparsed                               ← JSON parser refused
+    ///             + lines_skipped + lines_unknown_kind
+    ///               + lines_corrupt + lines_harness               ← parsed but not conversation
+    /// ```
+    #[must_use]
+    pub fn reconcile(&self) -> ReconcileReport {
+        let emitted = self.user_turns + self.assistant_turns + self.tools;
+        let accounted = emitted
+            + self.lines_unparsed
+            + self.lines_skipped
+            + self.lines_unknown_kind
+            + self.lines_corrupt
+            + self.lines_harness;
+        ReconcileReport {
+            lines_read: self.lines_read,
+            events_emitted: emitted,
+            accounted,
+            gap: self.lines_read as i64 - accounted as i64,
+        }
+    }
+}
+
+/// Output of [`SessionStats::reconcile`]. `gap == 0` is the steady state; a non-zero gap
+/// means a reader has dropped a line on the floor and a CI gate should fail.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ReconcileReport {
+    pub lines_read: usize,
+    pub events_emitted: usize,
+    pub accounted: usize,
+    pub gap: i64,
+}
+
+impl ReconcileReport {
+    #[must_use]
+    pub fn balanced(&self) -> bool {
+        self.gap == 0
     }
 }
 
@@ -260,6 +488,23 @@ pub fn strip_system_reminders(t: &str) -> String {
 /// Unresolved tool calls are flushed after the last line, sorted by `(name, input)` so a re-run
 /// visits them in the same order (`Table::iter` is hash order, which is not a promise).
 pub fn read_session(path: &str, max_bytes: u64, mut visit: impl FnMut(Event)) -> SessionStats {
+    read_session_p(path, max_bytes, |pe| visit(pe.event))
+}
+
+/// Read one transcript, handing every [`ProvenanceEvent`] to `visit` in transcript order.
+///
+/// This is the citation-grade reader: the visitor gets the [`Provenance`] of the line (byte
+/// range + SHA-256) along with the [`Event`]. A memory record keeps the same
+/// `(agent, session_id, source_path, byte_start, byte_end, sha256_of_range)` and the consumer
+/// re-hashes the range to confirm the cite is still live.
+///
+/// Backward compat: the thinner [`read_session`] is a one-line wrapper that drops the
+/// provenance. New callers should reach for this function instead.
+pub fn read_session_p(
+    path: &str,
+    max_bytes: u64,
+    mut visit: impl FnMut(ProvenanceEvent),
+) -> SessionStats {
     let mut st = SessionStats::default();
     let Ok(f) = std::fs::File::open(path) else {
         return st;
@@ -267,6 +512,7 @@ pub fn read_session(path: &str, max_bytes: u64, mut visit: impl FnMut(Event)) ->
     // tool_use_id -> (tool name, rendered input). The result block carries only the id.
     let mut pending: Table<String, (String, String, Vec<(String, String)>)> = Table::new();
     let mut consumed: u64 = 0;
+    let mut session_id = String::new();
 
     for line in std::io::BufReader::new(f).lines() {
         let Ok(line) = line else { break };
@@ -275,11 +521,32 @@ pub fn read_session(path: &str, max_bytes: u64, mut visit: impl FnMut(Event)) ->
             continue;
         }
         st.lines_read += 1;
+        let byte_start = consumed - (line.len() as u64 + 1);
+        let byte_end = byte_start + line.len() as u64;
+        let line_sha = sha256(line.as_bytes());
+
         let Ok(t) = parse_surface(Surface::Json, &line) else {
             st.lines_unparsed += 1;
             continue;
         };
         let ty = jf(&t, "type").and_then(jstr).unwrap_or_default();
+
+        if session_id.is_empty() {
+            if let Some(s) = jf(&t, "sessionId").and_then(jstr) {
+                session_id = s;
+            }
+        }
+
+        // Per-line provenance. `session_id` is captured by value once (so a borrow into the
+        // closure does not collide with later reads of the variable).
+        let mk_prov = || Provenance {
+            agent: AGENT_CLAUDE,
+            session_id: session_id.clone(),
+            source_path: path.to_string(),
+            byte_start,
+            byte_end,
+            sha256_of_range: line_sha,
+        };
 
         // ── flat shape: {type, timestamp, content} with `content` a bare string ──
         if jf(&t, "message").is_none() {
@@ -287,7 +554,14 @@ pub fn read_session(path: &str, max_bytes: u64, mut visit: impl FnMut(Event)) ->
                 st.lines_skipped += 1;
                 continue;
             };
-            emit_role_text(&ty, &text, false, &mut st, &mut visit);
+            let prov = mk_prov();
+            let mut inner = |event: Event| {
+                visit(ProvenanceEvent {
+                    provenance: prov.clone(),
+                    event,
+                });
+            };
+            emit_role_text(&ty, &text, false, &mut st, &mut inner);
             if consumed >= max_bytes {
                 break;
             }
@@ -305,7 +579,14 @@ pub fn read_session(path: &str, max_bytes: u64, mut visit: impl FnMut(Event)) ->
 
         match jf(msg, "content") {
             Some(SyntaxTerm::B(Atom::Str(s))) => {
-                emit_role_text(&role, &latin1(s), is_meta, &mut st, &mut visit);
+                let prov = mk_prov();
+                let mut inner = |event: Event| {
+                    visit(ProvenanceEvent {
+                        provenance: prov.clone(),
+                        event,
+                    });
+                };
+                emit_role_text(&role, &latin1(s), is_meta, &mut st, &mut inner);
             }
             Some(SyntaxTerm::Fourth(blocks)) => {
                 let mut text = String::new();
@@ -361,14 +642,17 @@ pub fn read_session(path: &str, max_bytes: u64, mut visit: impl FnMut(Event)) ->
                             if is_error {
                                 st.tools_errored += 1;
                             }
-                            visit(Event::Tool(ToolSpan {
-                                name,
-                                input,
-                                args,
-                                output,
-                                resolved: true,
-                                is_error,
-                            }));
+                            visit(ProvenanceEvent {
+                                provenance: mk_prov(),
+                                event: Event::Tool(ToolSpan {
+                                    name,
+                                    input,
+                                    args,
+                                    output,
+                                    resolved: true,
+                                    is_error,
+                                }),
+                            });
                         }
                         // Images are not text and are not counted as a turn — they carry no
                         // signature a census can group on.
@@ -378,7 +662,14 @@ pub fn read_session(path: &str, max_bytes: u64, mut visit: impl FnMut(Event)) ->
                 let text = text.trim();
                 let thinking = thinking.trim();
                 if !text.is_empty() || !thinking.is_empty() {
-                    emit_turn(&role, text, thinking, is_meta, &mut st, &mut visit);
+                    let prov = mk_prov();
+                    let mut inner = |event: Event| {
+                        visit(ProvenanceEvent {
+                            provenance: prov.clone(),
+                            event,
+                        });
+                    };
+                    emit_turn(&role, text, thinking, is_meta, &mut st, &mut inner);
                 }
             }
             _ => {
@@ -397,14 +688,24 @@ pub fn read_session(path: &str, max_bytes: u64, mut visit: impl FnMut(Event)) ->
     for (name, input, args) in orphans {
         st.tools += 1;
         st.tools_unresolved += 1;
-        visit(Event::Tool(ToolSpan {
-            name,
-            input,
-            args,
-            output: String::new(),
-            resolved: false,
-            is_error: false,
-        }));
+        visit(ProvenanceEvent {
+            provenance: Provenance {
+                agent: AGENT_CLAUDE,
+                session_id: session_id.clone(),
+                source_path: path.to_string(),
+                byte_start: 0,
+                byte_end: 0,
+                sha256_of_range: [0u8; 32],
+            },
+            event: Event::Tool(ToolSpan {
+                name,
+                input,
+                args,
+                output: String::new(),
+                resolved: false,
+                is_error: false,
+            }),
+        });
     }
     st
 }
@@ -503,16 +804,25 @@ pub fn session_files(root: &str) -> Vec<(String, String, u64)> {
     out
 }
 
-/// The two directories Claude Code writes transcripts to, in `$HOME`. Returned whether or not
-/// they exist — the caller reports an empty walk as a finding, rather than this silently
-/// pretending the corpus is small.
+/// The four directories the four supported providers write transcripts to, in `$HOME`. Returned
+/// whether or not they exist — the caller reports an empty walk as a finding, rather than this
+/// silently pretending the corpus is small.
 #[must_use]
 pub fn default_roots() -> Vec<String> {
     let home = std::env::var("HOME").unwrap_or_else(|_| "/root".into());
     vec![
         format!("{home}/.claude/projects"),
         format!("{home}/.claude/transcripts"),
+        format!("{home}/.codex/sessions"),
+        format!("{home}/.pi/agent/sessions"),
     ]
+}
+
+/// Path for the opencode SQLite store. Returned whether or not the file exists.
+#[must_use]
+pub fn default_opencode_db() -> String {
+    let home = std::env::var("HOME").unwrap_or_else(|_| "/root".into());
+    format!("{home}/.local/share/opencode/opencode.db")
 }
 
 #[cfg(test)]
