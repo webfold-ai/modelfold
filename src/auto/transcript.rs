@@ -67,10 +67,6 @@
 
 use crate::auto::trace::{CensusFold, Trace};
 use hashtrinity::codec::syntax::{Atom, SyntaxTerm};
-use hashtrinity::codec::{parse_surface, Surface};
-use hashtrinity::crypto::sha256;
-use hashtrinity::Table;
-use std::io::BufRead;
 
 /// One provider identifier. Used in [`Provenance::agent`], in the `agent` field of the
 /// `episodes_ndjson` writer, and in [`Shape::agent`]. The constants are public so a downstream
@@ -93,6 +89,11 @@ pub const AGENT_OPENCODE: &str = "opencode";
 /// feature — the screen is a downstream concern.
 #[cfg(feature = "session-readers")]
 pub mod screen;
+
+/// The per-provider session readers (Codex / Pi / opencode) and the content-detecting
+/// dispatcher [`read::read_any`]. Always compiled: only the opencode SQLite reader inside is
+/// gated on `session-readers`.
+pub mod read;
 
 /// The span `kind` every tool call is recorded under, so `Trace::witnesses_for(TOOL_CALL, name, …)`
 /// and Auto's own taxonomy agree on one string instead of two spellings of it.
@@ -503,211 +504,9 @@ pub fn read_session(path: &str, max_bytes: u64, mut visit: impl FnMut(Event)) ->
 pub fn read_session_p(
     path: &str,
     max_bytes: u64,
-    mut visit: impl FnMut(ProvenanceEvent),
+    visit: impl FnMut(ProvenanceEvent),
 ) -> SessionStats {
-    let mut st = SessionStats::default();
-    let Ok(f) = std::fs::File::open(path) else {
-        return st;
-    };
-    // tool_use_id -> (tool name, rendered input). The result block carries only the id.
-    let mut pending: Table<String, (String, String, Vec<(String, String)>)> = Table::new();
-    let mut consumed: u64 = 0;
-    let mut session_id = String::new();
-
-    for line in std::io::BufReader::new(f).lines() {
-        let Ok(line) = line else { break };
-        consumed += line.len() as u64 + 1;
-        if line.is_empty() {
-            continue;
-        }
-        st.lines_read += 1;
-        let byte_start = consumed - (line.len() as u64 + 1);
-        let byte_end = byte_start + line.len() as u64;
-        let line_sha = sha256(line.as_bytes());
-
-        let Ok(t) = parse_surface(Surface::Json, &line) else {
-            st.lines_unparsed += 1;
-            continue;
-        };
-        let ty = jf(&t, "type").and_then(jstr).unwrap_or_default();
-
-        if session_id.is_empty() {
-            if let Some(s) = jf(&t, "sessionId").and_then(jstr) {
-                session_id = s;
-            }
-        }
-
-        // Per-line provenance. `session_id` is captured by value once (so a borrow into the
-        // closure does not collide with later reads of the variable).
-        let mk_prov = || Provenance {
-            agent: AGENT_CLAUDE,
-            session_id: session_id.clone(),
-            source_path: path.to_string(),
-            byte_start,
-            byte_end,
-            sha256_of_range: line_sha,
-        };
-
-        // ── flat shape: {type, timestamp, content} with `content` a bare string ──
-        if jf(&t, "message").is_none() {
-            let Some(text) = jf(&t, "content").and_then(jstr) else {
-                st.lines_skipped += 1;
-                continue;
-            };
-            let prov = mk_prov();
-            let mut inner = |event: Event| {
-                visit(ProvenanceEvent {
-                    provenance: prov.clone(),
-                    event,
-                });
-            };
-            emit_role_text(&ty, &text, false, &mut st, &mut inner);
-            if consumed >= max_bytes {
-                break;
-            }
-            continue;
-        }
-
-        // ── rich shape: {type, sessionId, message:{role, content}} ──
-        if ty != "user" && ty != "assistant" {
-            st.lines_skipped += 1; // mode / permission-mode / file-history-snapshot / …
-            continue;
-        }
-        let is_meta = jf(&t, "isMeta").is_some_and(jbool);
-        let msg = jf(&t, "message").expect("checked above");
-        let role = jf(msg, "role").and_then(jstr).unwrap_or(ty);
-
-        match jf(msg, "content") {
-            Some(SyntaxTerm::B(Atom::Str(s))) => {
-                let prov = mk_prov();
-                let mut inner = |event: Event| {
-                    visit(ProvenanceEvent {
-                        provenance: prov.clone(),
-                        event,
-                    });
-                };
-                emit_role_text(&role, &latin1(s), is_meta, &mut st, &mut inner);
-            }
-            Some(SyntaxTerm::Fourth(blocks)) => {
-                let mut text = String::new();
-                let mut thinking = String::new();
-                for b in blocks {
-                    match jf(b, "type").and_then(jstr).unwrap_or_default().as_str() {
-                        "text" => {
-                            text.push_str(&jf(b, "text").and_then(jstr).unwrap_or_default());
-                            text.push('\n');
-                        }
-                        "thinking" => {
-                            thinking
-                                .push_str(&jf(b, "thinking").and_then(jstr).unwrap_or_default());
-                            thinking.push('\n');
-                        }
-                        "tool_use" => {
-                            let name = jf(b, "name")
-                                .and_then(jstr)
-                                .unwrap_or_else(|| "tool".into());
-                            let mut input = String::new();
-                            let mut args: Vec<(String, String)> = Vec::new();
-                            if let Some(i) = jf(b, "input") {
-                                render_term(i, &mut input);
-                                if let SyntaxTerm::Bu(v) = i {
-                                    for (k, val) in v {
-                                        let mut rendered = String::new();
-                                        render_term(val, &mut rendered);
-                                        args.push((latin1(k), rendered));
-                                    }
-                                }
-                            }
-                            if let Some(id) = jf(b, "id").and_then(jstr) {
-                                pending.put(id, (name, input, args));
-                            }
-                        }
-                        "tool_result" => {
-                            let id = jf(b, "tool_use_id").and_then(jstr).unwrap_or_default();
-                            let matched = pending.remove(&id);
-                            if matched.is_none() {
-                                st.results_unmatched += 1;
-                            }
-                            let (name, input, args) = matched.unwrap_or_else(|| {
-                                (UNMATCHED_TOOL.into(), String::new(), Vec::new())
-                            });
-                            let mut output = String::new();
-                            match jf(b, "content") {
-                                Some(SyntaxTerm::B(Atom::Str(s))) => output.push_str(&latin1(s)),
-                                Some(c) => render_term(c, &mut output),
-                                None => {}
-                            }
-                            let is_error = jf(b, "is_error").is_some_and(jbool);
-                            st.tools += 1;
-                            if is_error {
-                                st.tools_errored += 1;
-                            }
-                            visit(ProvenanceEvent {
-                                provenance: mk_prov(),
-                                event: Event::Tool(ToolSpan {
-                                    name,
-                                    input,
-                                    args,
-                                    output,
-                                    resolved: true,
-                                    is_error,
-                                }),
-                            });
-                        }
-                        // Images are not text and are not counted as a turn — they carry no
-                        // signature a census can group on.
-                        _ => {}
-                    }
-                }
-                let text = text.trim();
-                let thinking = thinking.trim();
-                if !text.is_empty() || !thinking.is_empty() {
-                    let prov = mk_prov();
-                    let mut inner = |event: Event| {
-                        visit(ProvenanceEvent {
-                            provenance: prov.clone(),
-                            event,
-                        });
-                    };
-                    emit_turn(&role, text, thinking, is_meta, &mut st, &mut inner);
-                }
-            }
-            _ => {
-                st.lines_skipped += 1;
-            }
-        }
-        if consumed >= max_bytes {
-            break;
-        }
-    }
-
-    // Flush tool calls whose result never arrived — the rejected/interrupted ones.
-    let mut orphans: Vec<(String, String, Vec<(String, String)>)> =
-        pending.iter().map(|(_, v)| v.clone()).collect();
-    orphans.sort();
-    for (name, input, args) in orphans {
-        st.tools += 1;
-        st.tools_unresolved += 1;
-        visit(ProvenanceEvent {
-            provenance: Provenance {
-                agent: AGENT_CLAUDE,
-                session_id: session_id.clone(),
-                source_path: path.to_string(),
-                byte_start: 0,
-                byte_end: 0,
-                sha256_of_range: [0u8; 32],
-            },
-            event: Event::Tool(ToolSpan {
-                name,
-                input,
-                args,
-                output: String::new(),
-                resolved: false,
-                is_error: false,
-            }),
-        });
-    }
-    st
+    read::read_claude(path, max_bytes, visit)
 }
 
 fn emit_role_text(

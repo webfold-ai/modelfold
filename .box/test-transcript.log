@@ -1,0 +1,20 @@
+
+running 15 tests
+test auto::transcript::tests::a_tool_call_with_no_result_is_emitted_as_unresolved_not_dropped ... ok
+test auto::transcript::tests::a_result_with_no_matching_call_is_named_unmatched_not_pooled_as_a_real_tool ... ok
+test auto::transcript::tests::a_turn_that_is_only_a_reminder_yields_no_event ... ok
+test auto::transcript::tests::compaction_summaries_are_marked_synthetic_not_treated_as_human ... ok
+test auto::transcript::tests::is_error_is_carried_through ... ok
+test auto::transcript::tests::flat_shape_is_detected_per_line ... ok
+test auto::transcript::tests::system_reminders_are_stripped_but_the_human_text_survives ... ok
+test auto::transcript::tests::unparsable_and_non_conversation_lines_are_counted_not_hidden ... ok
+test auto::transcript::tests::recorded_spans_reach_the_census ... ok
+test auto::transcript::tests::rich_shape_pairs_tool_use_with_its_result ... ok
+test auto::transcript::screen::tests::secret_lines_are_dropped_not_redacted ... ok
+test auto::transcript::screen::tests::pii_redaction_replaces_with_stable_placeholder ... ok
+test auto::transcript::screen::tests::scrub_keeps_clean_text_with_pii_redacted ... ok
+test auto::transcript::screen::tests::detector_catches_secrets_and_injection ... ok
+test auto::transcript::screen::tests::clean_text_passes ... ok
+
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 958 filtered out; finished in 0.06s
+
