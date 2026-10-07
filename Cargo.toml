@@ -1,3 +1,8 @@
+# Force modelfold standalone — same fix as memoryfold: cargo walks up to the
+# /home/ctown/projects workspace root and refuses to build because modelfold isn't
+# in that workspace's `members` or `exclude` lists. Declare an empty workspace here.
+[workspace]
+
 [package]
 name = "modelfold"
 version = "0.1.0"
@@ -15,12 +20,12 @@ missing_docs = "warn"
 
 [dependencies]
 guardfold = { git = "https://github.com/Ptyktos/guardfold" }
-hashtrinity = { git = "https://gitlab.tas.twn.network/twn/ptyktos/hashtrinity.git", branch = "main", default-features = false, features = ["codec", "compress", "syntax", "derive", "hex", "base64", "syncfold"] }
+hashtrinity = { git = "https://github.com/Ptyktos/hashtrinity", branch = "main", default-features = false, features = ["codec", "compress", "syntax", "derive", "hex", "base64", "syncfold"] }
 rayon = "1.12"
 libc = "0.2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-transcode = { git = "https://gitlab.tas.twn.network/twn/ptyktos/transcode.git", branch = "main" }
+transcode = { git = "https://github.com/Ptyktos/transcode", branch = "main" }
 cast-cli-macro = { path = "cast-cli-macro" }
 # parquet/arrow: OPTIONAL and behind the `mrnet` feature, deliberately NOT a dev-dependency.
 # Cargo charges dev-deps to every example, and this crate has ~100 of them — the same trap the
