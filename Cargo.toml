@@ -1,3 +1,8 @@
+# Force modelfold standalone — same fix as memoryfold: cargo walks up to the
+# /home/ctown/projects workspace root and refuses to build because modelfold isn't
+# in that workspace's `members` or `exclude` lists. Declare an empty workspace here.
+[workspace]
+
 [package]
 name = "modelfold"
 version = "0.1.0"
