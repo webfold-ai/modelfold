@@ -15,7 +15,7 @@ missing_docs = "warn"
 
 [dependencies]
 guardfold = { git = "https://github.com/Ptyktos/guardfold" }
-hashtrinity = { git = "https://github.com/Ptyktos/hashtrinity", rev = "2c36b995c82c073c71df7c28b14c62665d62cbf0", default-features = false, features = ["codec", "compress", "syntax", "derive", "hex", "base64", "syncfold"] }
+hashtrinity = { git = "https://github.com/Ptyktos/hashtrinity", rev = "591b66f8e359d86aded153bf608b55a949699c31", default-features = false, features = ["codec", "compress", "syntax", "derive", "hex", "base64", "syncfold"] }
 rayon = "1.12"
 libc = "0.2"
 serde = { version = "1", features = ["derive"] }

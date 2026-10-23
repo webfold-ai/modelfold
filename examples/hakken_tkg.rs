@@ -1,0 +1,691 @@
+//! hakken_tkg — time-aware multi-label relation prediction on PubTator3, scored under the
+//! Hakken protocol (arXiv 2609.04494, SonyAI) so the closed-form/GBM stack can be put against it.
+//!
+//! Task (Hakken §4): for an unordered entity pair, predict which relation types will be FIRST
+//! observed after a cut-off `C`, given only literature dated `<= C`. A pair is an evaluation pair
+//! iff it gains at least one new relation type in `(C, C+H]`; label slots not newly observed are
+//! negatives. Metrics are Hakken's: macro/weighted P/R/F1 at per-label thresholds, nDCG_mean over
+//! k in {1,3,5,10}, and top-m macro F1 (m = 1,3,5). AUPRC is added (Hakken reports none).
+//!
+//! No neural encoder: pair features are graph-traversal folds over the `<= C` snapshot (history
+//! counts, recency, degrees, per-entity label profiles, common-neighbour / Adamic-Adar / resource
+//! allocation, per-label two-hop path counts) and the read is `modelfold::boost` (one logistic GBM
+//! per label). Training is temporally disjoint from test: features at `C_train`, labels in
+//! `(C_train, C_train+H]`, with `C_train + H <= C_test` — nothing from after the test cut-off.
+//!
+//! Inputs (staged by the caller, never fetched here):
+//!   stdin            PubTator3 `relation2pubtator3` rows: `pmid \t rel \t Type|id \t Type|id`
+//!   argv[1]          `pmid \t year` map (from NIH iCite)
+//! Usage:
+//!   zcat relation2pubtator3.gz | cargo run --release --example hakken_tkg -- years.tsv \
+//!       [c_test=2020] [horizon=3] [n_train=400000] [rounds=150] [seed=1]
+
+use modelfold::boost::{apply_quantile_edges, fit_quantile_edges, train_gbm, GbmModel, Loss};
+use rayon::prelude::*;
+use std::collections::HashMap;
+use std::hash::{BuildHasherDefault, Hasher};
+use std::io::{BufRead, BufReader};
+use std::time::Instant;
+
+const RELS: [&str; 12] = [
+    "associate",
+    "cause",
+    "compare",
+    "cotreat",
+    "drug_interact",
+    "inhibit",
+    "interact",
+    "negative_correlate",
+    "positive_correlate",
+    "prevent",
+    "stimulate",
+    "treat",
+];
+const R: usize = RELS.len();
+const TYPES: [&str; 7] = [
+    "Chemical",
+    "Disease",
+    "Gene",
+    "SNP",
+    "DNAMutation",
+    "ProteinMutation",
+    "Mutation",
+];
+
+/// Multiply-shift hasher for integer keys — SipHash on 40M inserts is the wrong cost.
+#[derive(Default)]
+struct Fx(u64);
+impl Hasher for Fx {
+    fn finish(&self) -> u64 {
+        self.0
+    }
+    fn write(&mut self, bytes: &[u8]) {
+        for &b in bytes {
+            self.0 = (self.0.rotate_left(5) ^ u64::from(b)).wrapping_mul(0x51_7c_c1_b7_27_22_0a_95);
+        }
+    }
+    fn write_u64(&mut self, n: u64) {
+        self.0 = (self.0.rotate_left(5) ^ n).wrapping_mul(0x51_7c_c1_b7_27_22_0a_95);
+    }
+}
+type FxMap<K, V> = HashMap<K, V, BuildHasherDefault<Fx>>;
+
+/// Per unordered pair: first year each relation was seen, and per-cut-off support counts.
+#[derive(Clone, Copy, Default)]
+struct PairRec {
+    first: [u16; R],
+    cnt_tr: [u16; R],
+    cnt_te: [u16; R],
+    last_tr: u16,
+    last_te: u16,
+}
+
+struct Rng(u64);
+impl Rng {
+    fn next(&mut self) -> u64 {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        self.0
+    }
+    fn unit(&mut self) -> f64 {
+        (self.next() >> 11) as f64 / (1u64 << 53) as f64
+    }
+}
+
+/// One cut-off's snapshot: CSR adjacency with relation masks, degrees, label profiles.
+struct Snapshot {
+    off: Vec<u64>,
+    nbr: Vec<u32>,
+    mask: Vec<u16>,
+    deg: Vec<u32>,
+    recent: Vec<u32>,
+    prof: Vec<[u32; R]>,
+    /// `Â·P`: mean of the neighbours' normalised label profiles — one closed-form propagation
+    /// step (the graph-closedform lift), so a never-labelled entity still carries its
+    /// neighbourhood's relation prior.
+    nprof: Vec<[f32; R]>,
+}
+
+fn snapshot(pairs: &[(u32, u32)], recs: &[PairRec], n_ent: usize, cut: u16, test: bool) -> Snapshot {
+    let cnt = |p: &PairRec| if test { p.cnt_te } else { p.cnt_tr };
+    let mut deg = vec![0u32; n_ent];
+    let mut recent = vec![0u32; n_ent];
+    let mut prof = vec![[0u32; R]; n_ent];
+    for (&(a, b), p) in pairs.iter().zip(recs) {
+        let c = cnt(p);
+        if c.iter().all(|&x| x == 0) {
+            continue;
+        }
+        let first = p.first.iter().filter(|&&y| y > 0).min().copied().unwrap_or(0);
+        for e in [a, b] {
+            deg[e as usize] += 1;
+            if first + 3 > cut {
+                recent[e as usize] += 1;
+            }
+            for r in 0..R {
+                if c[r] > 0 {
+                    prof[e as usize][r] += 1;
+                }
+            }
+        }
+    }
+    let mut off = vec![0u64; n_ent + 1];
+    for e in 0..n_ent {
+        off[e + 1] = off[e] + u64::from(deg[e]);
+    }
+    let total = off[n_ent] as usize;
+    let mut nbr = vec![0u32; total];
+    let mut mask = vec![0u16; total];
+    let mut fill = off.clone();
+    for (&(a, b), p) in pairs.iter().zip(recs) {
+        let c = cnt(p);
+        let m = (0..R).fold(0u16, |m, r| if c[r] > 0 { m | (1 << r) } else { m });
+        if m == 0 {
+            continue;
+        }
+        for (x, y) in [(a, b), (b, a)] {
+            let i = fill[x as usize] as usize;
+            nbr[i] = y;
+            mask[i] = m;
+            fill[x as usize] += 1;
+        }
+    }
+    // Sort each row by neighbour id so pair intersection is a binary-search probe.
+    let rows: Vec<(usize, usize)> = (0..n_ent).map(|e| (off[e] as usize, off[e + 1] as usize)).collect();
+    let mut pairs_nm: Vec<(u32, u16)> = nbr.iter().copied().zip(mask.iter().copied()).collect();
+    {
+        let mut rest: &mut [(u32, u16)] = &mut pairs_nm;
+        let mut slices: Vec<&mut [(u32, u16)]> = Vec::with_capacity(n_ent);
+        let mut consumed = 0usize;
+        for &(s, e) in &rows {
+            debug_assert_eq!(s, consumed);
+            let (head, tail) = rest.split_at_mut(e - s);
+            slices.push(head);
+            rest = tail;
+            consumed = e;
+        }
+        slices.par_iter_mut().for_each(|s| s.sort_unstable_by_key(|x| x.0));
+    }
+    for (i, (n, m)) in pairs_nm.into_iter().enumerate() {
+        nbr[i] = n;
+        mask[i] = m;
+    }
+    let nprof: Vec<[f32; R]> = (0..n_ent)
+        .into_par_iter()
+        .map(|e| {
+            let (lo, hi) = (off[e] as usize, off[e + 1] as usize);
+            let mut acc = [0f32; R];
+            for &x in &nbr[lo..hi] {
+                let d = deg[x as usize] as f32;
+                for r in 0..R {
+                    acc[r] += prof[x as usize][r] as f32 / d;
+                }
+            }
+            if hi > lo {
+                for v in &mut acc {
+                    *v /= (hi - lo) as f32;
+                }
+            }
+            acc
+        })
+        .collect();
+    Snapshot { off, nbr, mask, deg, recent, prof, nprof }
+}
+
+const NF: usize = R + 3 + 3 + 5 + 2 * R + 3 + R + 2 * R;
+/// Offset of the per-label two-hop block (the rule baseline reads it).
+const TWO_HOP_OFF: usize = NF - 3 * R;
+
+/// Pair features at a cut-off — every value is a fold over the `<= cut` snapshot only.
+fn features(s: &Snapshot, types: &[u8], a: u32, b: u32, p: &PairRec, cut: u16, test: bool) -> [f64; NF] {
+    let mut f = [f64::NAN; NF];
+    let c = if test { p.cnt_te } else { p.cnt_tr };
+    let last = if test { p.last_te } else { p.last_tr };
+    let mut k = 0;
+    let mut nh = 0.0;
+    let mut first_known = u16::MAX;
+    for r in 0..R {
+        f[k] = (f64::from(c[r])).ln_1p();
+        k += 1;
+        if c[r] > 0 {
+            nh += 1.0;
+            first_known = first_known.min(p.first[r]);
+        }
+    }
+    f[k] = nh;
+    f[k + 1] = if first_known == u16::MAX { f64::NAN } else { f64::from(cut - first_known) };
+    f[k + 2] = if last == 0 { f64::NAN } else { f64::from(cut - last) };
+    k += 3;
+    let (ta, tb) = (types[a as usize], types[b as usize]);
+    f[k] = f64::from(ta);
+    f[k + 1] = f64::from(tb);
+    f[k + 2] = f64::from(ta) * 8.0 + f64::from(tb);
+    k += 3;
+    let (da, db) = (s.deg[a as usize], s.deg[b as usize]);
+    f[k] = f64::from(da).ln_1p();
+    f[k + 1] = f64::from(db).ln_1p();
+    f[k + 2] = f64::from(s.recent[a as usize]).ln_1p();
+    f[k + 3] = f64::from(s.recent[b as usize]).ln_1p();
+    f[k + 4] = (f64::from(da) * f64::from(db)).ln_1p();
+    k += 5;
+    for (e, d) in [(a, da), (b, db)] {
+        for r in 0..R {
+            f[k] = if d == 0 { f64::NAN } else { f64::from(s.prof[e as usize][r]) / f64::from(d) };
+            k += 1;
+        }
+    }
+    // Common neighbours: iterate the shorter row, binary-search the longer.
+    let row = |e: u32| {
+        let (lo, hi) = (s.off[e as usize] as usize, s.off[e as usize + 1] as usize);
+        (&s.nbr[lo..hi], &s.mask[lo..hi])
+    };
+    let (ra, ma) = row(a);
+    let (rb, mb) = row(b);
+    let (short, smask, long, lmask) = if ra.len() <= rb.len() { (ra, ma, rb, mb) } else { (rb, mb, ra, ma) };
+    let (mut cn, mut aa, mut ra_idx) = (0.0, 0.0, 0.0);
+    let mut two_hop = [0u32; R];
+    for (i, &x) in short.iter().enumerate() {
+        if let Ok(j) = long.binary_search(&x) {
+            cn += 1.0;
+            let dx = f64::from(s.deg[x as usize]);
+            aa += 1.0 / dx.max(2.0).ln();
+            ra_idx += 1.0 / dx;
+            let m = smask[i] | lmask[j];
+            for (r, t) in two_hop.iter_mut().enumerate() {
+                if m & (1 << r) != 0 {
+                    *t += 1;
+                }
+            }
+        }
+    }
+    f[k] = cn;
+    f[k + 1] = aa;
+    f[k + 2] = ra_idx;
+    k += 3;
+    for r in 0..R {
+        f[k] = f64::from(two_hop[r]).ln_1p();
+        k += 1;
+    }
+    for (e, d) in [(a, da), (b, db)] {
+        for r in 0..R {
+            f[k] = if d == 0 { f64::NAN } else { f64::from(s.nprof[e as usize][r]) };
+            k += 1;
+        }
+    }
+    debug_assert_eq!(k, NF);
+    f
+}
+
+struct Split {
+    x: Vec<[f64; NF]>,
+    y: Vec<[bool; R]>,
+    tp: Vec<usize>,
+}
+
+fn build_split(idx: &[usize], pairs: &[(u32, u32)], recs: &[PairRec], types: &[u8], snap: &Snapshot, cut: u16, h: u16, test: bool) -> Split {
+    let rows: Vec<([f64; NF], [bool; R], usize)> = idx
+        .par_iter()
+        .map(|&i| {
+            let (a, b) = pairs[i];
+            let p = &recs[i];
+            let y = std::array::from_fn(|r| p.first[r] > cut && p.first[r] <= cut + h);
+            let tp = usize::from(types[a as usize]) * 8 + usize::from(types[b as usize]);
+            (features(snap, types, a, b, p, cut, test), y, tp)
+        })
+        .collect();
+    let mut s = Split { x: Vec::with_capacity(rows.len()), y: Vec::with_capacity(rows.len()), tp: Vec::with_capacity(rows.len()) };
+    for (x, y, tp) in rows {
+        s.x.push(x);
+        s.y.push(y);
+        s.tp.push(tp);
+    }
+    s
+}
+
+/// Per-label threshold maximising F1 on a validation score column.
+fn best_threshold(scores: &[f64], y: &[bool]) -> f64 {
+    let mut o: Vec<usize> = (0..scores.len()).collect();
+    o.sort_unstable_by(|&i, &j| scores[j].partial_cmp(&scores[i]).unwrap());
+    let pos = y.iter().filter(|&&v| v).count() as f64;
+    if pos == 0.0 {
+        return f64::INFINITY;
+    }
+    let (mut tp, mut best, mut thr) = (0.0, -1.0, f64::INFINITY);
+    for (rank, &i) in o.iter().enumerate() {
+        if y[i] {
+            tp += 1.0;
+        }
+        // Only cut between distinct scores.
+        if rank + 1 < o.len() && scores[o[rank + 1]] == scores[i] {
+            continue;
+        }
+        let f1 = 2.0 * tp / (rank as f64 + 1.0 + pos);
+        if f1 > best {
+            best = f1;
+            thr = scores[i];
+        }
+    }
+    thr
+}
+
+fn average_precision(scores: &[f64], y: &[bool]) -> f64 {
+    let mut o: Vec<usize> = (0..scores.len()).collect();
+    o.sort_unstable_by(|&i, &j| scores[j].partial_cmp(&scores[i]).unwrap());
+    let pos = y.iter().filter(|&&v| v).count() as f64;
+    if pos == 0.0 {
+        return f64::NAN;
+    }
+    let (mut tp, mut ap) = (0.0, 0.0);
+    for (rank, &i) in o.iter().enumerate() {
+        if y[i] {
+            tp += 1.0;
+            ap += tp / (rank as f64 + 1.0);
+        }
+    }
+    ap / pos
+}
+
+#[derive(Default, Clone)]
+struct Report {
+    macro_p: f64,
+    macro_r: f64,
+    macro_f1: f64,
+    w_p: f64,
+    w_r: f64,
+    w_f1: f64,
+    ndcg: f64,
+    top: [f64; 3],
+    auprc: f64,
+}
+
+fn prf(tp: f64, fp: f64, fneg: f64) -> (f64, f64, f64) {
+    let p = if tp + fp > 0.0 { tp / (tp + fp) } else { 0.0 };
+    let r = if tp + fneg > 0.0 { tp / (tp + fneg) } else { 0.0 };
+    let f = if p + r > 0.0 { 2.0 * p * r / (p + r) } else { 0.0 };
+    (p, r, f)
+}
+
+/// Score a method: `sc[i][r]` scores, thresholds from `thr`, labels `y`.
+fn evaluate(sc: &[[f64; R]], y: &[[bool; R]], thr: &[f64; R]) -> Report {
+    let n = y.len();
+    let mut rep = Report::default();
+    let support: Vec<f64> = (0..R).map(|r| y.iter().filter(|v| v[r]).count() as f64).collect();
+    let tot: f64 = support.iter().sum();
+    let live: Vec<usize> = (0..R).filter(|&r| support[r] > 0.0).collect();
+    let nl = live.len() as f64;
+    for &r in &live {
+        let (mut tp, mut fp, mut fneg) = (0.0, 0.0, 0.0);
+        for i in 0..n {
+            match (sc[i][r] >= thr[r], y[i][r]) {
+                (true, true) => tp += 1.0,
+                (true, false) => fp += 1.0,
+                (false, true) => fneg += 1.0,
+                _ => {}
+            }
+        }
+        let (p, rc, f) = prf(tp, fp, fneg);
+        rep.macro_p += p / nl;
+        rep.macro_r += rc / nl;
+        rep.macro_f1 += f / nl;
+        let w = support[r] / tot;
+        rep.w_p += w * p;
+        rep.w_r += w * rc;
+        rep.w_f1 += w * f;
+        let col: Vec<f64> = sc.iter().map(|s| s[r]).collect();
+        let yc: Vec<bool> = y.iter().map(|v| v[r]).collect();
+        rep.auprc += average_precision(&col, &yc) / nl;
+    }
+    // Ranking metrics over the full label set per pair.
+    let ks = [1usize, 3, 5, 10];
+    let mut ndcg = 0.0;
+    let mut top_tp = [[0.0f64; R]; 3];
+    let mut top_fp = [[0.0f64; R]; 3];
+    for i in 0..n {
+        let mut o: Vec<usize> = (0..R).collect();
+        o.sort_by(|&p, &q| sc[i][q].partial_cmp(&sc[i][p]).unwrap().then(p.cmp(&q)));
+        let npos = y[i].iter().filter(|&&v| v).count();
+        let mut acc = 0.0;
+        for &k in &ks {
+            let dcg: f64 = (0..k).filter(|&j| y[i][o[j]]).map(|j| 1.0 / ((j + 2) as f64).log2()).sum();
+            let idcg: f64 = (0..k.min(npos)).map(|j| 1.0 / ((j + 2) as f64).log2()).sum();
+            acc += if idcg > 0.0 { dcg / idcg } else { 0.0 };
+        }
+        ndcg += acc / ks.len() as f64;
+        for (mi, &m) in [1usize, 3, 5].iter().enumerate() {
+            for &r in &o[..m] {
+                if y[i][r] {
+                    top_tp[mi][r] += 1.0;
+                } else {
+                    top_fp[mi][r] += 1.0;
+                }
+            }
+        }
+    }
+    rep.ndcg = ndcg / n as f64;
+    for mi in 0..3 {
+        rep.top[mi] = live
+            .iter()
+            .map(|&r| prf(top_tp[mi][r], top_fp[mi][r], support[r] - top_tp[mi][r]).2)
+            .sum::<f64>()
+            / nl;
+    }
+    rep
+}
+
+fn tune(sc: &[[f64; R]], y: &[[bool; R]]) -> [f64; R] {
+    std::array::from_fn(|r| {
+        let col: Vec<f64> = sc.iter().map(|s| s[r]).collect();
+        let yc: Vec<bool> = y.iter().map(|v| v[r]).collect();
+        best_threshold(&col, &yc)
+    })
+}
+
+fn row(rep: &Report, name: &str) -> String {
+    format!(
+        "| {name} | {:.2} | {:.2} | {:.2} | {:.2} | {:.2} | {:.2} | {:.2} | {:.2} | {:.2} | {:.2} | {:.2} |",
+        100.0 * rep.macro_p,
+        100.0 * rep.macro_r,
+        100.0 * rep.macro_f1,
+        100.0 * rep.w_p,
+        100.0 * rep.w_r,
+        100.0 * rep.w_f1,
+        100.0 * rep.ndcg,
+        100.0 * rep.top[0],
+        100.0 * rep.top[1],
+        100.0 * rep.top[2],
+        100.0 * rep.auprc
+    )
+}
+
+fn main() {
+    let t0 = Instant::now();
+    let args: Vec<String> = std::env::args().collect();
+    let years_path = args.get(1).expect("argv[1]: pmid\\tyear map");
+    let arg = |i: usize, d: u64| args.get(i).map_or(d, |s| s.parse().expect("numeric arg"));
+    let c_te = arg(2, 2020) as u16;
+    let h = arg(3, 3) as u16;
+    let n_train = arg(4, 400_000) as usize;
+    let rounds = arg(5, 150) as u32;
+    let seed = arg(6, 1);
+    let c_tr = c_te - h;
+
+    // ── PMID → year ──
+    let mut year: Vec<u16> = Vec::new();
+    for line in BufReader::new(std::fs::File::open(years_path).expect("open years")).lines() {
+        let line = line.unwrap();
+        let mut it = line.split('\t');
+        let (Some(p), Some(y)) = (it.next(), it.next()) else { continue };
+        let (Ok(p), Ok(y)) = (p.parse::<usize>(), y.parse::<u16>()) else { continue };
+        if p >= year.len() {
+            year.resize(p + 1, 0);
+        }
+        year[p] = y;
+    }
+    eprintln!("years: {} pmids mapped ({:.1}s)", year.iter().filter(|&&y| y > 0).count(), t0.elapsed().as_secs_f64());
+
+    // ── Stream relations, intern entities, fold into per-pair records ──
+    let mut ent: HashMap<String, u32> = HashMap::new();
+    let mut types: Vec<u8> = Vec::new();
+    let mut pair_ix: FxMap<u64, u32> = FxMap::default();
+    let mut pairs: Vec<(u32, u32)> = Vec::new();
+    let mut recs: Vec<PairRec> = Vec::new();
+    let (mut rows, mut skipped) = (0u64, 0u64);
+    let stdin = std::io::stdin();
+    let mut rd = BufReader::with_capacity(1 << 22, stdin.lock());
+    let mut line = String::new();
+    let intern = |s: &str, ent: &mut HashMap<String, u32>, types: &mut Vec<u8>| -> Option<u32> {
+        if let Some(&i) = ent.get(s) {
+            return Some(i);
+        }
+        let t = TYPES.iter().position(|&t| s.split('|').next() == Some(t))? as u8;
+        let i = types.len() as u32;
+        ent.insert(s.to_string(), i);
+        types.push(t);
+        Some(i)
+    };
+    while rd.read_line(&mut line).unwrap() > 0 {
+        rows += 1;
+        let l = line.trim_end();
+        let mut it = l.split('\t');
+        let parsed = (|| {
+            let pmid: usize = it.next()?.parse().ok()?;
+            let rel = it.next()?;
+            let r = RELS.iter().position(|&x| x == rel)?;
+            let (e1, e2) = (it.next()?, it.next()?);
+            let y = *year.get(pmid)?;
+            (y > 0).then_some((r, e1.to_string(), e2.to_string(), y))
+        })();
+        line.clear();
+        let Some((r, e1, e2, y)) = parsed else {
+            skipped += 1;
+            continue;
+        };
+        let (Some(a), Some(b)) = (intern(&e1, &mut ent, &mut types), intern(&e2, &mut ent, &mut types)) else {
+            skipped += 1;
+            continue;
+        };
+        if a == b {
+            skipped += 1;
+            continue;
+        }
+        // Role order: by (type, id) so a pair's "s" side is deterministic.
+        let (a, b) = if (types[a as usize], a) <= (types[b as usize], b) { (a, b) } else { (b, a) };
+        let key = (u64::from(a) << 32) | u64::from(b);
+        let i = *pair_ix.entry(key).or_insert_with(|| {
+            pairs.push((a, b));
+            recs.push(PairRec::default());
+            (pairs.len() - 1) as u32
+        }) as usize;
+        let p = &mut recs[i];
+        if p.first[r] == 0 || y < p.first[r] {
+            p.first[r] = y;
+        }
+        if y <= c_tr {
+            p.cnt_tr[r] = p.cnt_tr[r].saturating_add(1);
+            p.last_tr = p.last_tr.max(y);
+        }
+        if y <= c_te {
+            p.cnt_te[r] = p.cnt_te[r].saturating_add(1);
+            p.last_te = p.last_te.max(y);
+        }
+    }
+    drop(pair_ix);
+    drop(ent);
+    let n_ent = types.len();
+    eprintln!("relations: {rows} rows, {skipped} skipped, {} entities, {} pairs ({:.1}s)", n_ent, pairs.len(), t0.elapsed().as_secs_f64());
+
+    let gains = |p: &PairRec, c: u16| p.first.iter().any(|&y| y > c && y <= c + h);
+    let train_all: Vec<usize> = (0..pairs.len()).filter(|&i| gains(&recs[i], c_tr)).collect();
+    let test_all: Vec<usize> = (0..pairs.len()).filter(|&i| gains(&recs[i], c_te)).collect();
+    eprintln!("eval pairs: train window ({c_tr},{}] = {}, test window ({c_te},{}] = {}", c_tr + h, train_all.len(), c_te + h, test_all.len());
+
+    // ── Splits ──
+    let mut rng = Rng(0x9e37_79b9_7f4a_7c15 ^ seed);
+    let shuffle = |v: &mut Vec<usize>, rng: &mut Rng| {
+        for i in (1..v.len()).rev() {
+            let j = (rng.next() % (i as u64 + 1)) as usize;
+            v.swap(i, j);
+        }
+    };
+    let mut tr = train_all;
+    shuffle(&mut tr, &mut rng);
+    let n_val_lf = (n_train / 4).min(tr.len() / 5);
+    let val_lf_idx: Vec<usize> = tr[..n_val_lf].to_vec();
+    let fit_idx: Vec<usize> = tr[n_val_lf..(n_val_lf + n_train).min(tr.len())].to_vec();
+    let mut te = test_all;
+    shuffle(&mut te, &mut rng);
+    let n_val_h = 100_000.min(te.len() / 5);
+    let val_h_idx: Vec<usize> = te[..n_val_h].to_vec();
+    let test_idx: Vec<usize> = te[n_val_h..].to_vec();
+
+    let snap_tr = snapshot(&pairs, &recs, n_ent, c_tr, false);
+    let fit = build_split(&fit_idx, &pairs, &recs, &types, &snap_tr, c_tr, h, false);
+    let val_lf = build_split(&val_lf_idx, &pairs, &recs, &types, &snap_tr, c_tr, h, false);
+    drop(snap_tr);
+    let snap_te = snapshot(&pairs, &recs, n_ent, c_te, true);
+    let val_h = build_split(&val_h_idx, &pairs, &recs, &types, &snap_te, c_te, h, true);
+    let test = build_split(&test_idx, &pairs, &recs, &types, &snap_te, c_te, h, true);
+    drop(snap_te);
+    eprintln!("features: fit {} / val_lf {} / val_hakken {} / test {} ({:.1}s)", fit.y.len(), val_lf.y.len(), val_h.y.len(), test.y.len(), t0.elapsed().as_secs_f64());
+
+    // ── Baselines (all fit on the train window only) ──
+    let nf = fit.y.len() as f64;
+    let prior: [f64; R] = std::array::from_fn(|r| fit.y.iter().filter(|v| v[r]).count() as f64 / nf);
+    let mut tp_cnt = vec![[0.0f64; R]; 64];
+    let mut tp_n = vec![0.0f64; 64];
+    for (y, &tp) in fit.y.iter().zip(&fit.tp) {
+        tp_n[tp] += 1.0;
+        for r in 0..R {
+            if y[r] {
+                tp_cnt[tp][r] += 1.0;
+            }
+        }
+    }
+    let tp_prior = |tp: usize, r: usize| (tp_cnt[tp][r] + prior[r]) / (tp_n[tp] + 1.0);
+    let prof_off = R + 3 + 3 + 5;
+    let two_hop_off = TWO_HOP_OFF;
+
+    type Scorer<'a> = Box<dyn Fn(&Split, usize, &mut Rng) -> [f64; R] + 'a>;
+    let mut methods: Vec<(&str, Scorer)> = vec![
+        ("Random", Box::new(|_, _, rng| std::array::from_fn(|_| rng.unit()))),
+        ("Label prior (global)", Box::new(|_, _, _| prior)),
+        ("Label prior (type pair)", Box::new(|s, i, _| std::array::from_fn(|r| tp_prior(s.tp[i], r)))),
+        (
+            "Entity label profiles + type prior",
+            Box::new(|s, i, _| {
+                std::array::from_fn(|r| {
+                    let ps = s.x[i][prof_off + r];
+                    let po = s.x[i][prof_off + R + r];
+                    tp_prior(s.tp[i], r) + if ps.is_nan() { 0.0 } else { ps } + if po.is_nan() { 0.0 } else { po }
+                })
+            }),
+        ),
+        (
+            "Rule: per-label 2-hop CN + PA",
+            Box::new(|s, i, _| std::array::from_fn(|r| s.x[i][two_hop_off + r] + 1e-3 * s.x[i][prof_off - 1])),
+        ),
+    ];
+
+    // ── GBM: one logistic model per label on train-window features ──
+    let t_gbm = Instant::now();
+    let edges: Vec<Vec<f64>> = (0..NF)
+        .into_par_iter()
+        .map(|j| fit_quantile_edges(&fit.x.iter().map(|x| x[j]).collect::<Vec<_>>(), 64))
+        .collect();
+    let bin = |s: &Split| -> Vec<Vec<u32>> {
+        (0..s.x.len())
+            .into_par_iter()
+            .map(|i| (0..NF).map(|j| apply_quantile_edges(&[s.x[i][j]], &edges[j])[0]).collect())
+            .collect()
+    };
+    let fit_cols: Vec<Vec<u32>> = (0..NF)
+        .into_par_iter()
+        .map(|j| apply_quantile_edges(&fit.x.iter().map(|x| x[j]).collect::<Vec<_>>(), &edges[j]))
+        .collect();
+    let models: Vec<GbmModel> = (0..R)
+        .map(|r| {
+            let y: Vec<f64> = fit.y.iter().map(|v| if v[r] { 1.0 } else { 0.0 }).collect();
+            let m = train_gbm(&fit_cols, &y, 64, 1.0, 0.0, 6, 50, rounds, 0.1, Loss::Logistic);
+            eprintln!("  gbm[{}] done ({:.1}s)", RELS[r], t_gbm.elapsed().as_secs_f64());
+            m
+        })
+        .collect();
+    drop(fit_cols);
+    let gbm_train_s = t_gbm.elapsed().as_secs_f64();
+    let rows_val_lf = bin(&val_lf);
+    let rows_val_h = bin(&val_h);
+    let rows_test = bin(&test);
+    let gbm_score = |rows: &[Vec<u32>]| -> Vec<[f64; R]> {
+        rows.par_iter().map(|b| std::array::from_fn(|r| models[r].predict_proba_row(b))).collect()
+    };
+    let t_inf = Instant::now();
+    let g_test = gbm_score(&rows_test);
+    let gbm_infer_s = t_inf.elapsed().as_secs_f64();
+    let g_val_lf = gbm_score(&rows_val_lf);
+    let g_val_h = gbm_score(&rows_val_h);
+
+    // ── Evaluate every method under both threshold protocols ──
+    let header = "| Method | macro P | macro R | macro F1 | w P | w R | w F1 | nDCG_mean | top1 mF1 | top3 mF1 | top5 mF1 | macro AUPRC |\n|---|---|---|---|---|---|---|---|---|---|---|---|";
+    let mut out_h = vec![header.to_string()];
+    let mut out_lf = vec![header.to_string()];
+    let score_all = |m: &Scorer, s: &Split, rng: &mut Rng| -> Vec<[f64; R]> { (0..s.y.len()).map(|i| m(s, i, rng)).collect() };
+    for (name, m) in methods.drain(..) {
+        let mut rng_m = Rng(0x2545_f491_4f6c_dd1d ^ seed);
+        let st = score_all(&m, &test, &mut rng_m);
+        let sh = score_all(&m, &val_h, &mut rng_m);
+        let sl = score_all(&m, &val_lf, &mut rng_m);
+        out_h.push(row(&evaluate(&st, &test.y, &tune(&sh, &val_h.y)), name));
+        out_lf.push(row(&evaluate(&st, &test.y, &tune(&sl, &val_lf.y)), name));
+    }
+    out_h.push(row(&evaluate(&g_test, &test.y, &tune(&g_val_h, &val_h.y)), "**GBM (modelfold, ours)**"));
+    out_lf.push(row(&evaluate(&g_test, &test.y, &tune(&g_val_lf, &val_lf.y)), "**GBM (modelfold, ours)**"));
+
+    let support: Vec<String> = (0..R).map(|r| format!("{}={}", RELS[r], test.y.iter().filter(|v| v[r]).count())).collect();
+    println!("# hakken_tkg — PubTator3, cut-off {c_te}, horizon {h}y, seed {seed}\n");
+    println!("train window: features <= {c_tr}, labels ({c_tr},{c_te}]; fit pairs {}; test pairs {}", fit.y.len(), test.y.len());
+    println!("test label support: {}\n", support.join(", "));
+    println!("## Thresholds tuned Hakken-style (100k post-cut-off pairs, excluded from test)\n\n{}\n", out_h.join("\n"));
+    println!("## Thresholds tuned leak-free (held-out train-window pairs, nothing after {c_te})\n\n{}\n", out_lf.join("\n"));
+    println!("GBM: {R} logistic models, {rounds} rounds, depth 6, 64 bins; train {gbm_train_s:.1}s, test inference {gbm_infer_s:.2}s on {} pairs; total wall {:.1}s", test.y.len(), t0.elapsed().as_secs_f64());
+}
