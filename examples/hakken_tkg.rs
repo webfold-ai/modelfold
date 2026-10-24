@@ -13,44 +13,19 @@
 //! per label). Training is temporally disjoint from test: features at `C_train`, labels in
 //! `(C_train, C_train+H]`, with `C_train + H <= C_test` — nothing from after the test cut-off.
 //!
-//! Inputs (staged by the caller, never fetched here):
-//!   stdin            PubTator3 `relation2pubtator3` rows: `pmid \t rel \t Type|id \t Type|id`
-//!   argv[1]          `pmid \t year` map (from NIH iCite)
-//! Usage:
-//!   zcat relation2pubtator3.gz | cargo run --release --example hakken_tkg -- years.tsv \
-//!       [c_test=2020] [horizon=3] [n_train=400000] [rounds=150] [seed=1]
+//! Input: a split directory written by `hakken_split` (cut-offs, windows and folds are fixed
+//! there; this binary only subsamples the fit fold). Usage:
+//!   cargo run --release --example hakken_tkg -- SPLIT_DIR [n_train=400000] [rounds=150] [seed=1]
 
+#[path = "hakken/common.rs"]
+mod common;
+
+use common::{R, RELS};
 use modelfold::boost::{apply_quantile_edges, fit_quantile_edges, train_gbm, GbmModel, Loss};
 use rayon::prelude::*;
 use std::collections::HashMap;
 use std::hash::{BuildHasherDefault, Hasher};
-use std::io::{BufRead, BufReader};
 use std::time::Instant;
-
-const RELS: [&str; 12] = [
-    "associate",
-    "cause",
-    "compare",
-    "cotreat",
-    "drug_interact",
-    "inhibit",
-    "interact",
-    "negative_correlate",
-    "positive_correlate",
-    "prevent",
-    "stimulate",
-    "treat",
-];
-const R: usize = RELS.len();
-const TYPES: [&str; 7] = [
-    "Chemical",
-    "Disease",
-    "Gene",
-    "SNP",
-    "DNAMutation",
-    "ProteinMutation",
-    "Mutation",
-];
 
 /// Multiply-shift hasher for integer keys — SipHash on 40M inserts is the wrong cost.
 #[derive(Default)]
@@ -461,106 +436,63 @@ fn row(rep: &Report, name: &str) -> String {
 fn main() {
     let t0 = Instant::now();
     let args: Vec<String> = std::env::args().collect();
-    let years_path = args.get(1).expect("argv[1]: pmid\\tyear map");
+    let dir = std::path::PathBuf::from(args.get(1).expect("argv[1]: split directory written by hakken_split"));
     let arg = |i: usize, d: u64| args.get(i).map_or(d, |s| s.parse().expect("numeric arg"));
-    let c_te = arg(2, 2020) as u16;
-    let h = arg(3, 3) as u16;
-    let n_train = arg(4, 400_000) as usize;
-    let rounds = arg(5, 150) as u32;
-    let seed = arg(6, 1);
-    let c_tr = c_te - h;
-
-    // ── PMID → year ──
-    let mut year: Vec<u16> = Vec::new();
-    for line in BufReader::new(std::fs::File::open(years_path).expect("open years")).lines() {
-        let line = line.unwrap();
-        let mut it = line.split('\t');
-        let (Some(p), Some(y)) = (it.next(), it.next()) else { continue };
-        let (Ok(p), Ok(y)) = (p.parse::<usize>(), y.parse::<u16>()) else { continue };
-        if p >= year.len() {
-            year.resize(p + 1, 0);
-        }
-        year[p] = y;
+    let n_train = arg(2, 400_000) as usize;
+    let rounds = arg(3, 150) as u32;
+    let seed = arg(4, 1);
+    let man = |k: &str| common::manifest_get(&dir, k).unwrap_or_else(|| panic!("manifest: missing {k}"));
+    let c_te: u16 = man("c_test").parse().unwrap();
+    let c_tr: u16 = man("c_train").parse().unwrap();
+    let h: u16 = man("horizon").parse().unwrap();
+    if man("final") != "true" {
+        eprintln!("WARNING: split is NOT final (year_coverage = {}) — numbers below are a pipeline check, not a result", man("year_coverage"));
     }
-    eprintln!("years: {} pmids mapped ({:.1}s)", year.iter().filter(|&&y| y > 0).count(), t0.elapsed().as_secs_f64());
 
-    // ── Stream relations, intern entities, fold into per-pair records ──
-    let mut ent: HashMap<String, u32> = HashMap::new();
-    let mut types: Vec<u8> = Vec::new();
-    let mut pair_ix: FxMap<u64, u32> = FxMap::default();
+    // ── Temporal KG → per-pair records (rows are sorted by pair, then rel, then year) ──
+    let types = common::read_entity_types(&dir);
+    let n_ent = types.len();
+    let tkg = common::read_tkg(&dir);
     let mut pairs: Vec<(u32, u32)> = Vec::new();
     let mut recs: Vec<PairRec> = Vec::new();
-    let (mut rows, mut skipped) = (0u64, 0u64);
-    let stdin = std::io::stdin();
-    let mut rd = BufReader::with_capacity(1 << 22, stdin.lock());
-    let mut line = String::new();
-    let intern = |s: &str, ent: &mut HashMap<String, u32>, types: &mut Vec<u8>| -> Option<u32> {
-        if let Some(&i) = ent.get(s) {
-            return Some(i);
-        }
-        let t = TYPES.iter().position(|&t| s.split('|').next() == Some(t))? as u8;
-        let i = types.len() as u32;
-        ent.insert(s.to_string(), i);
-        types.push(t);
-        Some(i)
-    };
-    while rd.read_line(&mut line).unwrap() > 0 {
-        rows += 1;
-        let l = line.trim_end();
-        let mut it = l.split('\t');
-        let parsed = (|| {
-            let pmid: usize = it.next()?.parse().ok()?;
-            let rel = it.next()?;
-            let r = RELS.iter().position(|&x| x == rel)?;
-            let (e1, e2) = (it.next()?, it.next()?);
-            let y = *year.get(pmid)?;
-            (y > 0).then_some((r, e1.to_string(), e2.to_string(), y))
-        })();
-        line.clear();
-        let Some((r, e1, e2, y)) = parsed else {
-            skipped += 1;
-            continue;
-        };
-        let (Some(a), Some(b)) = (intern(&e1, &mut ent, &mut types), intern(&e2, &mut ent, &mut types)) else {
-            skipped += 1;
-            continue;
-        };
-        if a == b {
-            skipped += 1;
-            continue;
-        }
-        // Role order: by (type, id) so a pair's "s" side is deterministic.
-        let (a, b) = if (types[a as usize], a) <= (types[b as usize], b) { (a, b) } else { (b, a) };
-        let key = (u64::from(a) << 32) | u64::from(b);
-        let i = *pair_ix.entry(key).or_insert_with(|| {
-            pairs.push((a, b));
+    let mut pair_ix: FxMap<u64, u32> = FxMap::default();
+    for t in &tkg {
+        if pairs.last() != Some(&(t.a, t.b)) {
+            pair_ix.insert((u64::from(t.a) << 32) | u64::from(t.b), pairs.len() as u32);
+            pairs.push((t.a, t.b));
             recs.push(PairRec::default());
-            (pairs.len() - 1) as u32
-        }) as usize;
-        let p = &mut recs[i];
-        if p.first[r] == 0 || y < p.first[r] {
-            p.first[r] = y;
         }
-        if y <= c_tr {
-            p.cnt_tr[r] = p.cnt_tr[r].saturating_add(1);
-            p.last_tr = p.last_tr.max(y);
+        let p = recs.last_mut().unwrap();
+        let r = t.rel as usize;
+        let n = t.n.min(u32::from(u16::MAX)) as u16;
+        if p.first[r] == 0 || t.year < p.first[r] {
+            p.first[r] = t.year;
         }
-        if y <= c_te {
-            p.cnt_te[r] = p.cnt_te[r].saturating_add(1);
-            p.last_te = p.last_te.max(y);
+        if t.year <= c_tr {
+            p.cnt_tr[r] = p.cnt_tr[r].saturating_add(n);
+            p.last_tr = p.last_tr.max(t.year);
+        }
+        if t.year <= c_te {
+            p.cnt_te[r] = p.cnt_te[r].saturating_add(n);
+            p.last_te = p.last_te.max(t.year);
         }
     }
-    drop(pair_ix);
-    drop(ent);
-    let n_ent = types.len();
-    eprintln!("relations: {rows} rows, {skipped} skipped, {} entities, {} pairs ({:.1}s)", n_ent, pairs.len(), t0.elapsed().as_secs_f64());
+    drop(tkg);
+    eprintln!("split {}: {} entities, {} pairs, windows ({c_tr},{c_te}] / ({c_te},{}] ({:.1}s)", dir.display(), n_ent, pairs.len(), c_te + h, t0.elapsed().as_secs_f64());
 
-    let gains = |p: &PairRec, c: u16| p.first.iter().any(|&y| y > c && y <= c + h);
-    let train_all: Vec<usize> = (0..pairs.len()).filter(|&i| gains(&recs[i], c_tr)).collect();
-    let test_all: Vec<usize> = (0..pairs.len()).filter(|&i| gains(&recs[i], c_te)).collect();
-    eprintln!("eval pairs: train window ({c_tr},{}] = {}, test window ({c_te},{}] = {}", c_tr + h, train_all.len(), c_te + h, test_all.len());
-
-    // ── Splits ──
+    // ── Folds from the split files; the model only subsamples within them ──
+    let lookup = |w: &common::WindowPair, c: u16| -> usize {
+        let i = pair_ix[&((u64::from(w.a) << 32) | u64::from(w.b))] as usize;
+        let mask = (0..R).fold(0u16, |m, r| {
+            let y = recs[i].first[r];
+            if y > c && y <= c + h { m | 1 << r } else { m }
+        });
+        assert_eq!(mask, w.mask, "split file disagrees with tkg.tsv for pair ({}, {})", w.a, w.b);
+        i
+    };
+    let train_w = common::read_window(&dir, "train_window.tsv");
+    let test_w = common::read_window(&dir, "test_window.tsv");
+    let pick = |w: &[common::WindowPair], c: u16, fold: u8| -> Vec<usize> { w.iter().filter(|p| p.fold == fold).map(|p| lookup(p, c)).collect() };
     let mut rng = Rng(0x9e37_79b9_7f4a_7c15 ^ seed);
     let shuffle = |v: &mut Vec<usize>, rng: &mut Rng| {
         for i in (1..v.len()).rev() {
@@ -568,16 +500,15 @@ fn main() {
             v.swap(i, j);
         }
     };
-    let mut tr = train_all;
-    shuffle(&mut tr, &mut rng);
-    let n_val_lf = (n_train / 4).min(tr.len() / 5);
-    let val_lf_idx: Vec<usize> = tr[..n_val_lf].to_vec();
-    let fit_idx: Vec<usize> = tr[n_val_lf..(n_val_lf + n_train).min(tr.len())].to_vec();
-    let mut te = test_all;
-    shuffle(&mut te, &mut rng);
-    let n_val_h = 100_000.min(te.len() / 5);
-    let val_h_idx: Vec<usize> = te[..n_val_h].to_vec();
-    let test_idx: Vec<usize> = te[n_val_h..].to_vec();
+    let mut fit_idx = pick(&train_w, c_tr, b'F');
+    shuffle(&mut fit_idx, &mut rng);
+    fit_idx.truncate(n_train);
+    let mut val_lf_idx = pick(&train_w, c_tr, b'V');
+    shuffle(&mut val_lf_idx, &mut rng);
+    val_lf_idx.truncate(n_train / 4);
+    let val_h_idx = pick(&test_w, c_te, b'H');
+    let test_idx = pick(&test_w, c_te, b'T');
+    drop(pair_ix);
 
     let snap_tr = snapshot(&pairs, &recs, n_ent, c_tr, false);
     let fit = build_split(&fit_idx, &pairs, &recs, &types, &snap_tr, c_tr, h, false);
