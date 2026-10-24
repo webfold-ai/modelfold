@@ -26,7 +26,7 @@ use common::{R, RELS};
 use hashtrinity::Table;
 use modelfold::boost::{apply_quantile_edges, fit_quantile_edges, train_gbm, GbmModel, Loss};
 use modelfold::foldtrain::{chol_solve, cholesky};
-use modelfold::{Coupling, FoldTrainer, RandomLayer};
+use modelfold::{Coupling, FoldTrainer, LinearHead, RandomLayer};
 use rayon::prelude::*;
 use std::io::{BufRead, BufReader};
 use std::time::Instant;
@@ -734,19 +734,29 @@ fn main() {
     } else {
         (None, None, None)
     };
+    let (perm_ix, perm_tr, perm_te) = if wanted.iter().any(|m| m.contains("_ontoperm")) {
+        let mut ix = build_onto_index(&dir, mesh_table.as_ref().expect("mesh table"), n_ent);
+        permute_onto_cats(&mut ix, &types, seed);
+        let tr = build_onto_cut(&ix, &pairs, &recs, n_ent, false);
+        let te = build_onto_cut(&ix, &pairs, &recs, n_ent, true);
+        eprintln!("onto: permuted-category control built");
+        (Some(ix), Some(tr), Some(te))
+    } else {
+        (None, None, None)
+    };
     let with_features = |s: &Split,
                          idx: &[usize],
                          emb: &Option<Vec<f32>>,
                          use_spec: bool,
                          use_mesh: bool,
-                         onto: Option<&OntoCut>|
+                         onto: Option<(&OntoIndex, &OntoCut, u8)>|
      -> Vec<Vec<f64>> {
         s.x.iter()
             .zip(idx)
             .map(|(x, &i)| {
                 let mut v = x.to_vec();
-                if let (Some(cut), Some(ix)) = (onto, onto_ix.as_ref()) {
-                    v.extend(onto_pair(ix, cut, pairs[i].0, pairs[i].1));
+                if let Some((ix, cut, mode)) = onto {
+                    v.extend(onto_pair(ix, cut, pairs[i].0, pairs[i].1, mode));
                 }
                 if use_spec {
                     if let Some(e) = emb {
@@ -782,20 +792,44 @@ fn main() {
         let cooc_spec = model.contains("_coocspec");
         let spec = model.contains("_spec") || cooc_spec;
         let mesh = model.contains("_mesh");
-        let free_energy = model.contains("_fe");
-        let onto = model.contains("_onto");
+        let free_energy: u8 = if model.contains("_fo") { 2 } else if model.contains("_fe") { 1 } else { 0 };
+        let onto_mode: Option<u8> = if model.contains("_ontomesh") {
+            Some(1)
+        } else if model.contains("_ontogene") {
+            Some(2)
+        } else if model.contains("_onto") {
+            Some(0)
+        } else {
+            None
+        };
+        let perm = model.contains("_ontoperm");
         let base = model
             .replace("_coocspec", "")
             .replace("_spec", "")
             .replace("_mesh", "")
+            .replace("_ontomesh", "")
+            .replace("_ontogene", "")
+            .replace("_ontoperm", "")
             .replace("_onto", "")
-            .replace("_fe", "");
+            .replace("_fe", "")
+            .replace("_fo", "");
         let (emb_tr, emb_te) = if cooc_spec {
             (&cooc_tr, &cooc_te)
         } else {
             (&spec_tr, &spec_te)
         };
-        let (ot, oe) = if onto { (onto_tr.as_ref(), onto_te.as_ref()) } else { (None, None) };
+        let (ot, oe) = match onto_mode {
+            Some(m) => {
+                let (ix, tr, te) = if perm {
+                    (perm_ix.as_ref(), perm_tr.as_ref(), perm_te.as_ref())
+                } else {
+                    (onto_ix.as_ref(), onto_tr.as_ref(), onto_te.as_ref())
+                };
+                let ix = ix.expect("onto index");
+                (Some((ix, tr.expect("train cut"), m)), Some((ix, te.expect("test cut"), m)))
+            }
+            None => (None, None),
+        };
         let (xf, xl, xh, xt) = (
             with_features(&fit, &fit_idx, emb_tr, spec, mesh, ot),
             with_features(&val_lf, &val_lf_idx, emb_tr, spec, mesh, ot),
@@ -954,6 +988,73 @@ fn select_gaussian_free_energy_lambda(tr: &FoldTrainer, y_sq: &[f64; R]) -> (f64
     (best.1.exp(), best.0)
 }
 
+/// Per-output profile free energy (bits) at ridge ratio `lambda`, from the accumulated statistics
+/// only. Prior `W_o ~ N(0, σ²_o/λ I)` (so λ is a dimensionless ridge ratio), noise `σ²_o` unknown
+/// and profiled out analytically: with `A = XᵀX + λI`, `c_o = XᵀY_o`, `Q_o = y_oᵀy_o − c_oᵀA⁻¹c_o`
+/// (Woodbury on `I + XXᵀ/λ`), `σ̂²_o = Q_o/n` and
+/// `F_o = ½[n ln(2π Q_o/n) + n + ln|A| − d ln λ]`. The unit-noise version in
+/// `gaussian_free_energy_bits` wrongly fixes `σ² = 1` on 0/1 labels whose residual variance is far
+/// below 1, which over-regularises (held-out rff got worse while that F fell).
+fn gaussian_free_energy_profile(tr: &FoldTrainer, y_sq: &[f64; R], lambda: f64) -> [f64; R] {
+    let d = tr.aug_dim();
+    let n = tr.count() as f64;
+    let mut a = tr.drag().to_vec();
+    for i in 0..d {
+        a[i * d + i] += lambda;
+    }
+    let l = cholesky(&a, d);
+    let logdet = 2.0 * (0..d).map(|i| l[i * d + i].ln()).sum::<f64>();
+    let cross = tr.cross_term();
+    std::array::from_fn(|o| {
+        let rhs: Vec<f64> = (0..d).map(|i| cross[i * R + o]).collect();
+        let w = chol_solve(&l, &rhs, d);
+        let explained: f64 = rhs.iter().zip(&w).map(|(p, q)| p * q).sum();
+        let q = (y_sq[o] - explained).max(1e-9 * y_sq[o].max(1e-9));
+        0.5 * (n * (std::f64::consts::TAU * q / n).ln() + n + logdet - d as f64 * lambda.ln())
+            / std::f64::consts::LN_2
+    })
+}
+
+/// Per-label λ by minimum profile free energy on a 0.5-step log grid (±24 steps around the Gram's
+/// mean diagonal), parabolic refinement from the neighbouring grid points (no extra factorisations).
+/// Returns (λ_o, total F at the chosen λ_o, total F at `fixed`, null F, whether any label hit the
+/// grid edge).
+fn select_free_energy_lambdas(tr: &FoldTrainer, y_sq: &[f64; R], fixed: f64) -> ([f64; R], f64, f64, f64, bool) {
+    let d = tr.aug_dim();
+    let n = tr.count() as f64;
+    let scale = (0..d).map(|i| tr.drag()[i * d + i]).sum::<f64>() / d as f64;
+    let center = scale.max(1e-12).ln();
+    let steps: Vec<i32> = (-24..=24).collect();
+    let prof: Vec<[f64; R]> = steps
+        .iter()
+        .map(|&s| gaussian_free_energy_profile(tr, y_sq, (center + 0.5 * f64::from(s)).exp()))
+        .collect();
+    let mut lams = [0.0f64; R];
+    let mut total = 0.0;
+    let mut edge = false;
+    for o in 0..R {
+        let j = (0..steps.len()).min_by(|&a, &b| prof[a][o].partial_cmp(&prof[b][o]).unwrap()).unwrap();
+        total += prof[j][o];
+        let mut offset = 0.0;
+        if j == 0 || j + 1 == steps.len() {
+            edge = true;
+        } else {
+            let (fm, f0, fp) = (prof[j - 1][o], prof[j][o], prof[j + 1][o]);
+            let denom = fm - 2.0 * f0 + fp;
+            if denom > 0.0 {
+                offset = (0.5 * (fm - fp) / denom).clamp(-1.0, 1.0);
+            }
+        }
+        lams[o] = (center + 0.5 * (f64::from(steps[j]) + offset)).exp();
+    }
+    let f_fixed: f64 = gaussian_free_energy_profile(tr, y_sq, fixed).iter().sum();
+    let f_null: f64 = y_sq
+        .iter()
+        .map(|&y2| 0.5 * (n * (std::f64::consts::TAU * y2.max(1e-9) / n).ln() + n) / std::f64::consts::LN_2)
+        .sum();
+    (lams, total, f_fixed, f_null, edge)
+}
+
 /// Closed-form multi-output ridge (`FoldTrainer`: one XᵀX fold, one solve, no gradient steps) on
 /// z-scored features with mean imputation and a missing indicator per column that has NaNs.
 fn fit_ridge(
@@ -961,7 +1062,7 @@ fn fit_ridge(
     y: &[[bool; R]],
     ridge: f64,
     rff: usize,
-    free_energy: bool,
+    free_energy: u8,
 ) -> impl Fn(&[Vec<f64>]) -> Vec<[f64; R]> {
     let nf = x[0].len();
     let n = x.len() as f64;
@@ -1062,7 +1163,26 @@ fn fit_ridge(
         tr.fold(&xl, &ys, xc.len());
         t_fold += t.elapsed().as_secs_f64();
     }
-    let lam = if free_energy {
+    let mut per_output_head: Option<LinearHead> = None;
+    let lam = if free_energy == 2 {
+        let (lams, f_total, f_fixed, f_null, hit_edge) = select_free_energy_lambdas(&tr, &y_sq, default_lam);
+        let desc: Vec<String> = (0..R).map(|o| format!("{}={:.3e}", RELS[o], lams[o])).collect();
+        eprintln!(
+            "  per-output noise free energy (bits, train only): null={f_null:.1}, fixed λ={default_lam:.3e} -> {f_fixed:.1}, per-label λ -> {f_total:.1}{}; λ: {}",
+            if hit_edge { " [grid edge hit]" } else { "" },
+            desc.join(" ")
+        );
+        let (di, out) = (lifted, R);
+        let mut weight = vec![0.0f64; out * di];
+        let mut bias = vec![0.0f64; out];
+        for o in 0..R {
+            let h = tr.solve(Some(lams[o]));
+            weight[o * di..(o + 1) * di].copy_from_slice(&h.weight[o * di..(o + 1) * di]);
+            bias[o] = h.bias[o];
+        }
+        per_output_head = Some(LinearHead { in_features: di, out_features: out, weight, bias });
+        default_lam
+    } else if free_energy == 1 {
         let (selected, f_bits) = select_gaussian_free_energy_lambda(&tr, &y_sq);
         let f_fixed = gaussian_free_energy_bits(&tr, &y_sq, default_lam);
         let f_null = gaussian_null_bits(tr.count() as f64, &y_sq);
@@ -1072,7 +1192,10 @@ fn fit_ridge(
         default_lam
     };
     let t = Instant::now();
-    let head = tr.solve(Some(lam));
+    let head = match per_output_head {
+        Some(h) => h,
+        None => tr.solve(Some(lam)),
+    };
     let t_solve = t.elapsed().as_secs_f64();
     eprintln!(
         "  ridge[d={}] encode+lift {t_lift:.2}s, fold (XᵀX, XᵀY) {t_fold:.2}s, solve {t_solve:.2}s",
@@ -1534,9 +1657,14 @@ fn onto_norm(p: &[f32; R + 1], out: &mut Vec<f64>) {
     out.push(t.ln_1p());
 }
 
-fn onto_pair(ix: &OntoIndex, cut: &OntoCut, a: u32, b: u32) -> Vec<f64> {
+/// `mode`: 0 = MeSH-category blocks + variant->gene blocks, 1 = category blocks only,
+/// 2 = variant->gene blocks only (attribution controls for `_onto`).
+fn onto_pair(ix: &OntoIndex, cut: &OntoCut, a: u32, b: u32, mode: u8) -> Vec<f64> {
     let mut out = Vec::with_capacity(ONTO_DIM);
     for lvl in 0..2 {
+        if mode == 2 {
+            break;
+        }
         for e in [a, b] {
             let cs = &ix.cats[lvl][e as usize];
             let mut acc = [0.0f32; R + 1];
@@ -1559,25 +1687,51 @@ fn onto_pair(ix: &OntoIndex, cut: &OntoCut, a: u32, b: u32) -> Vec<f64> {
             }
         }
     }
-    let mut ph = [0u32; R + 1];
-    for &ca in &ix.cats[0][a as usize] {
-        for &cb in &ix.cats[0][b as usize] {
-            if let Some(h) = cut.pair_hist.get(&((u64::from(ca) << 32) | u64::from(cb))) {
-                for r in 0..=R {
-                    ph[r] += h[r];
+    if mode != 2 {
+        let mut ph = [0u32; R + 1];
+        for &ca in &ix.cats[0][a as usize] {
+            for &cb in &ix.cats[0][b as usize] {
+                if let Some(h) = cut.pair_hist.get(&((u64::from(ca) << 32) | u64::from(cb))) {
+                    for r in 0..=R {
+                        ph[r] += h[r];
+                    }
                 }
             }
         }
+        onto_norm(&std::array::from_fn(|r| ph[r] as f32), &mut out);
     }
-    onto_norm(&std::array::from_fn(|r| ph[r] as f32), &mut out);
-    for e in [a, b] {
-        let g = ix.gene_of[e as usize];
-        if g == u32::MAX {
-            out.extend(std::iter::repeat(f64::NAN).take(R + 1));
-        } else {
-            onto_norm(&cut.ent_prof[g as usize], &mut out);
+    if mode != 1 {
+        for e in [a, b] {
+            let g = ix.gene_of[e as usize];
+            if g == u32::MAX {
+                out.extend(std::iter::repeat(f64::NAN).take(R + 1));
+            } else {
+                onto_norm(&cut.ent_prof[g as usize], &mut out);
+            }
         }
     }
-    debug_assert_eq!(out.len(), ONTO_DIM);
     out
+}
+
+/// Control: permute MeSH category assignments among entities of the SAME PubTator type that have
+/// any placement (same permutation at both levels), keeping the category-size marginals but
+/// destroying which entity belongs to which category.
+fn permute_onto_cats(ix: &mut OntoIndex, types: &[u8], seed: u64) {
+    let mut rng = Rng(0xA17C_5EED ^ seed);
+    for t in 0..8u8 {
+        let members: Vec<usize> = (0..ix.cats[0].len())
+            .filter(|&e| types[e] == t && !ix.cats[0][e].is_empty())
+            .collect();
+        let mut order: Vec<usize> = (0..members.len()).collect();
+        for i in (1..order.len()).rev() {
+            let j = (rng.next() % (i as u64 + 1)) as usize;
+            order.swap(i, j);
+        }
+        for lvl in 0..2 {
+            let snap: Vec<Vec<u32>> = members.iter().map(|&e| ix.cats[lvl][e].clone()).collect();
+            for (k, &e) in members.iter().enumerate() {
+                ix.cats[lvl][e] = snap[order[k]].clone();
+            }
+        }
+    }
 }
