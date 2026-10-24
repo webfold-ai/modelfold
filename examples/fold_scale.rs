@@ -92,11 +92,12 @@ fn main() {
     let check_shards: usize = arg(&args, "--check-merge").unwrap_or(0);
     let model: String = arg(&args, "--model").unwrap_or_else(|| "token".to_string());
     // `tokens` pre-sizes the tables for one entry per input byte (the library's `with_capacity`); `none` lets
-    // them grow. Which one costs less memory is measured in docs/SCALING-LIMITS.md, not assumed.
+    // them grow (default: it has the lower peak RSS at every size measured, at some cost in fold seconds; the
+    // numbers are in docs/SCALING-LIMITS.md).
     // `consume` (default) freezes with `into_reader`, which frees the count tables while the reader is built;
     // `borrow` is the old `reader()` that keeps them alive. Same reader either way.
     let freeze: String = arg(&args, "--freeze").unwrap_or_else(|| "consume".to_string());
-    let presize: String = arg(&args, "--presize").unwrap_or_else(|| "tokens".to_string());
+    let presize: String = arg(&args, "--presize").unwrap_or_else(|| "none".to_string());
     let how: String = arg(&args, "--path").unwrap_or_else(|| "stream".to_string());
     if !["stream", "bytes", "u32"].contains(&how.as_str()) {
         die("--path must be stream, bytes or u32");

@@ -11715,7 +11715,11 @@ pub mod token_countlm {
             tokens: &[T],
             ranges: &[(usize, usize)],
         ) {
-            const KEY_BUDGET: usize = 8_000_000;
+            // 2M keys, not the 8M the other partitioned folds use: the partition bins are the fold's transient
+            // high-water mark (24 B/key before slack), and they dominated peak RSS — measured on enwik8 at
+            // 10M bytes: 903 MB -> 502 MB at order 6 and 1256 MB -> 735 MB at order 8 with no change in the
+            // model (docs/SCALING-LIMITS.md). The budget changes batching only, never the counts.
+            const KEY_BUDGET: usize = 2_000_000;
             let k = self.order;
             // Cap one queue entry at 1/threads of the budget: the partition phase parallelises over queue
             // entries, so a single entry filling the whole budget left it on ONE core while only the
