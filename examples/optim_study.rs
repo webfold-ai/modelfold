@@ -1130,6 +1130,7 @@ fn arm_name(a: &Arm) -> String {
 }
 
 struct TrainOut {
+    model: Mlp,
     bpb: f64,
     steps: usize,
     secs: f64,
@@ -1312,6 +1313,7 @@ fn train_mlp(
     let secs = t0.elapsed().as_secs_f64();
     let bpb = eval_bpb(&m, data, eval_lo, eval_hi, eval_n);
     TrainOut {
+        model: m,
         bpb,
         steps: step,
         secs,
@@ -1518,6 +1520,47 @@ fn part3(path: &str, budget: f64, slice: usize) {
     println!("peak RSS VmHWM = {} kB", vmhwm_kb());
 }
 
+/// Diagnostic: how good is a closed-form ridge head on features learned with a gradient-trained head?
+fn part3diag(path: &str, budget: f64, slice: usize, lr_h: f32, lr_a: f32) {
+    let mut data = std::fs::read(path).expect("read enwik8");
+    data.truncate(slice);
+    let n = data.len();
+    let ntr = n * 9 / 10;
+    for (name, hidden) in [("AdamW", Hidden::AdamW), ("Muon", Hidden::Muon)] {
+        let arm = Arm {
+            hidden,
+            head: Head::Adam,
+            lr_hidden: if matches!(hidden, Hidden::AdamW) {
+                lr_a
+            } else {
+                lr_h
+            },
+            lr_adam: lr_a,
+        };
+        let o = train_mlp(arm, 0, budget, &data, ntr, ntr, n, 200_000);
+        let mut m = o.model;
+        println!(
+            "DIAG {} hidden + AdamW head: test_bpb={:.4} steps={}",
+            name, o.bpb, o.steps
+        );
+        let (wo, bo, sc) = (m.wo.clone(), m.bo.clone(), m.scale);
+        for &(s, lam) in &[
+            (8192usize, 1e-2f64),
+            (65536, 1e-2),
+            (65536, 1e-4),
+            (65536, 1.0),
+        ] {
+            let mut rng = Rng::new(5);
+            ridge_resolve(&mut m, &data, CTX, ntr, s, lam, &mut rng);
+            let b = eval_bpb(&m, &data, ntr, n, 200_000);
+            println!("DIAG {} features + post-hoc ridge head S={} lam_rel={}: test_bpb={:.4} chosen_logit_scale={}", name, s, lam, b, m.scale);
+            m.wo = wo.clone();
+            m.bo = bo.clone();
+            m.scale = sc;
+        }
+    }
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     match args.get(1).map(|s| s.as_str()) {
@@ -1530,6 +1573,13 @@ fn main() {
             part3(path, budget, slice)
         }
         Some("selftest") => selftest(),
+        Some("part3diag") => {
+            let path = args.get(2).expect("path to enwik8");
+            let budget: f64 = args.get(3).map(|s| s.parse().unwrap()).unwrap_or(45.0);
+            let lr_h: f32 = args.get(4).map(|s| s.parse().unwrap()).unwrap_or(0.02);
+            let lr_a: f32 = args.get(5).map(|s| s.parse().unwrap()).unwrap_or(0.008);
+            part3diag(path, budget, 2_000_000, lr_h, lr_a)
+        }
         _ => {
             eprintln!("usage: optim_study part1 | part3 <enwik8> [budget_secs] [slice] | selftest")
         }
