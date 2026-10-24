@@ -16,14 +16,15 @@
 //! Input: a split directory written by `hakken_split` (cut-offs, windows and folds are fixed
 //! there; this binary only subsamples the fit fold). Usage:
 //!   cargo run --release --example hakken_tkg -- SPLIT_DIR [n_train=400000] [rounds=150] [seed=1] [models=gbm]
-//!   models: comma list of gbm, ridge, gbm_spec, ridge_spec (`_spec` adds spectral pair features)
+//!   models: comma list of gbm, ridge, rff (random tanh lift + ridge) and their `_spec` variants
+//!   (`_spec` adds spectral pair features)
 
 #[path = "hakken/common.rs"]
 mod common;
 
 use common::{R, RELS};
 use modelfold::boost::{apply_quantile_edges, fit_quantile_edges, train_gbm, GbmModel, Loss};
-use modelfold::{Coupling, FoldTrainer};
+use modelfold::{Coupling, FoldTrainer, RandomLayer};
 use rayon::prelude::*;
 use hashtrinity::Table;
 use std::time::Instant;
@@ -599,8 +600,9 @@ fn main() {
         let t_fit = Instant::now();
         let scorer: Box<dyn Fn(&[Vec<f64>]) -> Vec<[f64; R]>> = match model.trim_end_matches("_spec") {
             "gbm" => Box::new(fit_gbm(&xf, &fit.y, rounds)),
-            "ridge" => Box::new(fit_ridge(&xf, &fit.y, 1.0)),
-            other => panic!("unknown model {other} (known: gbm, ridge, gbm_spec, ridge_spec)"),
+            "ridge" => Box::new(fit_ridge(&xf, &fit.y, 1.0, 0)),
+            "rff" => Box::new(fit_ridge(&xf, &fit.y, 1.0, 1024)),
+            other => panic!("unknown model {other} (known: gbm, ridge, rff, and *_spec of each)"),
         };
         let train_s = t_fit.elapsed().as_secs_f64();
         let t_inf = Instant::now();
@@ -650,7 +652,7 @@ fn fit_gbm(x: &[Vec<f64>], y: &[[bool; R]], rounds: u32) -> impl Fn(&[Vec<f64>])
 
 /// Closed-form multi-output ridge (`FoldTrainer`: one XᵀX fold, one solve, no gradient steps) on
 /// z-scored features with mean imputation and a missing indicator per column that has NaNs.
-fn fit_ridge(x: &[Vec<f64>], y: &[[bool; R]], ridge: f64) -> impl Fn(&[Vec<f64>]) -> Vec<[f64; R]> {
+fn fit_ridge(x: &[Vec<f64>], y: &[[bool; R]], ridge: f64, rff: usize) -> impl Fn(&[Vec<f64>]) -> Vec<[f64; R]> {
     let nf = x[0].len();
     let n = x.len() as f64;
     let mut mean = vec![0.0f64; nf];
@@ -690,13 +692,29 @@ fn fit_ridge(x: &[Vec<f64>], y: &[[bool; R]], ridge: f64) -> impl Fn(&[Vec<f64>]
             out.push(if r[j].is_nan() { 1.0 } else { 0.0 });
         }
     };
-    let mut xs: Vec<f32> = Vec::with_capacity(x.len() * width);
-    for r in x {
-        encode(r, &mut xs);
+    // Optional random nonlinear lift (foldnet::RandomLayer, the ELM / FoldJepa encoder): fixed
+    // tanh features appended to the linear ones, readout still one closed-form solve.
+    let layer = (rff > 0).then(|| RandomLayer::new(width, rff, 0x5eed_1fe5));
+    let lifted = width + rff;
+    let lift = move |buf: Vec<f32>, rows: usize| -> Vec<f32> {
+        let Some(l) = &layer else { return buf };
+        let h = l.map(&buf, rows);
+        let mut out = Vec::with_capacity(rows * lifted);
+        for i in 0..rows {
+            out.extend_from_slice(&buf[i * width..(i + 1) * width]);
+            out.extend_from_slice(&h[i * rff..(i + 1) * rff]);
+        }
+        out
+    };
+    let mut tr = FoldTrainer::new(lifted, R, ridge * n.max(1.0) / 1e4, true);
+    for (xc, yc) in x.chunks(16_384).zip(y.chunks(16_384)) {
+        let mut buf = Vec::with_capacity(xc.len() * width);
+        for r in xc {
+            encode(r, &mut buf);
+        }
+        let ys: Vec<f32> = yc.iter().flat_map(|v| v.iter().map(|&b| if b { 1.0 } else { 0.0 })).collect();
+        tr.fold(&lift(buf, xc.len()), &ys, xc.len());
     }
-    let ys: Vec<f32> = y.iter().flat_map(|v| v.iter().map(|&b| if b { 1.0 } else { 0.0 })).collect();
-    let mut tr = FoldTrainer::new(width, R, ridge * n.max(1.0) / 1e4, true);
-    tr.fold(&xs, &ys, x.len());
     let head = tr.solve(None);
     move |rows: &[Vec<f64>]| {
         rows.par_chunks(4096)
@@ -705,7 +723,7 @@ fn fit_ridge(x: &[Vec<f64>], y: &[[bool; R]], ridge: f64) -> impl Fn(&[Vec<f64>]
                 for r in chunk {
                     encode(r, &mut buf);
                 }
-                let p = head.predict(&buf, chunk.len());
+                let p = head.predict(&lift(buf, chunk.len()), chunk.len());
                 (0..chunk.len()).map(move |i| std::array::from_fn(|r| p[i * R + r])).collect::<Vec<[f64; R]>>()
             })
             .collect()
