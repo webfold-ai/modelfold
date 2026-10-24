@@ -15,13 +15,15 @@
 //!
 //! Input: a split directory written by `hakken_split` (cut-offs, windows and folds are fixed
 //! there; this binary only subsamples the fit fold). Usage:
-//!   cargo run --release --example hakken_tkg -- SPLIT_DIR [n_train=400000] [rounds=150] [seed=1]
+//!   cargo run --release --example hakken_tkg -- SPLIT_DIR [n_train=400000] [rounds=150] [seed=1] [models=gbm]
+//!   models: comma list of gbm, ridge, gbm_spec, ridge_spec (`_spec` adds spectral pair features)
 
 #[path = "hakken/common.rs"]
 mod common;
 
 use common::{R, RELS};
 use modelfold::boost::{apply_quantile_edges, fit_quantile_edges, train_gbm, GbmModel, Loss};
+use modelfold::{Coupling, FoldTrainer};
 use rayon::prelude::*;
 use hashtrinity::Table;
 use std::time::Instant;
@@ -540,48 +542,38 @@ fn main() {
         ),
     ];
 
-    // ── GBM: one logistic model per label on train-window features ──
-    let t_gbm = Instant::now();
-    let edges: Vec<Vec<f64>> = (0..NF)
-        .into_par_iter()
-        .map(|j| fit_quantile_edges(&fit.x.iter().map(|x| x[j]).collect::<Vec<_>>(), 64))
-        .collect();
-    let bin = |s: &Split| -> Vec<Vec<u32>> {
-        (0..s.x.len())
-            .into_par_iter()
-            .map(|i| (0..NF).map(|j| apply_quantile_edges(&[s.x[i][j]], &edges[j])[0]).collect())
+    // ── Model registry: every model reads the same splits and is scored by the same scorer ──
+    let wanted: Vec<String> = args.get(5).map_or("gbm".to_string(), String::clone).split(',').map(str::to_string).collect();
+    let need_spec = wanted.iter().any(|m| m.ends_with("_spec"));
+    let spec_r = 16usize;
+    // Spectral pair lift at each cut-off (closed-form stand-in for the per-snapshot GNN encoder).
+    let (spec_tr, spec_te) = if need_spec {
+        let t = Instant::now();
+        let e_tr = spectral_embed(&pairs, &recs, n_ent, false, spec_r, 25);
+        let e_te = spectral_embed(&pairs, &recs, n_ent, true, spec_r, 25);
+        eprintln!("spectral: r={spec_r}, cone train {:.4} / test {:.4} ({:.1}s)", e_tr.1, e_te.1, t.elapsed().as_secs_f64());
+        (Some(e_tr.0), Some(e_te.0))
+    } else {
+        (None, None)
+    };
+    let with_spec = |s: &Split, idx: &[usize], emb: &Option<Vec<f32>>| -> Vec<Vec<f64>> {
+        s.x.iter()
+            .zip(idx)
+            .map(|(x, &i)| {
+                let mut v = x.to_vec();
+                if let Some(e) = emb {
+                    v.extend(spectral_pair(e, spec_r, pairs[i].0, pairs[i].1));
+                }
+                v
+            })
             .collect()
     };
-    let fit_cols: Vec<Vec<u32>> = (0..NF)
-        .into_par_iter()
-        .map(|j| apply_quantile_edges(&fit.x.iter().map(|x| x[j]).collect::<Vec<_>>(), &edges[j]))
-        .collect();
-    let models: Vec<GbmModel> = (0..R)
-        .map(|r| {
-            let y: Vec<f64> = fit.y.iter().map(|v| if v[r] { 1.0 } else { 0.0 }).collect();
-            let m = train_gbm(&fit_cols, &y, 64, 1.0, 0.0, 6, 50, rounds, 0.1, Loss::Logistic);
-            eprintln!("  gbm[{}] done ({:.1}s)", RELS[r], t_gbm.elapsed().as_secs_f64());
-            m
-        })
-        .collect();
-    drop(fit_cols);
-    let gbm_train_s = t_gbm.elapsed().as_secs_f64();
-    let rows_val_lf = bin(&val_lf);
-    let rows_val_h = bin(&val_h);
-    let rows_test = bin(&test);
-    let gbm_score = |rows: &[Vec<u32>]| -> Vec<[f64; R]> {
-        rows.par_iter().map(|b| std::array::from_fn(|r| models[r].predict_proba_row(b))).collect()
-    };
-    let t_inf = Instant::now();
-    let g_test = gbm_score(&rows_test);
-    let gbm_infer_s = t_inf.elapsed().as_secs_f64();
-    let g_val_lf = gbm_score(&rows_val_lf);
-    let g_val_h = gbm_score(&rows_val_h);
+    let plain = |s: &Split| -> Vec<Vec<f64>> { s.x.iter().map(|x| x.to_vec()).collect() };
 
-    // ── Evaluate every method under both threshold protocols ──
     let header = "| Method | macro P | macro R | macro F1 | w P | w R | w F1 | nDCG_mean | top1 mF1 | top3 mF1 | top5 mF1 | macro AUPRC |\n|---|---|---|---|---|---|---|---|---|---|---|---|";
     let mut out_h = vec![header.to_string()];
     let mut out_lf = vec![header.to_string()];
+    let mut timings: Vec<String> = Vec::new();
     let score_all = |m: &Scorer, s: &Split, rng: &mut Rng| -> Vec<[f64; R]> { (0..s.y.len()).map(|i| m(s, i, rng)).collect() };
     for (name, m) in methods.drain(..) {
         let mut rng_m = Rng(0x2545_f491_4f6c_dd1d ^ seed);
@@ -591,8 +583,36 @@ fn main() {
         out_h.push(row(&evaluate(&st, &test.y, &tune(&sh, &val_h.y)), name));
         out_lf.push(row(&evaluate(&st, &test.y, &tune(&sl, &val_lf.y)), name));
     }
-    out_h.push(row(&evaluate(&g_test, &test.y, &tune(&g_val_h, &val_h.y)), "**GBM (modelfold, ours)**"));
-    out_lf.push(row(&evaluate(&g_test, &test.y, &tune(&g_val_lf, &val_lf.y)), "**GBM (modelfold, ours)**"));
+
+    for model in &wanted {
+        let spec = model.ends_with("_spec");
+        let (xf, xl, xh, xt) = if spec {
+            (
+                with_spec(&fit, &fit_idx, &spec_tr),
+                with_spec(&val_lf, &val_lf_idx, &spec_tr),
+                with_spec(&val_h, &val_h_idx, &spec_te),
+                with_spec(&test, &test_idx, &spec_te),
+            )
+        } else {
+            (plain(&fit), plain(&val_lf), plain(&val_h), plain(&test))
+        };
+        let t_fit = Instant::now();
+        let scorer: Box<dyn Fn(&[Vec<f64>]) -> Vec<[f64; R]>> = match model.trim_end_matches("_spec") {
+            "gbm" => Box::new(fit_gbm(&xf, &fit.y, rounds)),
+            "ridge" => Box::new(fit_ridge(&xf, &fit.y, 1.0)),
+            other => panic!("unknown model {other} (known: gbm, ridge, gbm_spec, ridge_spec)"),
+        };
+        let train_s = t_fit.elapsed().as_secs_f64();
+        let t_inf = Instant::now();
+        let st = scorer(&xt);
+        let infer_s = t_inf.elapsed().as_secs_f64();
+        let (sl, sh) = (scorer(&xl), scorer(&xh));
+        let label = format!("**{model} (ours)**");
+        out_h.push(row(&evaluate(&st, &test.y, &tune(&sh, &val_h.y)), &label));
+        out_lf.push(row(&evaluate(&st, &test.y, &tune(&sl, &val_lf.y)), &label));
+        timings.push(format!("| {model} | {} | {train_s:.1} | {infer_s:.2} |", xf[0].len()));
+        eprintln!("model {model}: train {train_s:.1}s, test inference {infer_s:.2}s");
+    }
 
     let support: Vec<String> = (0..R).map(|r| format!("{}={}", RELS[r], test.y.iter().filter(|v| v[r]).count())).collect();
     println!("# hakken_tkg — PubTator3, cut-off {c_te}, horizon {h}y, seed {seed}\n");
@@ -600,5 +620,134 @@ fn main() {
     println!("test label support: {}\n", support.join(", "));
     println!("## Thresholds tuned Hakken-style (100k post-cut-off pairs, excluded from test)\n\n{}\n", out_h.join("\n"));
     println!("## Thresholds tuned leak-free (held-out train-window pairs, nothing after {c_te})\n\n{}\n", out_lf.join("\n"));
-    println!("GBM: {R} logistic models, {rounds} rounds, depth 6, 64 bins; train {gbm_train_s:.1}s, test inference {gbm_infer_s:.2}s on {} pairs; total wall {:.1}s", test.y.len(), t0.elapsed().as_secs_f64());
+    println!("## Cost (CPU, this host)\n\n| model | features | train s | test inference s |\n|---|---|---|---|\n{}\n", timings.join("\n"));
+    println!("GBM: {R} logistic models, {rounds} rounds, depth 6, 64 bins. Total wall {:.1}s", t0.elapsed().as_secs_f64());
+}
+
+/// One logistic `boost::GbmModel` per label on quantile-binned columns (edges fit on the fit fold).
+fn fit_gbm(x: &[Vec<f64>], y: &[[bool; R]], rounds: u32) -> impl Fn(&[Vec<f64>]) -> Vec<[f64; R]> {
+    let nf = x[0].len();
+    let edges: Vec<Vec<f64>> = (0..nf).into_par_iter().map(|j| fit_quantile_edges(&x.iter().map(|r| r[j]).collect::<Vec<_>>(), 64)).collect();
+    let cols: Vec<Vec<u32>> = (0..nf).into_par_iter().map(|j| apply_quantile_edges(&x.iter().map(|r| r[j]).collect::<Vec<_>>(), &edges[j])).collect();
+    let t = Instant::now();
+    let models: Vec<GbmModel> = (0..R)
+        .map(|r| {
+            let yr: Vec<f64> = y.iter().map(|v| if v[r] { 1.0 } else { 0.0 }).collect();
+            let m = train_gbm(&cols, &yr, 64, 1.0, 0.0, 6, 50, rounds, 0.1, Loss::Logistic);
+            eprintln!("  gbm[{}] done ({:.1}s)", RELS[r], t.elapsed().as_secs_f64());
+            m
+        })
+        .collect();
+    move |rows: &[Vec<f64>]| {
+        rows.par_iter()
+            .map(|row| {
+                let b: Vec<u32> = (0..nf).map(|j| apply_quantile_edges(&[row[j]], &edges[j])[0]).collect();
+                std::array::from_fn(|r| models[r].predict_proba_row(&b))
+            })
+            .collect()
+    }
+}
+
+/// Closed-form multi-output ridge (`FoldTrainer`: one XᵀX fold, one solve, no gradient steps) on
+/// z-scored features with mean imputation and a missing indicator per column that has NaNs.
+fn fit_ridge(x: &[Vec<f64>], y: &[[bool; R]], ridge: f64) -> impl Fn(&[Vec<f64>]) -> Vec<[f64; R]> {
+    let nf = x[0].len();
+    let n = x.len() as f64;
+    let mut mean = vec![0.0f64; nf];
+    let mut cnt = vec![0.0f64; nf];
+    let mut has_nan = vec![false; nf];
+    for r in x {
+        for j in 0..nf {
+            if r[j].is_nan() {
+                has_nan[j] = true;
+            } else {
+                mean[j] += r[j];
+                cnt[j] += 1.0;
+            }
+        }
+    }
+    for j in 0..nf {
+        mean[j] /= cnt[j].max(1.0);
+    }
+    let mut sd = vec![0.0f64; nf];
+    for r in x {
+        for j in 0..nf {
+            if !r[j].is_nan() {
+                sd[j] += (r[j] - mean[j]).powi(2);
+            }
+        }
+    }
+    for j in 0..nf {
+        sd[j] = (sd[j] / cnt[j].max(1.0)).sqrt().max(1e-9);
+    }
+    let nan_cols: Vec<usize> = (0..nf).filter(|&j| has_nan[j]).collect();
+    let width = nf + nan_cols.len();
+    let encode = move |r: &[f64], out: &mut Vec<f32>| {
+        for j in 0..nf {
+            out.push(if r[j].is_nan() { 0.0 } else { ((r[j] - mean[j]) / sd[j]) as f32 });
+        }
+        for &j in &nan_cols {
+            out.push(if r[j].is_nan() { 1.0 } else { 0.0 });
+        }
+    };
+    let mut xs: Vec<f32> = Vec::with_capacity(x.len() * width);
+    for r in x {
+        encode(r, &mut xs);
+    }
+    let ys: Vec<f32> = y.iter().flat_map(|v| v.iter().map(|&b| if b { 1.0 } else { 0.0 })).collect();
+    let mut tr = FoldTrainer::new(width, R, ridge * n.max(1.0) / 1e4, true);
+    tr.fold(&xs, &ys, x.len());
+    let head = tr.solve(None);
+    move |rows: &[Vec<f64>]| {
+        rows.par_chunks(4096)
+            .flat_map_iter(|chunk| {
+                let mut buf = Vec::with_capacity(chunk.len() * width);
+                for r in chunk {
+                    encode(r, &mut buf);
+                }
+                let p = head.predict(&buf, chunk.len());
+                (0..chunk.len()).map(move |i| std::array::from_fn(|r| p[i * R + r])).collect::<Vec<[f64; R]>>()
+            })
+            .collect()
+    }
+}
+
+/// Spectral node coordinates at a cut-off: `Coupling` over the snapshot graph with symmetric
+/// normalisation `w = 1/sqrt(d_a d_b)` (so the top modes are structure, not hub degree), top-`r`
+/// modes by deflated power iteration. Returns a flat `[n_ent * r]` table and the cone fraction.
+fn spectral_embed(pairs: &[(u32, u32)], recs: &[PairRec], n_ent: usize, test: bool, r: usize, iters: usize) -> (Vec<f32>, f64) {
+    let live = |p: &PairRec| (if test { p.cnt_te } else { p.cnt_tr }).iter().any(|&c| c > 0);
+    let mut deg = vec![0u32; n_ent];
+    for (&(a, b), p) in pairs.iter().zip(recs) {
+        if live(p) {
+            deg[a as usize] += 1;
+            deg[b as usize] += 1;
+        }
+    }
+    let mut c = Coupling::new(n_ent);
+    for (&(a, b), p) in pairs.iter().zip(recs) {
+        if live(p) {
+            c.fold(a, b, 1.0 / (f64::from(deg[a as usize]) * f64::from(deg[b as usize])).sqrt());
+        }
+    }
+    let enc = c.encoder(r, iters);
+    let mut out = vec![0f32; n_ent * r];
+    for e in 0..n_ent {
+        out[e * r..(e + 1) * r].copy_from_slice(&enc.embed(e));
+    }
+    (out, enc.cone())
+}
+
+/// Pair features from two spectral coordinates: per-mode Hadamard product (sign-invariant),
+/// cosine, and both norms.
+fn spectral_pair(emb: &[f32], r: usize, a: u32, b: u32) -> Vec<f64> {
+    let ea = &emb[a as usize * r..(a as usize + 1) * r];
+    let eb = &emb[b as usize * r..(b as usize + 1) * r];
+    let mut v: Vec<f64> = ea.iter().zip(eb).map(|(x, y)| f64::from(x * y)).collect();
+    let (na, nb) = (ea.iter().map(|x| f64::from(x * x)).sum::<f64>().sqrt(), eb.iter().map(|x| f64::from(x * x)).sum::<f64>().sqrt());
+    let dot: f64 = v.iter().sum();
+    v.push(if na > 0.0 && nb > 0.0 { dot / (na * nb) } else { 0.0 });
+    v.push(na);
+    v.push(nb);
+    v
 }
