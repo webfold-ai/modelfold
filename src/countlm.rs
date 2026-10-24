@@ -209,6 +209,10 @@ impl CountLM {
     /// The group over ℤ: shards trained independently combine bit-for-bit.
     pub fn merge(&mut self, other: &CountLM) {
         assert_eq!(self.order, other.order, "orders must match");
+        assert!(
+            self.canon == other.canon,
+            "canonicalizers must match: the same packed key names different contexts under different `g`, so the sum would corrupt the counts"
+        );
         for (&k, &c) in other.flat.iter() {
             self.flat.add(k, c);
         }
@@ -222,6 +226,10 @@ impl CountLM {
     /// surviving observations alone. `signature` and `save` already read 0 as absent.
     pub fn unfold(&mut self, other: &CountLM) {
         assert_eq!(self.order, other.order, "orders must match");
+        assert!(
+            self.canon == other.canon,
+            "canonicalizers must match: the same packed key names different contexts under different `g`, so the subtraction would corrupt the counts"
+        );
         for (&k, &c) in other.flat.iter() {
             self.flat.add(k, -c);
         }
@@ -393,7 +401,13 @@ impl CountLM {
                 4 => n4 += 1,
                 _ => {}
             }
-            dist.insert_with((o, p), vec![(b, c as i32)], bump);
+            // Saturates at i32::MAX rather than wrapping: a count past 2^31 must not turn negative
+            // (a negative value is read as "not an observation" everywhere else in this freeze).
+            dist.insert_with(
+                (o, p),
+                vec![(b, i32::try_from(c).unwrap_or(i32::MAX))],
+                bump,
+            );
             if o == 1 {
                 uni[b as usize] += 1;
             } else if (o as usize) <= KN_MAX {
@@ -987,6 +1001,60 @@ mod tests {
         );
         m.unfold(&b);
         assert_eq!(m.signature(), a.signature(), "⊖B must revert to A exactly");
+    }
+
+    /// Matching non-identity canonicalizers merge and unfold exactly, as the identity case does.
+    #[test]
+    fn merge_unfold_exact_with_matching_canon() {
+        let mut g = CANON_IDENTITY;
+        g[b'a' as usize] = b'b';
+        let (mut a, mut b) = (CountLM::with_canon(4, g), CountLM::with_canon(4, g));
+        a.fold(b"abracadabra the cat sat");
+        b.fold(b"the cat sat on the mat");
+        let before = a.signature();
+        a.merge(&b);
+        a.unfold(&b);
+        assert_eq!(a.signature(), before, "⊕B⊖B must revert to A exactly");
+    }
+
+    /// Merging a resonance-canonicalized model with an identity-canon one must panic: the same
+    /// packed key names different contexts under the two `g`s, so the sum would be silently corrupt.
+    #[test]
+    #[should_panic(expected = "canonicalizers must match")]
+    fn merge_rejects_mismatched_canon() {
+        let mut g = CANON_IDENTITY;
+        g[b'a' as usize] = b'b';
+        let mut a = CountLM::with_canon(4, g);
+        a.fold(b"abracadabra");
+        let mut b = CountLM::new(4);
+        b.fold(b"abracadabra");
+        a.merge(&b);
+    }
+
+    /// Unfolding across canonicalizers must panic for the same reason `merge` does.
+    #[test]
+    #[should_panic(expected = "canonicalizers must match")]
+    fn unfold_rejects_mismatched_canon() {
+        let mut g = CANON_IDENTITY;
+        g[b'a' as usize] = b'b';
+        let mut a = CountLM::with_canon(4, g);
+        a.fold(b"abracadabra");
+        let mut b = CountLM::new(4);
+        b.fold(b"abracadabra");
+        a.unfold(&b);
+    }
+
+    /// A count past i32::MAX saturates in the frozen read instead of wrapping to a negative.
+    #[test]
+    fn reader_saturates_counts_past_i32() {
+        let mut lm = CountLM::new(1);
+        lm.flat.add((1, 0, b'x' as u16), i32::MAX as i64 + 5);
+        let r = lm.reader();
+        assert_eq!(
+            r.dist.get(&(1u8, 0u64)),
+            Some(&vec![(b'x' as u16, i32::MAX)]),
+            "an over-range count must clamp to i32::MAX"
+        );
     }
 
     /// The `.seed` collapse round-trips losslessly and compresses (the lossless face of `x=B/U`).

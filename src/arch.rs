@@ -11131,7 +11131,9 @@ pub mod token_countlm {
             let mut i = 0usize;
             while i < tris.len() {
                 let k = tris[i].k;
-                let start = pairs.len() as u32;
+                let start = u32::try_from(pairs.len()).expect(
+                    "CSR offset exceeds u32: more than 4.29e9 pairs; widen the offset to u64",
+                );
                 let mut j = i;
                 while j < tris.len() && tris[j].k == k {
                     let t = tris[j].t;
@@ -11142,7 +11144,10 @@ pub mod token_countlm {
                     }
                     pairs.push((t, c));
                 }
-                idx.put(k, (start, pairs.len() as u32 - start));
+                let end = u32::try_from(pairs.len()).expect(
+                    "CSR offset exceeds u32: more than 4.29e9 pairs; widen the offset to u64",
+                );
+                idx.put(k, (start, end - start));
                 i = j;
             }
             drop(tris);
@@ -12172,7 +12177,8 @@ pub mod token_countlm {
                     tris.push(Tri {
                         k: lane_key(o, h),
                         t,
-                        c: c as i32,
+                        // Saturates at i32::MAX rather than wrapping (see countlm.rs `reader_with`).
+                        c: i32::try_from(c).unwrap_or(i32::MAX),
                     });
                 }
             }
