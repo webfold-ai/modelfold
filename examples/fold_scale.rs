@@ -32,9 +32,11 @@ fn die(msg: &str) -> ! {
 }
 
 fn read_range(f: &mut File, start: u64, len: usize) -> Vec<u32> {
-    f.seek(SeekFrom::Start(start)).unwrap_or_else(|e| die(&format!("seek: {e}")));
+    f.seek(SeekFrom::Start(start))
+        .unwrap_or_else(|e| die(&format!("seek: {e}")));
     let mut buf = vec![0u8; len];
-    f.read_exact(&mut buf).unwrap_or_else(|e| die(&format!("read: {e}")));
+    f.read_exact(&mut buf)
+        .unwrap_or_else(|e| die(&format!("read: {e}")));
     buf.into_iter().map(u32::from).collect()
 }
 
@@ -47,7 +49,10 @@ fn main() {
     let check_shards: usize = arg(&args, "--check-merge").unwrap_or(0);
 
     let mut f = File::open(&path).unwrap_or_else(|e| die(&format!("open {path}: {e}")));
-    let file_len = f.metadata().unwrap_or_else(|e| die(&format!("stat: {e}"))).len();
+    let file_len = f
+        .metadata()
+        .unwrap_or_else(|e| die(&format!("stat: {e}")))
+        .len();
     if (bytes + held_bytes) as u64 > file_len {
         die(&format!(
             "--bytes {bytes} + --held-bytes {held_bytes} exceeds the file ({file_len} bytes); the held-out suffix must not overlap training"
@@ -90,7 +95,12 @@ fn main() {
         for p in parts.iter().rev() {
             merged.merge(p);
         }
-        merged.signature() == lm.signature()
+        let counts_ok =
+            merged.signature() == lm.signature() && merged.link_signature() == lm.link_signature();
+        // Totals alone cannot see counts moved between keys, so also require identical predictions: the merged model
+        // must score the held-out text with exactly the same bits per token as the one-pass fold.
+        let merged_bpb = merged.reader().bits_per_token(&held);
+        counts_ok && merged_bpb.to_bits() == bits_per_byte.to_bits()
     } else {
         false
     };
@@ -100,7 +110,7 @@ fn main() {
          {entries} entries, table {table_bytes} B, fold {train_seconds:.1}s, freeze {freeze_seconds:.1}s"
     );
     if check_shards > 1 {
-        println!("fold_scale: merge of {check_shards} shards in reverse order equals one pass: {merge_exact}");
+        println!("fold_scale: merge of {check_shards} shards in reverse order equals one pass (totals, link state and held-out bits): {merge_exact}");
     }
     println!(
         "PTYK_METRICS {{\"bits_per_byte\":{bits_per_byte},\"table_bytes\":{table_bytes},\"train_seconds\":{train_seconds},\
