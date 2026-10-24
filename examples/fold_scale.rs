@@ -117,7 +117,15 @@ fn main() {
 
     if model == "byte" {
         let train = read_bytes(&mut f, 0, bytes);
-        byte_model(&train, &held, order, bytes, held_bytes, freeze == "borrow");
+        byte_model(
+            &train,
+            &held,
+            order,
+            bytes,
+            held_bytes,
+            freeze == "borrow",
+            presize == "none",
+        );
         return;
     }
 
@@ -234,9 +242,14 @@ fn byte_model(
     bytes: usize,
     held_bytes: usize,
     borrow: bool,
+    grow: bool,
 ) {
     let t0 = Instant::now();
-    let mut lm = CountLM::with_capacity(order, train.len());
+    let mut lm = if grow {
+        CountLM::new(order)
+    } else {
+        CountLM::with_capacity(order, train.len())
+    };
     lm.fold(train);
     let train_seconds = t0.elapsed().as_secs_f64();
     let rss_after_fold_kb = proc_status_kb("VmHWM:");
