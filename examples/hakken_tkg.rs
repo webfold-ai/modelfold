@@ -26,7 +26,7 @@ use common::{R, RELS};
 use hashtrinity::Table;
 use modelfold::boost::{apply_quantile_edges, fit_quantile_edges, train_gbm, GbmModel, Loss};
 use modelfold::foldtrain::{chol_solve, cholesky};
-use modelfold::{Coupling, FoldTrainer, LinearHead, RandomLayer};
+use modelfold::{Cca, CcaEncoder, Coupling, FoldTrainer, LinearHead, RandomLayer};
 use rayon::prelude::*;
 use std::io::{BufRead, BufReader};
 use std::time::Instant;
@@ -39,6 +39,9 @@ struct PairRec {
     cnt_te: [u16; R],
     /// Counts of facts <= cut-off + horizon: THiGER's validation context is `train + val`.
     cnt_full: [u16; R],
+    /// Per-relation counts by age before the cut-off (0-1, 2-4, 5-9 years): the `_tmp` block.
+    bkt_tr: [[u16; R]; 3],
+    bkt_te: [[u16; R]; 3],
     last_tr: u16,
     last_te: u16,
     last_full: u16,
@@ -69,6 +72,9 @@ struct Snapshot {
     /// step (the graph-closedform lift), so a never-labelled entity still carries its
     /// neighbourhood's relation prior.
     nprof: Vec<[f32; R]>,
+    /// Per entity and relation: pairs whose first observation of that relation is within the 3
+    /// years up to the cut-off (the entity's recent-relation trend; the `_tmp` block).
+    prof_recent: Vec<[u32; R]>,
 }
 
 fn snapshot(
@@ -82,6 +88,7 @@ fn snapshot(
     let mut deg = vec![0u32; n_ent];
     let mut recent = vec![0u32; n_ent];
     let mut prof = vec![[0u32; R]; n_ent];
+    let mut prof_recent = vec![[0u32; R]; n_ent];
     for (&(a, b), p) in pairs.iter().zip(recs) {
         let c = cnt(p);
         if c.iter().all(|&x| x == 0) {
@@ -102,6 +109,9 @@ fn snapshot(
             for r in 0..R {
                 if c[r] > 0 {
                     prof[e as usize][r] += 1;
+                    if p.first[r] + 3 > cut {
+                        prof_recent[e as usize][r] += 1;
+                    }
                 }
             }
         }
@@ -178,12 +188,17 @@ fn snapshot(
         recent,
         prof,
         nprof,
+        prof_recent,
     }
 }
 
-const NF: usize = R + 3 + 3 + 5 + 2 * R + 3 + R + 2 * R;
+const NF_BASE: usize = R + 3 + 3 + 5 + 2 * R + 3 + R + 2 * R;
+/// Time-resolved block (`_tmp`): the pair's per-relation counts in three recency buckets (age
+/// 0-1, 2-4, 5-9 years before the cut-off) and both entities' recent-relation trends.
+const TMP_DIM: usize = 3 * R + 2 * R;
+const NF: usize = NF_BASE + TMP_DIM;
 /// Offset of the per-label two-hop block (the rule baseline reads it).
-const TWO_HOP_OFF: usize = NF - 3 * R;
+const TWO_HOP_OFF: usize = NF_BASE - 3 * R;
 
 /// Pair features at a cut-off — every value is a fold over the `<= cut` snapshot only.
 fn features(
@@ -286,6 +301,20 @@ fn features(
             } else {
                 f64::from(s.nprof[e as usize][r])
             };
+            k += 1;
+        }
+    }
+    debug_assert_eq!(k, NF_BASE);
+    let bk = if test { &p.bkt_te } else { &p.bkt_tr };
+    for bucket in bk {
+        for r in 0..R {
+            f[k] = f64::from(bucket[r]).ln_1p();
+            k += 1;
+        }
+    }
+    for e in [a, b] {
+        for r in 0..R {
+            f[k] = f64::from(s.prof_recent[e as usize][r]).ln_1p();
             k += 1;
         }
     }
@@ -553,6 +582,22 @@ fn main() {
             p.cnt_te[r] = p.cnt_te[r].saturating_add(n);
             p.last_te = p.last_te.max(t.year);
         }
+        let bucket = |age: u16| match age {
+            0..=1 => Some(0),
+            2..=4 => Some(1),
+            5..=9 => Some(2),
+            _ => None,
+        };
+        if t.year <= c_tr {
+            if let Some(b) = bucket(c_tr - t.year) {
+                p.bkt_tr[b][r] = p.bkt_tr[b][r].saturating_add(n);
+            }
+        }
+        if t.year <= c_te {
+            if let Some(b) = bucket(c_te - t.year) {
+                p.bkt_te[b][r] = p.bkt_te[b][r].saturating_add(n);
+            }
+        }
         if t.year <= c_te + h {
             p.cnt_full[r] = p.cnt_full[r].saturating_add(n);
             p.last_full = p.last_full.max(t.year);
@@ -612,6 +657,21 @@ fn main() {
     let val_h_idx = pick(&test_w, c_te, b'H');
     let test_idx = pick(&test_w, c_te, b'T');
     drop(pair_ix);
+
+    if std::env::var("HAKKEN_TASK").as_deref() == Ok("discovery") {
+        let models = args.get(5).map_or("gbm", String::as_str);
+        let papers = match (std::env::var("HAKKEN_RAW"), std::env::var("HAKKEN_YEARS")) {
+            (Ok(raw), Ok(yrs)) => Some(build_paper_index(&dir, &raw, &yrs, n_ent, c_te, std::env::var("HAKKEN_RAW_KIND").as_deref() == Ok("bioconcepts"))),
+            _ => None,
+        };
+        run_discovery(&pairs, &recs, &types, n_ent, c_tr, c_te, h, rounds, seed, models, papers.as_ref());
+        return;
+    }
+
+    if std::env::var("HAKKEN_TASK").as_deref() == Ok("ceiling") {
+        run_ceiling(&pairs, &recs, n_ent, c_te, h);
+        return;
+    }
 
     if std::env::var("HAKKEN_TASK").as_deref() == Ok("thiger") {
         let models = args.get(5).map_or("gbm", String::as_str);
@@ -762,12 +822,13 @@ fn main() {
                          emb: &Option<Vec<f32>>,
                          use_spec: bool,
                          use_mesh: bool,
+                         use_tmp: bool,
                          onto: Option<(&OntoIndex, &OntoCut, u8)>|
      -> Vec<Vec<f64>> {
         s.x.iter()
             .zip(idx)
             .map(|(x, &i)| {
-                let mut v = x.to_vec();
+                let mut v = x[..if use_tmp { NF } else { NF_BASE }].to_vec();
                 if let Some((ix, cut, mode)) = onto {
                     v.extend(onto_pair(ix, cut, pairs[i].0, pairs[i].1, mode));
                 }
@@ -809,6 +870,7 @@ fn main() {
         let cooc_spec = model.contains("_coocspec");
         let spec = model.contains("_spec") || cooc_spec;
         let mesh = model.contains("_mesh");
+        let tmp = model.contains("_tmp");
         let free_energy: u8 = if model.contains("_fo") { 2 } else if model.contains("_fe") { 1 } else { 0 };
         let onto_mode: Option<u8> = if model.contains("_ontomesh") {
             Some(1)
@@ -824,6 +886,7 @@ fn main() {
             .replace("_coocspec", "")
             .replace("_spec", "")
             .replace("_mesh", "")
+            .replace("_tmp", "")
             .replace("_ontomesh", "")
             .replace("_ontogene", "")
             .replace("_ontoperm", "")
@@ -848,10 +911,10 @@ fn main() {
             None => (None, None),
         };
         let (xf, xl, xh, xt) = (
-            with_features(&fit, &fit_idx, emb_tr, spec, mesh, ot),
-            with_features(&val_lf, &val_lf_idx, emb_tr, spec, mesh, ot),
-            with_features(&val_h, &val_h_idx, emb_te, spec, mesh, oe),
-            with_features(&test, &test_idx, emb_te, spec, mesh, oe),
+            with_features(&fit, &fit_idx, emb_tr, spec, mesh, tmp, ot),
+            with_features(&val_lf, &val_lf_idx, emb_tr, spec, mesh, tmp, ot),
+            with_features(&val_h, &val_h_idx, emb_te, spec, mesh, tmp, oe),
+            with_features(&test, &test_idx, emb_te, spec, mesh, tmp, oe),
         );
         let t_fit = Instant::now();
         let scorer: Box<dyn Fn(&[Vec<f64>]) -> Vec<[f64; R]>> = match base.as_str() {
@@ -1844,7 +1907,7 @@ fn run_thiger_task(
     let val_leaky = build_split(&val, pairs, &recs_full, types, &snap_full, c_te + h, (c_te, c_te + h), true);
     drop(snap_full);
     eprintln!("thiger task: features built ({:.1}s)", t0.elapsed().as_secs_f64());
-    let rows = |s: &Split| -> Vec<Vec<f64>> { s.x.iter().map(|x| x.to_vec()).collect() };
+    let rows = |s: &Split| -> Vec<Vec<f64>> { s.x.iter().map(|x| x[..NF_BASE].to_vec()).collect() };
     let (xf, xc, xl) = (rows(&fit), rows(&val_clean), rows(&val_leaky));
     let support: Vec<String> = (0..R)
         .map(|r| format!("{}={}", RELS[r], val_clean.y.iter().filter(|v| v[r]).count()))
@@ -1855,7 +1918,38 @@ fn run_thiger_task(
     println!("# hakken_tkg THiGER task — cut-off {c_te}, window ({c_te},{}], seed {seed}\n", c_te + h);
     println!("train pairs {} (label = all relations on the pair <= {c_te}); val pairs {} (label = relations first seen in the window)", fit.y.len(), val_clean.y.len());
     println!("val support: {}\ntrain label share: {}\n", support.join(", "), train_share.join(", "));
-    println!("| Model | val context | macro P | macro R | macro F1 | micro F1 | weighted F1 | nDCG_mean | macro AUPRC | train s | infer s |\n|---|---|---|---|---|---|---|---|---|---|---|");
+    // Audit: how much of the validation set is brand-new pairs (no fact at or before the cut-off)?
+    let has_hist: Vec<bool> = val.iter().map(|&i| recs[i].cnt_te.iter().any(|&c| c > 0)).collect();
+    let n_hist = has_hist.iter().filter(|&&b| b).count();
+    println!(
+        "val pairs with any history <= {c_te}: {n_hist} ({:.1}%); brand-new pairs: {} ({:.1}%)\n",
+        100.0 * n_hist as f64 / has_hist.len() as f64,
+        has_hist.len() - n_hist,
+        100.0 * (has_hist.len() - n_hist) as f64 / has_hist.len() as f64
+    );
+    let subset = |sc: &[[f64; R]], y: &[[bool; R]], want: bool| -> (Vec<[f64; R]>, Vec<[bool; R]>) {
+        let keep: Vec<usize> = (0..sc.len()).filter(|&k| has_hist[k] == want).collect();
+        (keep.iter().map(|&k| sc[k]).collect(), keep.iter().map(|&k| y[k]).collect())
+    };
+    println!("| Model | val context | pairs | macro P | macro R | macro F1 | micro F1 | weighted F1 | nDCG_mean | macro AUPRC | train s | infer s |\n|---|---|---|---|---|---|---|---|---|---|---|---|");
+    let line = |name: &str, label: &str, pairs: &str, sc: &[[f64; R]], y: &[[bool; R]], tr_s: f64, inf_s: f64| {
+        let tm = torch_report(sc, y);
+        let ev = evaluate(sc, y, &[0.5; R]);
+        println!(
+            "| {name} | {label} | {pairs} | {:.2} | {:.2} | {:.2} | {:.2} | {:.2} | {:.2} | {:.2} | {tr_s:.1} | {inf_s:.2} |",
+            100.0 * tm[0], 100.0 * tm[1], 100.0 * tm[2], 100.0 * tm[3], 100.0 * tm[4], 100.0 * ev.ndcg, 100.0 * ev.auprc
+        );
+    };
+    // No-learning baseline: score 1 iff the relation is already an edge visible in the context.
+    let rule_clean: Vec<[f64; R]> = val.iter().map(|&i| std::array::from_fn(|r| f64::from(recs[i].cnt_te[r] > 0))).collect();
+    let rule_leaky: Vec<[f64; R]> = val.iter().map(|&i| std::array::from_fn(|r| f64::from(recs_full[i].cnt_te[r] > 0))).collect();
+    for (label, sc) in [("train ctx (leak-free)", &rule_clean), ("train+val ctx (THiGER's)", &rule_leaky)] {
+        line("rule: edge visible", label, "all", sc, &val_clean.y, 0.0, 0.0);
+        for (want, tag) in [(true, "with history"), (false, "brand-new")] {
+            let (s2, y2) = subset(sc, &val_clean.y, want);
+            line("rule: edge visible", label, tag, &s2, &y2, 0.0, 0.0);
+        }
+    }
     for model in models.split(',') {
         let t_fit = Instant::now();
         let scorer: Box<dyn Fn(&[Vec<f64>]) -> Vec<[f64; R]>> = match model {
@@ -1869,14 +1963,578 @@ fn run_thiger_task(
             let t_inf = Instant::now();
             let sc = scorer(x);
             let infer_s = t_inf.elapsed().as_secs_f64();
-            let tm = torch_report(&sc, &s.y);
-            let ev = evaluate(&sc, &s.y, &[0.5; R]);
-            println!(
-                "| {model} | {label} | {:.2} | {:.2} | {:.2} | {:.2} | {:.2} | {:.2} | {:.2} | {train_s:.1} | {infer_s:.2} |",
-                100.0 * tm[0], 100.0 * tm[1], 100.0 * tm[2], 100.0 * tm[3], 100.0 * tm[4], 100.0 * ev.ndcg, 100.0 * ev.auprc
-            );
+            line(model, label, "all", &sc, &s.y, train_s, infer_s);
+            for (want, tag) in [(true, "with history"), (false, "brand-new")] {
+                let (s2, y2) = subset(&sc, &s.y, want);
+                line(model, label, tag, &s2, &y2, train_s, infer_s);
+            }
         }
         eprintln!("thiger task: {model} done (train {train_s:.1}s)");
     }
     println!("\nwall {:.1}s", t0.elapsed().as_secs_f64());
+}
+
+/// Ceiling audit for a link-discovery task: of the pairs that gain a relation in the window, how
+/// many can ANY graph model even score from the <= cut-off graph? Reports endpoint coverage,
+/// common-neighbour reachability (all, and through non-hub neighbours only), the year spread of
+/// the window's first observations, and how big the two-hop candidate set is with and without a
+/// hub cap.
+fn run_ceiling(pairs: &[(u32, u32)], recs: &[PairRec], n_ent: usize, c_te: u16, h: u16) {
+    const HUB: u32 = 500;
+    let snap = snapshot(pairs, recs, n_ent, c_te, true);
+    let row = |e: u32| {
+        let (lo, hi) = (snap.off[e as usize] as usize, snap.off[e as usize + 1] as usize);
+        &snap.nbr[lo..hi]
+    };
+    let (mut n_pos, mut unseen_any, mut unseen_both, mut cn_any, mut cn_nonhub, mut seen_no_cn) = (0u64, 0u64, 0u64, 0u64, 0u64, 0u64);
+    let (mut with_hist, mut new_pairs) = (0u64, 0u64);
+    let mut by_year = std::collections::BTreeMap::<u16, u64>::new();
+    let mut by_year_brand_new = std::collections::BTreeMap::<u16, u64>::new();
+    for (i, &(a, b)) in pairs.iter().enumerate() {
+        let p = &recs[i];
+        let new_years: Vec<u16> = p.first.iter().copied().filter(|&y| y > c_te && y <= c_te + h).collect();
+        if new_years.is_empty() {
+            continue;
+        }
+        n_pos += 1;
+        let first_new = *new_years.iter().min().unwrap();
+        *by_year.entry(first_new).or_default() += 1;
+        let hist = p.cnt_te.iter().any(|&c| c > 0);
+        if hist {
+            with_hist += 1;
+        } else {
+            new_pairs += 1;
+            *by_year_brand_new.entry(first_new).or_default() += 1;
+        }
+        let (da, db) = (snap.deg[a as usize], snap.deg[b as usize]);
+        if da == 0 || db == 0 {
+            unseen_any += 1;
+            if da == 0 && db == 0 {
+                unseen_both += 1;
+            }
+            continue;
+        }
+        let (short, long) = if row(a).len() <= row(b).len() { (row(a), row(b)) } else { (row(b), row(a)) };
+        let (mut any, mut nonhub) = (false, false);
+        for &x in short {
+            if x != a && x != b && long.binary_search(&x).is_ok() {
+                any = true;
+                if snap.deg[x as usize] <= HUB {
+                    nonhub = true;
+                    break;
+                }
+            }
+        }
+        if any {
+            cn_any += 1;
+        } else {
+            seen_no_cn += 1;
+        }
+        if nonhub {
+            cn_nonhub += 1;
+        }
+    }
+    let pct = |x: u64| 100.0 * x as f64 / n_pos.max(1) as f64;
+    println!("# link-discovery ceiling — cut-off {c_te}, window ({c_te},{}]\n", c_te + h);
+    println!("pairs gaining a relation in the window: {n_pos}");
+    println!("- with any history at the cut-off: {with_hist} ({:.1}%); brand-new pairs: {new_pairs} ({:.1}%)", pct(with_hist), pct(new_pairs));
+    println!("- an endpoint unseen at the cut-off (degree 0): {unseen_any} ({:.1}%), both unseen: {unseen_both} ({:.1}%)  -> unscorable by any graph model", pct(unseen_any), pct(unseen_both));
+    println!("- both endpoints seen, no common neighbour: {seen_no_cn} ({:.1}%)", pct(seen_no_cn));
+    println!("- common neighbour exists: {cn_any} ({:.1}%); via a neighbour of degree <= {HUB}: {cn_nonhub} ({:.1}%)", pct(cn_any), pct(cn_nonhub));
+    println!("\nfirst-observation year of the window pairs (all / brand-new):");
+    for (y, c) in &by_year {
+        println!("  {y}: {c} ({:.1}%) / {}", pct(*c), by_year_brand_new.get(y).copied().unwrap_or(0));
+    }
+    let (mut wedges, mut wedges_cap) = (0f64, 0f64);
+    let mut deg_hist = [0u64; 8];
+    for e in 0..n_ent {
+        let d = f64::from(snap.deg[e]);
+        wedges += d * (d - 1.0) / 2.0;
+        if snap.deg[e] <= HUB {
+            wedges_cap += d * (d - 1.0) / 2.0;
+        }
+        let b = match snap.deg[e] {
+            0 => 0,
+            1 => 1,
+            2..=3 => 2,
+            4..=10 => 3,
+            11..=100 => 4,
+            101..=1000 => 5,
+            1001..=10000 => 6,
+            _ => 7,
+        };
+        deg_hist[b] += 1;
+    }
+    println!("\ntwo-hop candidate pairs (sum of C(deg,2)): {wedges:.3e}; with neighbours of degree <= {HUB} only: {wedges_cap:.3e}");
+    println!("entity degree histogram at the cut-off [0, 1, 2-3, 4-10, 11-100, 101-1k, 1k-10k, >10k]: {deg_hist:?}");
+}
+
+// ───────────────────────── link discovery (task D) ─────────────────────────
+// Design fixed before running (Operately: "Design (written before running): link-discovery
+// evaluation"): rank brand-new pairs against degree/type-matched two-hop negatives.
+
+const HUB_CAP: u32 = 500;
+const IDX_PA: usize = R + 10;
+const IDX_CN: usize = 3 * R + 11;
+
+fn order_pair(types: &[u8], a: u32, b: u32) -> (u32, u32) {
+    if (types[a as usize], a) <= (types[b as usize], b) { (a, b) } else { (b, a) }
+}
+
+fn nonhub_cn(snap: &Snapshot, a: u32, b: u32) -> bool {
+    let row = |e: u32| {
+        let (lo, hi) = (snap.off[e as usize] as usize, snap.off[e as usize + 1] as usize);
+        &snap.nbr[lo..hi]
+    };
+    let (ra, rb) = (row(a), row(b));
+    let (short, long) = if ra.len() <= rb.len() { (ra, rb) } else { (rb, ra) };
+    short.iter().any(|&x| x != a && x != b && snap.deg[x as usize] <= HUB_CAP && long.binary_search(&x).is_ok())
+}
+
+fn pair_index(pairs: &[(u32, u32)], a: u32, b: u32) -> Option<usize> {
+    let key = (u64::from(a) << 32) | u64::from(b);
+    pairs.binary_search_by_key(&key, |&(x, y)| (u64::from(x) << 32) | u64::from(y)).ok()
+}
+
+fn stratum(snap: &Snapshot, types: &[u8], a: u32, b: u32) -> u32 {
+    let (a, b) = order_pair(types, a, b);
+    let tp = u32::from(types[a as usize]) * 8 + u32::from(types[b as usize]);
+    let dp = f64::from(snap.deg[a as usize]) * f64::from(snap.deg[b as usize]);
+    tp * 64 + ((1.0 + dp).log2().floor() as u32).min(63)
+}
+
+/// Positives = scorable brand-new pairs gaining a relation in `(cut, cut+h]`; negatives = random
+/// two-hop (non-hub) pairs with no fact through `cut+h`, matched on stratum. Returns feature rows,
+/// labels and `[window pairs, scorable, kept positives, dropped (no matching stratum)]`.
+fn disc_set(
+    pairs: &[(u32, u32)],
+    recs: &[PairRec],
+    types: &[u8],
+    snap: &Snapshot,
+    cut: u16,
+    h: u16,
+    test: bool,
+    n_pos: usize,
+    neg_per_pos: usize,
+    rng: &mut Rng,
+) -> (Vec<Vec<f64>>, Vec<bool>, [u64; 4], Vec<(u32, u32, bool)>) {
+    let hist = |p: &PairRec| (if test { p.cnt_te } else { p.cnt_tr }).iter().any(|&c| c > 0);
+    let fut = |p: &PairRec| (if test { p.cnt_full } else { p.cnt_te }).iter().any(|&c| c > 0);
+    let in_win = |p: &PairRec| p.first.iter().any(|&y| y > cut && y <= cut + h);
+    let (mut pos, mut total_win) = (Vec::<usize>::new(), 0u64);
+    for (i, &(a, b)) in pairs.iter().enumerate() {
+        let p = &recs[i];
+        if hist(p) || !in_win(p) {
+            continue;
+        }
+        total_win += 1;
+        if snap.deg[a as usize] > 0 && snap.deg[b as usize] > 0 && nonhub_cn(snap, a, b) {
+            pos.push(i);
+        }
+    }
+    let scorable = pos.len() as u64;
+    for i in (1..pos.len()).rev() {
+        let j = (rng.next() % (i as u64 + 1)) as usize;
+        pos.swap(i, j);
+    }
+    pos.truncate(n_pos);
+
+    // Wedge sampler: middle node with probability proportional to C(deg, 2), then two distinct neighbours.
+    let (mut mids, mut cum, mut acc) = (Vec::<u32>::new(), Vec::<f64>::new(), 0.0f64);
+    for e in 0..snap.deg.len() {
+        let d = snap.deg[e];
+        if (2..=HUB_CAP).contains(&d) {
+            acc += f64::from(d) * (f64::from(d) - 1.0) / 2.0;
+            cum.push(acc);
+            mids.push(e as u32);
+        }
+    }
+    let pool_n = pos.len() * neg_per_pos * 30;
+    let mut pool: Vec<(u32, u32, u32)> = Vec::with_capacity(pool_n);
+    for _ in 0..pool_n {
+        let u = rng.unit() * acc;
+        let x = mids[cum.partition_point(|&c| c < u).min(mids.len() - 1)];
+        let (lo, hi) = (snap.off[x as usize] as usize, snap.off[x as usize + 1] as usize);
+        let d = (hi - lo) as u64;
+        let i1 = (rng.next() % d) as usize;
+        let mut i2 = (rng.next() % (d - 1)) as usize;
+        if i2 >= i1 {
+            i2 += 1;
+        }
+        let (a, b) = order_pair(types, snap.nbr[lo + i1], snap.nbr[lo + i2]);
+        if a == b {
+            continue;
+        }
+        if let Some(i) = pair_index(pairs, a, b) {
+            if hist(&recs[i]) || fut(&recs[i]) {
+                continue;
+            }
+        }
+        pool.push((stratum(snap, types, a, b), a, b));
+    }
+    pool.sort_unstable();
+
+    let (mut items, mut dropped) = (Vec::<(u32, u32, bool)>::new(), 0u64);
+    for &i in &pos {
+        let (a, b) = pairs[i];
+        let s = stratum(snap, types, a, b);
+        let (lo, hi) = (pool.partition_point(|t| t.0 < s), pool.partition_point(|t| t.0 <= s));
+        if hi == lo {
+            dropped += 1;
+            continue;
+        }
+        items.push((a, b, true));
+        for _ in 0..neg_per_pos {
+            let k = lo + (rng.next() % (hi - lo) as u64) as usize;
+            items.push((pool[k].1, pool[k].2, false));
+        }
+    }
+    let rows: Vec<Vec<f64>> = items
+        .par_iter()
+        .map(|&(a, b, _)| {
+            let (a, b) = order_pair(types, a, b);
+            features(snap, types, a, b, &PairRec::default(), cut, test)[..NF_BASE].to_vec()
+        })
+        .collect();
+    let kept = (items.len() / (1 + neg_per_pos)) as u64;
+    let labels: Vec<bool> = items.iter().map(|t| t.2).collect();
+    (rows, labels, [total_win, scorable, kept, dropped], items)
+}
+
+fn auroc(s: &[f64], y: &[bool]) -> f64 {
+    let mut idx: Vec<usize> = (0..s.len()).collect();
+    idx.sort_unstable_by(|&i, &j| s[i].partial_cmp(&s[j]).unwrap_or(std::cmp::Ordering::Equal));
+    let (mut rank_sum, mut i, n) = (0.0f64, 0usize, idx.len());
+    while i < n {
+        let mut j = i;
+        while j + 1 < n && s[idx[j + 1]] == s[idx[i]] {
+            j += 1;
+        }
+        let avg = (i + j) as f64 / 2.0 + 1.0;
+        for k in i..=j {
+            if y[idx[k]] {
+                rank_sum += avg;
+            }
+        }
+        i = j + 1;
+    }
+    let np = y.iter().filter(|&&b| b).count() as f64;
+    let nn = n as f64 - np;
+    (rank_sum - np * (np + 1.0) / 2.0) / (np * nn)
+}
+
+fn fit_gbm_binary(x: &[Vec<f64>], y: &[bool], rounds: u32) -> impl Fn(&[Vec<f64>]) -> Vec<f64> {
+    let nf = x[0].len();
+    let edges: Vec<Vec<f64>> = (0..nf)
+        .into_par_iter()
+        .map(|j| fit_quantile_edges(&x.iter().map(|r| r[j]).collect::<Vec<_>>(), 64))
+        .collect();
+    let cols: Vec<Vec<u32>> = (0..nf)
+        .into_par_iter()
+        .map(|j| apply_quantile_edges(&x.iter().map(|r| r[j]).collect::<Vec<_>>(), &edges[j]))
+        .collect();
+    let yr: Vec<f64> = y.iter().map(|&b| if b { 1.0 } else { 0.0 }).collect();
+    let m = train_gbm(&cols, &yr, 64, 1.0, 0.0, 6, 50, rounds, 0.1, Loss::Logistic);
+    move |rows: &[Vec<f64>]| {
+        rows.par_iter()
+            .map(|row| {
+                let b: Vec<u32> = (0..nf).map(|j| apply_quantile_edges(&[row[j]], &edges[j])[0]).collect();
+                m.predict_proba_row(&b)
+            })
+            .collect()
+    }
+}
+
+fn run_discovery(
+    pairs: &[(u32, u32)],
+    recs: &[PairRec],
+    types: &[u8],
+    n_ent: usize,
+    c_tr: u16,
+    c_te: u16,
+    h: u16,
+    rounds: u32,
+    seed: u64,
+    models: &str,
+    papers: Option<&PaperIndex>,
+) {
+    let t0 = Instant::now();
+    let mut rng = Rng(0xD15C_0DE5 ^ seed);
+    let snap_tr = snapshot(pairs, recs, n_ent, c_tr, false);
+    let (mut xtr, ytr, s_tr, items_tr) = disc_set(pairs, recs, types, &snap_tr, c_tr, h, false, 200_000, 3, &mut rng);
+    let snap_te = snapshot(pairs, recs, n_ent, c_te, true);
+    let (mut xte, yte, s_te, items_te) = disc_set(pairs, recs, types, &snap_te, c_te, h, true, 100_000, 10, &mut rng);
+
+    // CCA face: entity view -> entity view, learned in closed form from the TRAIN-window positives
+    // (both orientations, so the score is symmetric). Context view = target view = entity attributes
+    // at the cut-off. Appends [symmetric canonical dot, first 8 canonical products] as extra columns.
+    let t_cca = Instant::now();
+    let mut cca = Cca::new(EV_DIM, EV_DIM);
+    for &(a, b, pos) in &items_tr {
+        if pos {
+            let (xa, xb) = (entity_view(&snap_tr, types, a), entity_view(&snap_tr, types, b));
+            cca.fold(&xa, &xb);
+            cca.fold(&xb, &xa);
+        }
+    }
+    let enc = cca.encoder(EV_DIM, EV_DIM, 40, 1e-3);
+    let table = enc.target_table();
+    let dim = enc.dim();
+    eprintln!(
+        "discovery: cca fitted ({:.1}s), {} canonical dims, top correlations {:?}",
+        t_cca.elapsed().as_secs_f64(),
+        dim,
+        enc.correlations().iter().take(6).map(|c| (c * 1000.0).round() / 1000.0).collect::<Vec<_>>()
+    );
+    let cca_cols = |snap: &Snapshot, items: &[(u32, u32, bool)], x: &mut Vec<Vec<f64>>| {
+        let extra: Vec<Vec<f64>> = items
+            .par_iter()
+            .map(|&(a, b, _)| cca_pair_features(&enc, &table, dim, &entity_view(snap, types, a), &entity_view(snap, types, b), 8))
+            .collect();
+        for (row, e) in x.iter_mut().zip(extra) {
+            row.extend(e);
+        }
+    };
+    cca_cols(&snap_tr, &items_tr, &mut xtr);
+    cca_cols(&snap_te, &items_te, &mut xte);
+    if let Some(ix) = papers {
+        let add = |items: &[(u32, u32, bool)], cut: u16, x: &mut Vec<Vec<f64>>| {
+            let extra: Vec<[f64; 4]> = items.par_iter().map(|&(a, b, _)| paper_features(ix, a, b, cut)).collect();
+            for (row, e) in x.iter_mut().zip(extra) {
+                row.extend_from_slice(&e);
+            }
+        };
+        add(&items_tr, c_tr, &mut xtr);
+        add(&items_te, c_te, &mut xte);
+    }
+    drop((snap_tr, snap_te));
+    eprintln!("discovery: sets built ({:.1}s)", t0.elapsed().as_secs_f64());
+    println!("# hakken_tkg link discovery — cut-off {c_te}, window ({c_te},{}], seed {seed}\n", c_te + h);
+    println!("train window ({c_tr},{c_te}]: {} brand-new window pairs, {} scorable, {} positives kept ({} dropped, no matching stratum), {} rows", s_tr[0], s_tr[1], s_tr[2], s_tr[3], ytr.len());
+    println!("test window ({c_te},{}]: {} brand-new window pairs, {} scorable ({:.1}%), {} positives kept ({} dropped), {} rows (10 matched negatives per positive)\n", c_te + h, s_te[0], s_te[1], 100.0 * s_te[1] as f64 / s_te[0].max(1) as f64, s_te[2], s_te[3], yte.len());
+    println!("| Scorer | AUROC | AUPRC (1:10) | AUROC − best rule | train s | infer s |\n|---|---|---|---|---|---|");
+    let col = |j: usize| -> Vec<f64> { xte.iter().map(|r| r[j]).collect() };
+    let rules: Vec<(&str, Vec<f64>)> = vec![
+        ("rule: preferential attachment (deg product)", col(IDX_PA)),
+        ("rule: common neighbours", col(IDX_CN)),
+        ("rule: Adamic-Adar", col(IDX_CN + 1)),
+        ("rule: resource allocation", col(IDX_CN + 2)),
+        ("face: CCA canonical dot (closed form, no negatives, no GBM)", col(NF_BASE)),
+    ];
+    let mut rules = rules;
+    if papers.is_some() {
+        rules.push(("physics: papers shared before the cut-off (count)", col(NF_BASE + 9)));
+        rules.push(("physics: papers shared, weighted 1/ln(1+entities per paper)", col(NF_BASE + 10)));
+    }
+    let rule_auc: Vec<f64> = rules.iter().map(|(_, s)| auroc(s, &yte)).collect();
+    let best_rule = rule_auc.iter().copied().fold(f64::MIN, f64::max);
+    for ((name, s), a) in rules.iter().zip(&rule_auc) {
+        println!("| {name} | {:.4} | {:.4} | {:+.4} | 0 | 0 |", a, average_precision(s, &yte), a - best_rule);
+    }
+    // Feature groups (columns of the base feature row); the pair-history block is all zero/NaN for
+    // brand-new pairs and is never used. `gbm@type+deg` trains on just those groups.
+    let groups: [(&str, usize, usize); 8] = [
+        ("type", R + 3, R + 6),
+        ("deg", R + 6, R + 11),
+        ("prof", R + 11, 3 * R + 11),
+        ("cn", 3 * R + 11, 3 * R + 14),
+        ("hop", 3 * R + 14, 4 * R + 14),
+        ("nprof", 4 * R + 14, 6 * R + 14),
+        ("cca", NF_BASE, NF_BASE + 9),
+        ("papers", NF_BASE + 9, NF_BASE + 13),
+    ];
+    for model in models.split(',') {
+        let (name, spec) = model.split_once('@').unwrap_or((model, "type+deg+prof+cn+hop+nprof"));
+        let cols: Vec<usize> = spec
+            .split('+')
+            .flat_map(|g| {
+                let (_, lo, hi) = *groups.iter().find(|t| t.0 == g).unwrap_or_else(|| panic!("unknown group {g}"));
+                lo..hi
+            })
+            .collect();
+        let pick = |rows: &[Vec<f64>]| -> Vec<Vec<f64>> { rows.iter().map(|r| cols.iter().map(|&j| r[j]).collect()).collect() };
+        let (xtr_m, xte_m) = (pick(&xtr), pick(&xte));
+        let t_fit = Instant::now();
+        let scorer: Box<dyn Fn(&[Vec<f64>]) -> Vec<f64>> = match name {
+            "gbm" => Box::new(fit_gbm_binary(&xtr_m, &ytr, rounds)),
+            "ridge" | "rff" => {
+                let yrows: Vec<[bool; R]> = ytr.iter().map(|&b| [b; R]).collect();
+                let f = fit_ridge(&xtr_m, &yrows, 1.0, if name == "rff" { 1024 } else { 0 }, 0);
+                Box::new(move |rows: &[Vec<f64>]| f(rows).iter().map(|s| s[0]).collect())
+            }
+            other => panic!("unknown model {other} (known: gbm, ridge, rff)"),
+        };
+        let train_s = t_fit.elapsed().as_secs_f64();
+        let t_inf = Instant::now();
+        let sc = scorer(&xte_m);
+        let infer_s = t_inf.elapsed().as_secs_f64();
+        let a = auroc(&sc, &yte);
+        println!("| **{model}** | {:.4} | {:.4} | {:+.4} | {train_s:.1} | {infer_s:.2} |", a, average_precision(&sc, &yte), a - best_rule);
+        eprintln!("discovery: {model} done (train {train_s:.1}s)");
+    }
+    println!("\nwall {:.1}s", t0.elapsed().as_secs_f64());
+}
+
+/// Entity attribute view at a cut-off: type one-hot, log degree, log recent-edge count, relation
+/// profile shares, neighbour-mean profile, recent-relation trend. The context/target view for CCA.
+const EV_DIM: usize = 7 + 2 + 3 * R;
+
+fn entity_view(snap: &Snapshot, types: &[u8], e: u32) -> Vec<f32> {
+    let i = e as usize;
+    let mut v = vec![0f32; EV_DIM];
+    v[usize::from(types[i]).min(6)] = 1.0;
+    v[7] = (snap.deg[i] as f32).ln_1p();
+    v[8] = (snap.recent[i] as f32).ln_1p();
+    let d = snap.deg[i].max(1) as f32;
+    for r in 0..R {
+        v[9 + r] = snap.prof[i][r] as f32 / d;
+        v[9 + R + r] = snap.nprof[i][r];
+        v[9 + 2 * R + r] = (snap.prof_recent[i][r] as f32).ln_1p();
+    }
+    v
+}
+
+/// Symmetric canonical-space interaction of two entities: `[Σ_k p_k q_k, first k products]` with
+/// `p = project(x)` (context side) and `q = x · target_table` (target side), averaged over both
+/// orientations.
+fn cca_pair_features(enc: &CcaEncoder, table: &[f32], dim: usize, xa: &[f32], xb: &[f32], k: usize) -> Vec<f64> {
+    let tproj = |x: &[f32]| -> Vec<f32> {
+        let mut o = vec![0f32; dim];
+        for (j, &xv) in x.iter().enumerate() {
+            if xv != 0.0 {
+                for t in 0..dim {
+                    o[t] += xv * table[j * dim + t];
+                }
+            }
+        }
+        o
+    };
+    let (pa, pb, qa, qb) = (enc.project(xa), enc.project(xb), tproj(xa), tproj(xb));
+    let prods: Vec<f64> = (0..dim).map(|t| 0.5 * f64::from(pa[t] * qb[t] + pb[t] * qa[t])).collect();
+    let mut out = vec![prods.iter().sum::<f64>()];
+    out.extend((0..k).map(|t| prods.get(t).copied().unwrap_or(0.0)));
+    out
+}
+
+// ───────────────── paper hypergraph (the generating process) ─────────────────
+// New pairs arise because papers mention entities together: the pair graph is the projection of a
+// paper -> entity hypergraph. The relation file carries PMIDs, so each paper's entity set (entities
+// with at least one extracted relation in it) is recoverable. A pair that shared a paper before
+// the cut-off without any recorded relation is the physical precursor of a link.
+
+struct PaperIndex {
+    off: Vec<u64>,
+    pm: Vec<u32>,
+    year: Vec<u16>,
+    k: Vec<u32>,
+}
+
+/// Inverted index entity -> sorted PMIDs (papers published <= `max_year`), plus per-paper entity
+/// counts. Streams the raw relation file through `zcat`; entity indices come from the split's
+/// `entities.tsv`, so they line up with the rest of the harness.
+fn build_paper_index(split: &std::path::Path, raw: &str, years: &str, n_ent: usize, max_year: u16, bio: bool) -> PaperIndex {
+    use std::io::BufRead;
+    let t0 = Instant::now();
+    let mut names: Table<String, u32> = Table::with_capacity(n_ent);
+    for line in BufReader::new(std::fs::File::open(split.join("entities.tsv")).expect("entities.tsv")).lines() {
+        let line = line.expect("entities line");
+        let mut it = line.splitn(3, '\t');
+        let idx: u32 = it.next().unwrap().parse().unwrap();
+        let _ = it.next();
+        names.insert_with(it.next().unwrap().to_string(), idx, |old, _| old);
+    }
+    let mut year: Vec<u16> = Vec::new();
+    for line in BufReader::new(std::fs::File::open(years).expect("years")).lines() {
+        let line = line.expect("years line");
+        let mut it = line.split('\t');
+        let (Some(p), Some(y)) = (it.next(), it.next()) else { continue };
+        let (Ok(p), Ok(y)) = (p.parse::<usize>(), y.parse::<u16>()) else { continue };
+        if p >= year.len() {
+            year.resize(p + 1, 0);
+        }
+        year[p] = y;
+    }
+    let mut child = std::process::Command::new("zcat").arg(raw).stdout(std::process::Stdio::piped()).spawn().expect("zcat");
+    let mut rd = BufReader::with_capacity(1 << 22, child.stdout.take().unwrap());
+    let (mut line, mut key) = (String::new(), String::new());
+    let mut inc: Vec<(u32, u32)> = Vec::with_capacity(80_000_000);
+    while rd.read_line(&mut line).unwrap() > 0 {
+        let mut it = line.trim_end().split('\t');
+        if bio {
+            // bioconcepts2pubtator3: pmid, type, concept id(s) joined by ';', mentions, resource.
+            if let (Some(p), Some(ty), Some(ids)) = (it.next(), it.next(), it.next()) {
+                if matches!(ty, "Gene" | "Disease" | "Chemical") {
+                    if let Ok(p) = p.parse::<u32>() {
+                        let y = year.get(p as usize).copied().unwrap_or(0);
+                        if y > 0 && y <= max_year {
+                            for id in ids.split(';') {
+                                key.clear();
+                                key.push_str(ty);
+                                key.push('|');
+                                key.push_str(id);
+                                if let Some(&i) = names.get(&key) {
+                                    inc.push((i, p));
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        } else if let (Some(p), Some(_), Some(e1), Some(e2)) = (it.next(), it.next(), it.next(), it.next()) {
+            if let Ok(p) = p.parse::<u32>() {
+                let y = year.get(p as usize).copied().unwrap_or(0);
+                if y > 0 && y <= max_year {
+                    for e in [e1, e2] {
+                        key.clear();
+                        key.push_str(e);
+                        if let Some(&i) = names.get(&key) {
+                            inc.push((i, p));
+                        }
+                    }
+                }
+            }
+        }
+        line.clear();
+    }
+    let _ = child.wait();
+    inc.sort_unstable();
+    inc.dedup();
+    let mut k = vec![0u32; year.len()];
+    for &(_, p) in &inc {
+        k[p as usize] += 1;
+    }
+    let mut off = vec![0u64; n_ent + 1];
+    for &(e, _) in &inc {
+        off[e as usize + 1] += 1;
+    }
+    for e in 0..n_ent {
+        off[e + 1] += off[e];
+    }
+    let pm: Vec<u32> = inc.iter().map(|&(_, p)| p).collect();
+    eprintln!("paper index: {} entity-paper incidences, {} papers ({:.1}s)", pm.len(), k.iter().filter(|&&c| c > 0).count(), t0.elapsed().as_secs_f64());
+    PaperIndex { off, pm, year, k }
+}
+
+/// `[ln(1+shared papers), Σ 1/ln(1+k_p) over shared papers, ln(1+shared in the last 3 years),
+/// any-shared]` for papers published <= `cut`. Iterates the shorter list (capped), binary-searches
+/// the longer.
+fn paper_features(ix: &PaperIndex, a: u32, b: u32, cut: u16) -> [f64; 4] {
+    let row = |e: u32| &ix.pm[ix.off[e as usize] as usize..ix.off[e as usize + 1] as usize];
+    let (ra, rb) = (row(a), row(b));
+    let (short, long) = if ra.len() <= rb.len() { (ra, rb) } else { (rb, ra) };
+    let (mut n, mut w, mut recent) = (0u32, 0.0f64, 0u32);
+    for &p in short.iter().take(20_000) {
+        let y = ix.year[p as usize];
+        if y > cut {
+            continue;
+        }
+        if long.binary_search(&p).is_ok() {
+            n += 1;
+            w += 1.0 / (1.0 + f64::from(ix.k[p as usize])).ln();
+            if y + 3 > cut {
+                recent += 1;
+            }
+        }
+    }
+    [f64::from(n).ln_1p(), w, f64::from(recent).ln_1p(), f64::from(u8::from(n > 0))]
 }
