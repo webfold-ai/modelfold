@@ -37,8 +37,11 @@ struct PairRec {
     first: [u16; R],
     cnt_tr: [u16; R],
     cnt_te: [u16; R],
+    /// Counts of facts <= cut-off + horizon: THiGER's validation context is `train + val`.
+    cnt_full: [u16; R],
     last_tr: u16,
     last_te: u16,
+    last_full: u16,
 }
 
 struct Rng(u64);
@@ -303,7 +306,7 @@ fn build_split(
     types: &[u8],
     snap: &Snapshot,
     cut: u16,
-    h: u16,
+    label: (u16, u16),
     test: bool,
 ) -> Split {
     let rows: Vec<([f64; NF], [bool; R], usize)> = idx
@@ -311,7 +314,7 @@ fn build_split(
         .map(|&i| {
             let (a, b) = pairs[i];
             let p = &recs[i];
-            let y = std::array::from_fn(|r| p.first[r] > cut && p.first[r] <= cut + h);
+            let y = std::array::from_fn(|r| p.first[r] > label.0 && p.first[r] <= label.1);
             let tp = usize::from(types[a as usize]) * 8 + usize::from(types[b as usize]);
             (features(snap, types, a, b, p, cut, test), y, tp)
         })
@@ -550,6 +553,10 @@ fn main() {
             p.cnt_te[r] = p.cnt_te[r].saturating_add(n);
             p.last_te = p.last_te.max(t.year);
         }
+        if t.year <= c_te + h {
+            p.cnt_full[r] = p.cnt_full[r].saturating_add(n);
+            p.last_full = p.last_full.max(t.year);
+        }
     }
     drop(tkg);
     eprintln!(
@@ -606,13 +613,19 @@ fn main() {
     let test_idx = pick(&test_w, c_te, b'T');
     drop(pair_ix);
 
+    if std::env::var("HAKKEN_TASK").as_deref() == Ok("thiger") {
+        let models = args.get(5).map_or("gbm", String::as_str);
+        run_thiger_task(&pairs, &recs, &types, n_ent, c_te, h, n_train, rounds, seed, models);
+        return;
+    }
+
     let snap_tr = snapshot(&pairs, &recs, n_ent, c_tr, false);
-    let fit = build_split(&fit_idx, &pairs, &recs, &types, &snap_tr, c_tr, h, false);
-    let val_lf = build_split(&val_lf_idx, &pairs, &recs, &types, &snap_tr, c_tr, h, false);
+    let fit = build_split(&fit_idx, &pairs, &recs, &types, &snap_tr, c_tr, (c_tr, c_tr + h), false);
+    let val_lf = build_split(&val_lf_idx, &pairs, &recs, &types, &snap_tr, c_tr, (c_tr, c_tr + h), false);
     drop(snap_tr);
     let snap_te = snapshot(&pairs, &recs, n_ent, c_te, true);
-    let val_h = build_split(&val_h_idx, &pairs, &recs, &types, &snap_te, c_te, h, true);
-    let test = build_split(&test_idx, &pairs, &recs, &types, &snap_te, c_te, h, true);
+    let val_h = build_split(&val_h_idx, &pairs, &recs, &types, &snap_te, c_te, (c_te, c_te + h), true);
+    let test = build_split(&test_idx, &pairs, &recs, &types, &snap_te, c_te, (c_te, c_te + h), true);
     drop(snap_te);
     eprintln!(
         "features: fit {} / val_lf {} / val_hakken {} / test {} ({:.1}s)",
@@ -1734,4 +1747,123 @@ fn permute_onto_cats(ix: &mut OntoIndex, types: &[u8], seed: u64) {
             }
         }
     }
+}
+
+/// torchmetrics `Multilabel{Precision,Recall,F1Score}` at `threshold=0.5` (`preds > 0.5`), the
+/// scoring HakkenOSS uses for THiGER (`zero_division=0`): macro = plain mean over ALL labels,
+/// micro = pooled counts, weighted = by label support. Returns
+/// `[macro P, macro R, macro F1, micro F1, weighted F1]`.
+fn torch_report(sc: &[[f64; R]], y: &[[bool; R]]) -> [f64; 5] {
+    let (mut tp, mut fp, mut fneg) = ([0.0f64; R], [0.0f64; R], [0.0f64; R]);
+    for (s, t) in sc.iter().zip(y) {
+        for r in 0..R {
+            match (s[r] > 0.5, t[r]) {
+                (true, true) => tp[r] += 1.0,
+                (true, false) => fp[r] += 1.0,
+                (false, true) => fneg[r] += 1.0,
+                _ => {}
+            }
+        }
+    }
+    let prf = |a: f64, b: f64, c: f64| {
+        let p = if a + b > 0.0 { a / (a + b) } else { 0.0 };
+        let r = if a + c > 0.0 { a / (a + c) } else { 0.0 };
+        let f = if 2.0 * a + b + c > 0.0 { 2.0 * a / (2.0 * a + b + c) } else { 0.0 };
+        (p, r, f)
+    };
+    let (mut mp, mut mr, mut mf, mut wf, mut sup) = (0.0, 0.0, 0.0, 0.0, 0.0);
+    for r in 0..R {
+        let (p, rc, f) = prf(tp[r], fp[r], fneg[r]);
+        mp += p / R as f64;
+        mr += rc / R as f64;
+        mf += f / R as f64;
+        let s = tp[r] + fneg[r];
+        wf += s * f;
+        sup += s;
+    }
+    let (_, _, micro) = prf(tp.iter().sum(), fp.iter().sum(), fneg.iter().sum());
+    [mp, mr, mf, micro, if sup > 0.0 { wf / sup } else { 0.0 }]
+}
+
+/// THiGER's own task on THiGER's own rows (HakkenOSS `load_datamodule_step` +
+/// `FactBatchUtils.to_so_batch_and_relations`), trained and scored here in Rust.
+/// * train rows: unique (s,o) pairs with any fact first observed <= cut-off; label = multi-hot of
+///   every relation on the pair in the train split (so the pair's own edges are in the context);
+/// * val rows: unique pairs with any fact first observed in (cut-off, cut-off+h]; label = the
+///   relations first observed in that window;
+/// * val context: THiGER uses `train + val` (the target edges are inside the graph). Scored twice:
+///   `train+val ctx` (THiGER's literal setup) and `train ctx` (target edges removed, leak-free).
+/// Scoring is torchmetrics at threshold 0.5. Linear heads output unbounded scores, so their
+/// fixed-0.5 columns are not meaningful; nDCG and AUPRC are threshold-free.
+fn run_thiger_task(
+    pairs: &[(u32, u32)],
+    recs: &[PairRec],
+    types: &[u8],
+    n_ent: usize,
+    c_te: u16,
+    h: u16,
+    n_train: usize,
+    rounds: u32,
+    seed: u64,
+    models: &str,
+) {
+    let t0 = Instant::now();
+    let in_train = |p: &PairRec| p.first.iter().any(|&y| y > 0 && y <= c_te);
+    let in_val = |p: &PairRec| p.first.iter().any(|&y| y > c_te && y <= c_te + h);
+    let mut tr: Vec<usize> = (0..pairs.len()).filter(|&i| in_train(&recs[i])).collect();
+    let val: Vec<usize> = (0..pairs.len()).filter(|&i| in_val(&recs[i])).collect();
+    eprintln!("thiger task: {} train pairs, {} val pairs (cut-off {c_te}, window ({c_te},{}])", tr.len(), val.len(), c_te + h);
+    let mut rng = Rng(0x7a1e_65e5 ^ seed);
+    for i in (1..tr.len()).rev() {
+        let j = (rng.next() % (i as u64 + 1)) as usize;
+        tr.swap(i, j);
+    }
+    tr.truncate(n_train);
+    let recs_full: Vec<PairRec> = recs
+        .iter()
+        .map(|p| PairRec { cnt_te: p.cnt_full, last_te: p.last_full, ..*p })
+        .collect();
+    let snap_ctx = snapshot(pairs, recs, n_ent, c_te, true);
+    let fit = build_split(&tr, pairs, recs, types, &snap_ctx, c_te, (0, c_te), true);
+    let val_clean = build_split(&val, pairs, recs, types, &snap_ctx, c_te, (c_te, c_te + h), true);
+    drop(snap_ctx);
+    let snap_full = snapshot(pairs, &recs_full, n_ent, c_te + h, true);
+    let val_leaky = build_split(&val, pairs, &recs_full, types, &snap_full, c_te + h, (c_te, c_te + h), true);
+    drop(snap_full);
+    eprintln!("thiger task: features built ({:.1}s)", t0.elapsed().as_secs_f64());
+    let rows = |s: &Split| -> Vec<Vec<f64>> { s.x.iter().map(|x| x.to_vec()).collect() };
+    let (xf, xc, xl) = (rows(&fit), rows(&val_clean), rows(&val_leaky));
+    let support: Vec<String> = (0..R)
+        .map(|r| format!("{}={}", RELS[r], val_clean.y.iter().filter(|v| v[r]).count()))
+        .collect();
+    let train_share: Vec<String> = (0..R)
+        .map(|r| format!("{}={:.3}", RELS[r], fit.y.iter().filter(|v| v[r]).count() as f64 / fit.y.len() as f64))
+        .collect();
+    println!("# hakken_tkg THiGER task — cut-off {c_te}, window ({c_te},{}], seed {seed}\n", c_te + h);
+    println!("train pairs {} (label = all relations on the pair <= {c_te}); val pairs {} (label = relations first seen in the window)", fit.y.len(), val_clean.y.len());
+    println!("val support: {}\ntrain label share: {}\n", support.join(", "), train_share.join(", "));
+    println!("| Model | val context | macro P | macro R | macro F1 | micro F1 | weighted F1 | nDCG_mean | macro AUPRC | train s | infer s |\n|---|---|---|---|---|---|---|---|---|---|---|");
+    for model in models.split(',') {
+        let t_fit = Instant::now();
+        let scorer: Box<dyn Fn(&[Vec<f64>]) -> Vec<[f64; R]>> = match model {
+            "gbm" => Box::new(fit_gbm(&xf, &fit.y, rounds)),
+            "ridge" => Box::new(fit_ridge(&xf, &fit.y, 1.0, 0, 0)),
+            "rff" => Box::new(fit_ridge(&xf, &fit.y, 1.0, 1024, 0)),
+            other => panic!("unknown model {other} (known: gbm, ridge, rff)"),
+        };
+        let train_s = t_fit.elapsed().as_secs_f64();
+        for (label, x, s) in [("train ctx (leak-free)", &xc, &val_clean), ("train+val ctx (THiGER's)", &xl, &val_leaky)] {
+            let t_inf = Instant::now();
+            let sc = scorer(x);
+            let infer_s = t_inf.elapsed().as_secs_f64();
+            let tm = torch_report(&sc, &s.y);
+            let ev = evaluate(&sc, &s.y, &[0.5; R]);
+            println!(
+                "| {model} | {label} | {:.2} | {:.2} | {:.2} | {:.2} | {:.2} | {:.2} | {:.2} | {train_s:.1} | {infer_s:.2} |",
+                100.0 * tm[0], 100.0 * tm[1], 100.0 * tm[2], 100.0 * tm[3], 100.0 * tm[4], 100.0 * ev.ndcg, 100.0 * ev.auprc
+            );
+        }
+        eprintln!("thiger task: {model} done (train {train_s:.1}s)");
+    }
+    println!("\nwall {:.1}s", t0.elapsed().as_secs_f64());
 }
