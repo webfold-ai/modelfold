@@ -16,6 +16,8 @@
 //!     `order`-byte overlap. The training prefix is NEVER resident: memory is the model plus one chunk.
 //!   * `bytes`: the prefix is read once as `Vec<u8>` (1 byte per input byte) and folded with `fold_ranges_par_bytes`.
 //!   * `u32`: the legacy path — the prefix widened to `Vec<u32>` (4 bytes per input byte). Kept to measure against.
+//!   * `serial`: the single-threaded reference `fold_range` on the same resident `u32` buffer (used to check that the
+//!     parallel drain reproduces the serial fold, link-join order included).
 //!
 //! `--model byte` runs the byte `CountLM` (src/countlm.rs) instead, for the memory comparison (serial fold; the
 //! prefix is held as `Vec<u8>`).
@@ -99,8 +101,8 @@ fn main() {
     let freeze: String = arg(&args, "--freeze").unwrap_or_else(|| "consume".to_string());
     let presize: String = arg(&args, "--presize").unwrap_or_else(|| "none".to_string());
     let how: String = arg(&args, "--path").unwrap_or_else(|| "stream".to_string());
-    if !["stream", "bytes", "u32"].contains(&how.as_str()) {
-        die("--path must be stream, bytes or u32");
+    if !["stream", "bytes", "u32", "serial"].contains(&how.as_str()) {
+        die("--path must be stream, bytes, u32 or serial");
     }
 
     let mut f = File::open(&path).unwrap_or_else(|e| die(&format!("open {path}: {e}")));
@@ -145,6 +147,15 @@ fn main() {
             let ranges = chunk_ranges(bytes);
             lm.fold_ranges_par_bytes(&train8, &ranges);
         }
+        "serial" => {
+            // The single-threaded reference fold (`fold_range`), u32 resident: the order every key sees its
+            // link joins in is plain position order.
+            train32 = read_bytes(&mut f, 0, bytes)
+                .into_iter()
+                .map(u32::from)
+                .collect();
+            lm.fold_range(&train32, 0, bytes);
+        }
         _ => {
             train32 = read_bytes(&mut f, 0, bytes)
                 .into_iter()
@@ -171,7 +182,7 @@ fn main() {
     let freeze_seconds = t1.elapsed().as_secs_f64();
 
     // `bits_per_byte` on bytes is bit-identical to `bits_per_token` on the same bytes widened (tested).
-    let bits_per_byte = if how == "u32" {
+    let bits_per_byte = if how == "u32" || how == "serial" {
         let held32: Vec<u32> = held.iter().map(|&b| u32::from(b)).collect();
         reader.bits_per_token(&held32)
     } else {
@@ -190,7 +201,7 @@ fn main() {
         while s < bytes {
             let e = (s + step).min(bytes);
             let mut p = TokenCountLM::with_capacity(order, 256, e - s);
-            if how == "u32" {
+            if how == "u32" || how == "serial" {
                 p.fold_range(&train32, s, e);
             } else {
                 stream_range(&mut p, &mut f, s as u64, e as u64, order);
