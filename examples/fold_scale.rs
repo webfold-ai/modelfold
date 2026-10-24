@@ -91,6 +91,12 @@ fn main() {
     let held_bytes: usize = arg(&args, "--held-bytes").unwrap_or(4_000_000);
     let check_shards: usize = arg(&args, "--check-merge").unwrap_or(0);
     let model: String = arg(&args, "--model").unwrap_or_else(|| "token".to_string());
+    // `tokens` pre-sizes the tables for one entry per input byte (the library's `with_capacity`); `none` lets
+    // them grow. Which one costs less memory is measured in docs/SCALING-LIMITS.md, not assumed.
+    // `consume` (default) freezes with `into_reader`, which frees the count tables while the reader is built;
+    // `borrow` is the old `reader()` that keeps them alive. Same reader either way.
+    let freeze: String = arg(&args, "--freeze").unwrap_or_else(|| "consume".to_string());
+    let presize: String = arg(&args, "--presize").unwrap_or_else(|| "tokens".to_string());
     let how: String = arg(&args, "--path").unwrap_or_else(|| "stream".to_string());
     if !["stream", "bytes", "u32"].contains(&how.as_str()) {
         die("--path must be stream, bytes or u32");
@@ -115,7 +121,11 @@ fn main() {
     }
 
     let t0 = Instant::now();
-    let mut lm = TokenCountLM::with_capacity(order, 256, bytes);
+    let mut lm = if presize == "none" {
+        TokenCountLM::new(order, 256)
+    } else {
+        TokenCountLM::with_capacity(order, 256, bytes)
+    };
     // `train` stays empty on the stream path; the u32 buffer exists only on the legacy path.
     let mut train8: Vec<u8> = Vec::new();
     let mut train32: Vec<u32> = Vec::new();
@@ -138,8 +148,17 @@ fn main() {
     let train_seconds = t0.elapsed().as_secs_f64();
     let rss_after_fold_kb = proc_status_kb("VmHWM:");
 
+    // Everything that reads the count tables comes BEFORE the freeze, so `--freeze consume` can free them.
+    let sig = lm.signature();
+    let link_sig = lm.link_signature();
+    let link_conflicts = lm.link_conflicts();
+    let entries = sig.1;
     let t1 = Instant::now();
-    let reader = lm.reader();
+    let reader = if freeze == "borrow" {
+        lm.reader()
+    } else {
+        lm.into_reader()
+    };
     let freeze_seconds = t1.elapsed().as_secs_f64();
 
     // `bits_per_byte` on bytes is bit-identical to `bits_per_token` on the same bytes widened (tested).
@@ -150,8 +169,6 @@ fn main() {
         reader.bits_per_byte(&held)
     };
     let table_bytes = reader.size_bytes();
-    let (_, entries) = lm.signature();
-    let link_conflicts = lm.link_conflicts();
     let peak_rss_kb = proc_status_kb("VmHWM:");
     let bytes_per_input_byte = table_bytes as f64 / bytes as f64;
 
@@ -176,8 +193,7 @@ fn main() {
         for p in parts.iter().rev() {
             merged.merge(p);
         }
-        let counts_ok =
-            merged.signature() == lm.signature() && merged.link_signature() == lm.link_signature();
+        let counts_ok = merged.signature() == sig && merged.link_signature() == link_sig;
         // Totals alone cannot see counts moved between keys, so also require identical predictions: the merged model
         // must score the held-out text with exactly the same bits per token as the one-pass fold.
         let merged_bpb = merged.reader().bits_per_byte(&held);

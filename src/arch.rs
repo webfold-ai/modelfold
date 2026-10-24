@@ -12273,6 +12273,88 @@ pub mod token_countlm {
             self.reader_inner(true)
         }
 
+        /// **[`reader`](Self::reader) that consumes the model**, so the count tables are freed WHILE the
+        /// reader is built instead of both being resident at the peak.
+        ///
+        /// `reader()` keeps all 64 count shards and the link table alive across the whole freeze and adds
+        /// the sort scratch and the two lanes on top. Here a first pass over the shards only counts (the
+        /// counts-of-counts, the unigram floor, and exactly how many `(context, token)` rows each lane
+        /// will hold), the scratch vectors are allocated once at that exact size, and a second pass
+        /// moves rows out shard by shard, dropping each shard as soon as it is drained. The result is
+        /// the same reader bit for bit (same filter, same rows, `Lane::build` sorts so row order never
+        /// mattered); only the high-water mark moves. Take [`signature`](Self::signature),
+        /// [`link_signature`](Self::link_signature) and [`link_conflicts`](Self::link_conflicts)
+        /// BEFORE calling it.
+        pub fn into_reader(mut self) -> Reader {
+            let top = self.order as u8;
+            let mut uni = vec![0u64; self.vocab];
+            let (mut n1, mut n2, mut n3, mut n4) = (0u64, 0u64, 0u64, 0u64);
+            let (mut n_dist, mut n_cont) = (0usize, 0usize);
+            // Same residue filter as `reader_inner` (`c <= 0` is not an observation); see there.
+            for (key, &c) in self.shards.iter().flat_map(|s| s.iter()) {
+                if c <= 0 {
+                    continue;
+                }
+                let (o, t, _h) = unpack_key(key);
+                match c {
+                    1 => n1 += 1,
+                    2 => n2 += 1,
+                    3 => n3 += 1,
+                    4 => n4 += 1,
+                    _ => {}
+                }
+                if o == 1 {
+                    uni[t as usize] += 1;
+                }
+                n_dist += usize::from(o == top);
+                n_cont += usize::from(o > 1);
+            }
+            let mut dist_rows: Vec<Tri> = Vec::with_capacity(n_dist);
+            let mut cont_rows: Vec<Tri> = Vec::with_capacity(n_cont);
+            let link = std::mem::take(&mut self.link);
+            for shard in std::mem::take(&mut self.shards) {
+                for (key, &c) in shard.iter() {
+                    if c <= 0 {
+                        continue;
+                    }
+                    let (o, t, h) = unpack_key(key);
+                    if o == top {
+                        dist_rows.push(Tri {
+                            k: lane_key(o, h),
+                            t,
+                            c: i32::try_from(c).unwrap_or(i32::MAX),
+                        });
+                    }
+                    if o > 1 {
+                        let ck = ctx_pack(o, h);
+                        let prev = link[shard_of(&ck)].get(&ck).copied().unwrap_or(0);
+                        cont_rows.push(Tri {
+                            k: lane_key(o - 1, prev),
+                            t,
+                            c: 1,
+                        });
+                    }
+                }
+                drop(shard);
+            }
+            drop(link);
+            let dist = Lane::build(dist_rows);
+            let cont = Lane::build(cont_rows);
+            let tot: u64 = uni.iter().sum();
+            let denom = (tot + self.vocab as u64) as f64;
+            let floor: Vec<f64> = uni.iter().map(|&u| (u + 1) as f64 / denom).collect();
+            let floor_argmax = (0..self.vocab).max_by_key(|&t| uni[t]).unwrap_or(0) as u32;
+            Reader {
+                dist,
+                cont,
+                floor,
+                floor_argmax,
+                d: kn_discounts(n1, n2, n3, n4),
+                order: self.order,
+                vocab: self.vocab,
+            }
+        }
+
         fn reader_inner(&self, all_orders: bool) -> Reader {
             let mut uni = vec![0u64; self.vocab];
             let (mut n1, mut n2, mut n3, mut n4) = (0u64, 0u64, 0u64, 0u64);
@@ -12994,6 +13076,22 @@ pub mod token_countlm {
             assert_eq!(lane.get(8), None);
         }
 
+        /// `into_reader` (frees the tables while freezing) reads exactly as `reader` does.
+        #[test]
+        fn into_reader_equals_reader_bit_for_bit() {
+            let train = scaling_text(50_000, 21);
+            let held = scaling_text(5_000, 23);
+            for order in [1usize, 3, 6] {
+                let mut lm = TokenCountLM::with_capacity(order, 256, 16);
+                lm.fold_ranges_par_bytes(&train, &[(0, train.len())]);
+                let want = lm.reader();
+                let want_bits = want.bits_per_byte(&held);
+                let want_size = want.size_bytes();
+                let got = lm.into_reader();
+                assert_eq!(got.bits_per_byte(&held).to_bits(), want_bits.to_bits());
+                assert_eq!(got.size_bytes(), want_size, "order {order}");
+            }
+        }
         /// CSR spans pack into one `u64` with offsets far past `u32::MAX` (4.29e9) and round-trip.
         #[test]
         fn csr_span_offsets_exceed_u32() {
