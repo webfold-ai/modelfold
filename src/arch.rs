@@ -11101,6 +11101,10 @@ pub mod token_countlm {
 
     type Key = u64;
 
+    /// One partition chunk's output: the count keys binned by count shard, and the `(context, prev)` link
+    /// writes binned by link shard.
+    type Bin = (Vec<Vec<Key>>, Vec<Vec<(u64, u64)>>);
+
     /// One context's `(token, count)` contribution, as it is written into a [`Lane`] while sorting.
     #[derive(Clone, Copy)]
     struct Tri {
@@ -11113,10 +11117,33 @@ pub mod token_countlm {
     /// contiguously in one `pairs` array and `idx` maps a context to its `(start, len)`. A `Vec` per
     /// context cost one heap allocation each plus doubling slack — measured at 402 B/entry against 22
     /// here.
+    ///
+    /// The index value packs `start` and `len` into ONE `u64` (`start << LEN_BITS | len`): `len` is at
+    /// most the number of distinct tokens, which `TOK_BITS` bounds, so `len` needs 19 bits and `start`
+    /// the other 45 — 3.5e13 pairs, against the 4.29e9 a `u32` offset allowed. The slot stays 16 bytes
+    /// (key + value), exactly what `(u32, u32)` cost, so widening the offset is free in memory.
     #[derive(Clone)]
     struct Lane {
-        idx: Table<u64, (u32, u32)>,
+        idx: Table<u64, u64>,
         pairs: Vec<(u32, i32)>,
+    }
+
+    /// Bits of the packed CSR index value given to the run length.
+    const LEN_BITS: u32 = TOK_BITS;
+
+    /// Pack a CSR `(start, len)` into the index value; the caller has checked both fit.
+    #[inline]
+    fn pack_span(start: u64, len: u64) -> u64 {
+        (start << LEN_BITS) | len
+    }
+
+    /// The inverse of [`pack_span`].
+    #[inline]
+    fn unpack_span(v: u64) -> (usize, usize) {
+        (
+            (v >> LEN_BITS) as usize,
+            (v & ((1u64 << LEN_BITS) - 1)) as usize,
+        )
     }
 
     impl Lane {
@@ -11124,30 +11151,36 @@ pub mod token_countlm {
         /// duplicate `(context, token)` contributions — which the continuation lane genuinely produces,
         /// since distinct longer contexts drop to the same shorter one — merge in the same linear pass
         /// that lays the array out.
+        ///
+        /// The duplicates are summed in `i64` and saturated to `i32` ONCE at the end: summing in `i32`
+        /// wrapped (or panicked in debug) once enough already-saturated contributions met.
         fn build(mut tris: Vec<Tri>) -> Lane {
             tris.sort_unstable_by(|a, b| (a.k, a.t).cmp(&(b.k, b.t)));
             let mut pairs: Vec<(u32, i32)> = Vec::with_capacity(tris.len());
-            let mut idx: Table<u64, (u32, u32)> = Table::with_capacity(tris.len() / 2 + 1);
+            let mut idx: Table<u64, u64> = Table::with_capacity(tris.len() / 2 + 1);
             let mut i = 0usize;
             while i < tris.len() {
                 let k = tris[i].k;
-                let start = u32::try_from(pairs.len()).expect(
-                    "CSR offset exceeds u32: more than 4.29e9 pairs; widen the offset to u64",
-                );
+                let start = pairs.len() as u64;
                 let mut j = i;
                 while j < tris.len() && tris[j].k == k {
                     let t = tris[j].t;
-                    let mut c = 0i32;
+                    let mut c = 0i64;
                     while j < tris.len() && tris[j].k == k && tris[j].t == t {
-                        c += tris[j].c;
+                        c += i64::from(tris[j].c);
                         j += 1;
                     }
-                    pairs.push((t, c));
+                    pairs.push((
+                        t,
+                        i32::try_from(c).unwrap_or(if c < 0 { i32::MIN } else { i32::MAX }),
+                    ));
                 }
-                let end = u32::try_from(pairs.len()).expect(
-                    "CSR offset exceeds u32: more than 4.29e9 pairs; widen the offset to u64",
+                let len = pairs.len() as u64 - start;
+                assert!(
+                    start < (1u64 << (64 - LEN_BITS)) && len < (1u64 << LEN_BITS),
+                    "CSR index overflow: more than 3.5e13 pairs or a context with 2^19 continuations"
                 );
-                idx.put(k, (start, end - start));
+                idx.put(k, pack_span(start, len));
                 i = j;
             }
             drop(tris);
@@ -11157,9 +11190,10 @@ pub mod token_countlm {
 
         #[inline]
         fn get(&self, k: u64) -> Option<&[(u32, i32)]> {
-            self.idx
-                .get(&k)
-                .map(|&(s, l)| &self.pairs[s as usize..(s + l) as usize])
+            self.idx.get(&k).map(|&v| {
+                let (s, l) = unpack_span(v);
+                &self.pairs[s..s + l]
+            })
         }
     }
 
@@ -11187,6 +11221,17 @@ pub mod token_countlm {
     /// pointer each.
     const NSHARDS: usize = 64;
     const SHARD_BITS: u32 = 6;
+
+    /// Join `prev` into one link shard: `max`, returning 1 if it disagreed with the stored value.
+    #[inline]
+    fn join_link(tbl: &mut Link, key: u64, prev: u64) -> u64 {
+        let mut clash = 0u64;
+        tbl.insert_with(key, prev, |new, old| {
+            clash = u64::from(new != old);
+            new.max(old)
+        });
+        clash
+    }
 
     /// Which shard owns a key — the top bits of the Fibonacci-spread coordinate, the same
     /// `home_balanced` spread `FreqMap::count_par` partitions on (a raw `coord()` is the identity for
@@ -11219,7 +11264,7 @@ pub mod token_countlm {
         /// hash, and no arithmetic recovers `h − oldest·B^(o-1)` without the oldest token, which the
         /// key deliberately no longer carries (see [`Link`]). So `merge` must union it, exactly as it
         /// fuses the counts — a model is the PAIR, and the monoid is `(+, ∪)`.
-        link: Link,
+        link: Vec<Link>,
         /// How many times two writes claimed **different** continuations for the same
         /// `(order, context)` key — see [`link_join`](Self::link_join). Ambiguity, counted rather
         /// than hidden.
@@ -11246,7 +11291,7 @@ pub mod token_countlm {
             TokenCountLM {
                 shards: (0..NSHARDS).map(|_| Table::coordinate()).collect(),
                 escalate: false,
-                link: Table::coordinate(),
+                link: (0..NSHARDS).map(|_| Table::coordinate()).collect(),
                 link_conflicts: 0,
                 order,
                 vocab,
@@ -11270,7 +11315,9 @@ pub mod token_countlm {
                 shards: (0..NSHARDS)
                     .map(|_| Table::coordinate_with_capacity(tokens / NSHARDS + 1))
                     .collect(),
-                link: Table::coordinate_with_capacity(tokens),
+                link: (0..NSHARDS)
+                    .map(|_| Table::coordinate_with_capacity(tokens / NSHARDS + 1))
+                    .collect(),
                 link_conflicts: 0,
                 escalate: false,
                 order,
@@ -11304,12 +11351,7 @@ pub mod token_countlm {
         /// ([`link_conflicts`](Self::link_conflicts)) and reportable, not silently resolved.
         #[inline]
         fn link_join(&mut self, key: u64, prev: u64) {
-            let mut clash = 0u64;
-            self.link.insert_with(key, prev, |new, old| {
-                clash = u64::from(new != old);
-                new.max(old)
-            });
-            self.link_conflicts += clash;
+            self.link_conflicts += join_link(&mut self.link[shard_of(&key)], key, prev);
         }
 
         /// How many times a write claimed a **different** continuation for an already-linked
@@ -11357,7 +11399,7 @@ pub mod token_countlm {
                 .flat_map(|s| s.iter())
                 .filter(|&(_, &c)| c != 0)
                 .count() as u64;
-            let n_link: u64 = self.link.iter().count() as u64;
+            let n_link: u64 = self.link.iter().map(|l| l.len() as u64).sum::<u64>();
             eprintln!(
                 "  [seed_bytes] counted n_shard={n_shard} n_link={n_link} in {:.3}s",
                 t_count.elapsed().as_secs_f64()
@@ -11383,7 +11425,7 @@ pub mod token_countlm {
             }
 
             payload.extend_from_slice(&n_link.to_le_bytes());
-            for (k, &v) in self.link.iter() {
+            for (k, &v) in self.link.iter().flat_map(|l| l.iter()) {
                 payload.extend_from_slice(&k.to_le_bytes());
                 payload.extend_from_slice(&v.to_le_bytes());
             }
@@ -11489,10 +11531,10 @@ pub mod token_countlm {
         /// schedule-sensitive digest would report differences that are not there.
         pub fn link_signature(&self) -> (usize, u64) {
             let mut acc = 0u64;
-            for (k, &v) in self.link.iter() {
+            for (k, &v) in self.link.iter().flat_map(|l| l.iter()) {
                 acc = acc.wrapping_add(k.wrapping_mul(PHI) ^ v.wrapping_mul(B));
             }
-            (self.link.len(), acc)
+            (self.link.iter().map(|l| l.len()).sum(), acc)
         }
 
         /// Train — count the suffix→token tallies over `tokens`, orders 1..=order, one pass.
@@ -11564,10 +11606,10 @@ pub mod token_countlm {
                 .len()
                 .div_ceil(rayon::current_num_threads().max(1))
                 .max(1);
-            let bins: Vec<Vec<Vec<(Key, u64, u64)>>> = items
+            let bins: Vec<Bin> = items
                 .par_chunks(chunk)
                 .map(|c| {
-                    let mut bin: Vec<Vec<(Key, u64, u64)>> = vec![Vec::new(); NSHARDS];
+                    let mut bin: Bin = (vec![Vec::new(); NSHARDS], vec![Vec::new(); NSHARDS]);
                     for (tokens, positions) in c {
                         for &i in *positions {
                             if i == 0 || i >= tokens.len() {
@@ -11579,11 +11621,9 @@ pub mod token_countlm {
                                 let prev = h;
                                 h = h.wrapping_add((tokens[i - o] as u64).wrapping_mul(bp));
                                 let key = pack_key(o as u8, label, h);
-                                bin[shard_of(&key)].push((
-                                    key,
-                                    ctx_pack(o as u8, h),
-                                    prev & HASH_MASK,
-                                ));
+                                let ck = ctx_pack(o as u8, h);
+                                bin.0[shard_of(&key)].push(key);
+                                bin.1[shard_of(&ck)].push((ck, prev & HASH_MASK));
                                 bp = bp.wrapping_mul(B);
                             }
                         }
@@ -11591,21 +11631,7 @@ pub mod token_countlm {
                     bin
                 })
                 .collect();
-
-            self.shards.par_iter_mut().enumerate().for_each(|(s, tbl)| {
-                for c in &bins {
-                    for &(key, _, _) in &c[s] {
-                        tbl.add(key, 1);
-                    }
-                }
-            });
-            for c in &bins {
-                for b in c {
-                    for &(_, ck, prev) in b {
-                        self.link_join(ck, prev);
-                    }
-                }
-            }
+            self.apply_bins(&bins);
         }
 
         /// **Fold byte ranges of a stream — no caller-side materialization.**
@@ -11619,14 +11645,93 @@ pub mod token_countlm {
         /// A range is two integers. Same two-phase partition/drain, same disjoint shards, same
         /// bit-identical result — the caller just stops naming every position.
         pub fn fold_ranges_par(&mut self, tokens: &[u32], ranges: &[(usize, usize)]) {
-            const KEY_BUDGET: usize = 8_000_000;
+            self.fold_ranges_par_t(tokens, ranges);
+        }
+
+        /// [`fold_ranges_par`](Self::fold_ranges_par) over a **byte** corpus (`vocab >= 256`): the training
+        /// text stays one byte per byte instead of four. The keys are computed from the byte widened to
+        /// `u32`, so the model is bit-for-bit the one `fold_ranges_par` builds from the same bytes as `u32`
+        /// (`signature`, `link_signature` and every read agree; see the `byte_fold_*` tests).
+        pub fn fold_ranges_par_bytes(&mut self, bytes: &[u8], ranges: &[(usize, usize)]) {
+            assert!(self.vocab >= 256, "a byte corpus needs vocab >= 256");
+            self.fold_ranges_par_t(bytes, ranges);
+        }
+
+        /// **Stream a byte source into the model** in `chunk_bytes`-sized pieces, never holding more than
+        /// one chunk (plus an `order`-byte overlap) in memory — the corpus can be a file far larger than
+        /// RAM. Exactly equivalent to folding the concatenated stream in one call: each chunk carries the
+        /// previous `order` bytes as context, so a position near a chunk boundary sees the same context
+        /// it would in the whole buffer, and no position is folded twice.
+        ///
+        /// `prefix` is the (at most `order`) bytes that immediately precede the stream in the full
+        /// corpus, so a shard that starts mid-corpus folds the same contributions it would inside the
+        /// whole fold; pass `&[]` when the stream starts at the corpus start (position 0 has no
+        /// context and is skipped, as in [`fold_range`](Self::fold_range)). At most `limit` bytes are
+        /// read. Returns the number of bytes folded from the stream.
+        pub fn fold_stream<R: std::io::Read>(
+            &mut self,
+            src: &mut R,
+            prefix: &[u8],
+            limit: u64,
+            chunk_bytes: usize,
+        ) -> std::io::Result<u64> {
+            assert!(self.vocab >= 256, "a byte corpus needs vocab >= 256");
             let k = self.order;
+            assert!(prefix.len() <= k, "prefix longer than the model order");
+            let chunk_bytes = chunk_bytes.max(1);
+            let mut buf: Vec<u8> = Vec::with_capacity(k + chunk_bytes);
+            buf.extend_from_slice(prefix);
+            let mut carry = prefix.len();
+            let mut total = 0u64;
+            while total < limit {
+                let want = (limit - total).min(chunk_bytes as u64) as usize;
+                buf.resize(carry + want, 0);
+                let mut got = 0usize;
+                while got < want {
+                    let n = src.read(&mut buf[carry + got..carry + want])?;
+                    if n == 0 {
+                        break;
+                    }
+                    got += n;
+                }
+                buf.truncate(carry + got);
+                if got == 0 {
+                    break;
+                }
+                self.fold_ranges_par_t(&buf, &[(carry, buf.len())]);
+                total += got as u64;
+                // Keep the last `order` bytes (all of them while fewer have been seen) as the next context.
+                let keep = buf.len().min(k);
+                let from = buf.len() - keep;
+                buf.copy_within(from.., 0);
+                buf.truncate(keep);
+                carry = keep;
+            }
+            Ok(total)
+        }
+
+        fn fold_ranges_par_t<T: Copy + Send + Sync + Into<u32>>(
+            &mut self,
+            tokens: &[T],
+            ranges: &[(usize, usize)],
+        ) {
+            // 2M keys, not the 8M the other partitioned folds use: the partition bins are the fold's transient
+            // high-water mark (24 B/key before slack), and they dominated peak RSS — measured on enwik8 at
+            // 10M bytes: 903 MB -> 502 MB at order 6 and 1256 MB -> 735 MB at order 8 with no change in the
+            // model (docs/SCALING-LIMITS.md). The budget changes batching only, never the counts.
+            const KEY_BUDGET: usize = 2_000_000;
+            let k = self.order;
+            // Cap one queue entry at 1/threads of the budget: the partition phase parallelises over queue
+            // entries, so a single entry filling the whole budget left it on ONE core while only the
+            // drain ran in parallel. Exactness is untouched (counts commute; every key still sees its
+            // joins in position order).
+            let piece = (KEY_BUDGET / k.max(1) / rayon::current_num_threads().max(1)).max(1);
             let mut queue: Vec<(usize, usize)> = Vec::new();
             let mut acc = 0usize;
             for &(a, b) in ranges {
                 let mut lo = a;
                 while lo < b {
-                    let span = ((KEY_BUDGET - acc) / k.max(1)).min(b - lo);
+                    let span = ((KEY_BUDGET - acc) / k.max(1)).min(b - lo).min(piece);
                     let span = if span == 0 {
                         (KEY_BUDGET / k.max(1)).min(b - lo).max(1)
                     } else {
@@ -11680,9 +11785,44 @@ pub mod token_countlm {
             self.escalate = false;
         }
 
+        /// Phase 2 of every partitioned fold: drain the per-chunk bins into the shards and the link
+        /// shards, both in parallel. Count shards and link shards are each disjoint by key, and a link
+        /// shard visits the chunks in the same order the old serial loop did, so every key sees the same
+        /// sequence of joins — the table AND the conflict count are what the serial drain produced.
+        fn apply_bins(&mut self, bins: &[Bin]) {
+            self.shards.par_iter_mut().enumerate().for_each(|(s, tbl)| {
+                for c in bins {
+                    for &key in &c.0[s] {
+                        tbl.add(key, 1);
+                    }
+                }
+            });
+            let clashes: u64 = self
+                .link
+                .par_iter_mut()
+                .enumerate()
+                .map(|(s, tbl)| {
+                    let mut clash = 0u64;
+                    for c in bins {
+                        for &(ck, prev) in &c.1[s] {
+                            clash += join_link(tbl, ck, prev);
+                        }
+                    }
+                    clash
+                })
+                .sum();
+            self.link_conflicts += clashes;
+        }
+
         /// One bounded sub-batch of [`fold_ranges_par`]: partition into per-shard bins, drain the shards
         /// concurrently. Mirrors [`fold_batch_par_inner`](Self::fold_batch_par_inner) over ranges.
-        fn drain_ranges(&mut self, tokens: &[u32], ranges: &[(usize, usize)]) {
+        /// Generic over the token width (`u8` bytes or `u32` ids): the key arithmetic widens each token
+        /// to `u32` first, so the result is identical for the same token values.
+        fn drain_ranges<T: Copy + Send + Sync + Into<u32>>(
+            &mut self,
+            tokens: &[T],
+            ranges: &[(usize, usize)],
+        ) {
             let k = self.order;
             let chunk = ranges
                 .len()
@@ -11692,20 +11832,23 @@ pub mod token_countlm {
             // the escalation test compatible with deferred writes.
             let shards = &self.shards;
             let esc = self.escalate;
-            let bins: Vec<Vec<Vec<(Key, u64, u64)>>> = ranges
+            let bins: Vec<Bin> = ranges
                 .par_chunks(chunk)
                 .map(|c| {
-                    let mut bin: Vec<Vec<(Key, u64, u64)>> = vec![Vec::new(); NSHARDS];
+                    let mut bin: Bin = (vec![Vec::new(); NSHARDS], vec![Vec::new(); NSHARDS]);
                     for &(lo, hi) in c {
                         for i in lo.max(1)..hi.min(tokens.len()) {
-                            let label = tokens[i];
+                            let label: u32 = tokens[i].into();
                             let (mut h, mut bp) = (0u64, 1u64);
                             for o in 1..=k.min(i) {
                                 let prev = h;
-                                h = h.wrapping_add((tokens[i - o] as u64).wrapping_mul(bp));
+                                let tok: u32 = tokens[i - o].into();
+                                h = h.wrapping_add((tok as u64).wrapping_mul(bp));
                                 let key = pack_key(o as u8, label, h);
                                 let sh = shard_of(&key);
-                                bin[sh].push((key, ctx_pack(o as u8, h), prev & HASH_MASK));
+                                let ck = ctx_pack(o as u8, h);
+                                bin.0[sh].push(key);
+                                bin.1[shard_of(&ck)].push((ck, prev & HASH_MASK));
                                 // This order is unattested as of the last batch boundary, so every
                                 // longer one is too — do not generate them.
                                 if esc && shards[sh].get(&key).is_none() {
@@ -11718,21 +11861,7 @@ pub mod token_countlm {
                     bin
                 })
                 .collect();
-
-            self.shards.par_iter_mut().enumerate().for_each(|(s, tbl)| {
-                for c in &bins {
-                    for &(key, _, _) in &c[s] {
-                        tbl.add(key, 1);
-                    }
-                }
-            });
-            for c in &bins {
-                for b in c {
-                    for &(_, ck, prev) in b {
-                        self.link_join(ck, prev);
-                    }
-                }
-            }
+            self.apply_bins(&bins);
         }
 
         /// **Fold one `(context, label)` observation with an explicit weight.**
@@ -11880,22 +12009,38 @@ pub mod token_countlm {
             // `Table::fuse` is hashtrinity's own commutative-merge face (AGENTS.md: "combining two
             // tables (parallel/streaming) -> Table::fuse"); shards are disjoint by home bucket, so
             // fusing shard-for-shard is the whole merge.
-            for (dst, src) in self.shards.iter_mut().zip(other.shards.iter()) {
-                let mut copy: Flat = Table::coordinate_with_capacity(src.len());
-                for (k, &c) in src.iter() {
-                    copy.add(k, c);
-                }
-                dst.fuse(copy, |a, b| a + b);
-            }
+            // The shards are disjoint, so the 64 fuses are independent: run them on all cores.
+            self.shards
+                .par_iter_mut()
+                .zip(other.shards.par_iter())
+                .for_each(|(dst, src)| {
+                    let mut copy: Flat = Table::coordinate_with_capacity(src.len());
+                    for (k, &c) in src.iter() {
+                        copy.add(k, c);
+                    }
+                    dst.fuse(copy, |a, b| a + b);
+                });
             self.merge_links(other);
         }
 
         /// The link half of [`merge`](Self::merge) / [`merge_any_order`](Self::merge_any_order).
         fn merge_links(&mut self, other: &TokenCountLM) {
-            for (k, &v) in other.link.iter() {
-                self.link_join(k, v);
-            }
-            self.link_conflicts += other.link_conflicts;
+            // Link shards are keyed by the same function on both sides, so shard `s` of `other` joins
+            // into shard `s` of `self` and the 64 joins are independent. Each key is joined exactly once,
+            // so the conflict total equals the serial loop's.
+            let clashes: u64 = self
+                .link
+                .par_iter_mut()
+                .zip(other.link.par_iter())
+                .map(|(dst, src)| {
+                    let mut clash = 0u64;
+                    for (k, &v) in src.iter() {
+                        clash += join_link(dst, k, v);
+                    }
+                    clash
+                })
+                .sum();
+            self.link_conflicts += clashes + other.link_conflicts;
         }
 
         /// Unfold another model's counts out — exact unlearning, **in the [`Reader`] as well as in the
@@ -11941,13 +12086,17 @@ pub mod token_countlm {
         /// short-order domain correctly without ever seeing its "true" order asserted anywhere.
         pub fn merge_any_order(&mut self, other: &TokenCountLM) {
             assert_eq!(self.vocab, other.vocab, "vocabs must match");
-            for (dst, src) in self.shards.iter_mut().zip(other.shards.iter()) {
-                let mut copy: Flat = Table::coordinate_with_capacity(src.len());
-                for (k, &c) in src.iter() {
-                    copy.add(k, c);
-                }
-                dst.fuse(copy, |a, b| a + b);
-            }
+            // The shards are disjoint, so the 64 fuses are independent: run them on all cores.
+            self.shards
+                .par_iter_mut()
+                .zip(other.shards.par_iter())
+                .for_each(|(dst, src)| {
+                    let mut copy: Flat = Table::coordinate_with_capacity(src.len());
+                    for (k, &c) in src.iter() {
+                        copy.add(k, c);
+                    }
+                    dst.fuse(copy, |a, b| a + b);
+                });
             // The link is keyed by `(order, context)` and its value is a function of the context
             // alone, so it unions across differing orders for exactly the reason the counts do: the
             // key is order-self-describing.
@@ -12128,6 +12277,88 @@ pub mod token_countlm {
             self.reader_inner(true)
         }
 
+        /// **[`reader`](Self::reader) that consumes the model**, so the count tables are freed WHILE the
+        /// reader is built instead of both being resident at the peak.
+        ///
+        /// `reader()` keeps all 64 count shards and the link table alive across the whole freeze and adds
+        /// the sort scratch and the two lanes on top. Here a first pass over the shards only counts (the
+        /// counts-of-counts, the unigram floor, and exactly how many `(context, token)` rows each lane
+        /// will hold), the scratch vectors are allocated once at that exact size, and a second pass
+        /// moves rows out shard by shard, dropping each shard as soon as it is drained. The result is
+        /// the same reader bit for bit (same filter, same rows, `Lane::build` sorts so row order never
+        /// mattered); only the high-water mark moves. Take [`signature`](Self::signature),
+        /// [`link_signature`](Self::link_signature) and [`link_conflicts`](Self::link_conflicts)
+        /// BEFORE calling it.
+        pub fn into_reader(mut self) -> Reader {
+            let top = self.order as u8;
+            let mut uni = vec![0u64; self.vocab];
+            let (mut n1, mut n2, mut n3, mut n4) = (0u64, 0u64, 0u64, 0u64);
+            let (mut n_dist, mut n_cont) = (0usize, 0usize);
+            // Same residue filter as `reader_inner` (`c <= 0` is not an observation); see there.
+            for (key, &c) in self.shards.iter().flat_map(|s| s.iter()) {
+                if c <= 0 {
+                    continue;
+                }
+                let (o, t, _h) = unpack_key(key);
+                match c {
+                    1 => n1 += 1,
+                    2 => n2 += 1,
+                    3 => n3 += 1,
+                    4 => n4 += 1,
+                    _ => {}
+                }
+                if o == 1 {
+                    uni[t as usize] += 1;
+                }
+                n_dist += usize::from(o == top);
+                n_cont += usize::from(o > 1);
+            }
+            let mut dist_rows: Vec<Tri> = Vec::with_capacity(n_dist);
+            let mut cont_rows: Vec<Tri> = Vec::with_capacity(n_cont);
+            let link = std::mem::take(&mut self.link);
+            for shard in std::mem::take(&mut self.shards) {
+                for (key, &c) in shard.iter() {
+                    if c <= 0 {
+                        continue;
+                    }
+                    let (o, t, h) = unpack_key(key);
+                    if o == top {
+                        dist_rows.push(Tri {
+                            k: lane_key(o, h),
+                            t,
+                            c: i32::try_from(c).unwrap_or(i32::MAX),
+                        });
+                    }
+                    if o > 1 {
+                        let ck = ctx_pack(o, h);
+                        let prev = link[shard_of(&ck)].get(&ck).copied().unwrap_or(0);
+                        cont_rows.push(Tri {
+                            k: lane_key(o - 1, prev),
+                            t,
+                            c: 1,
+                        });
+                    }
+                }
+                drop(shard);
+            }
+            drop(link);
+            let dist = Lane::build(dist_rows);
+            let cont = Lane::build(cont_rows);
+            let tot: u64 = uni.iter().sum();
+            let denom = (tot + self.vocab as u64) as f64;
+            let floor: Vec<f64> = uni.iter().map(|&u| (u + 1) as f64 / denom).collect();
+            let floor_argmax = (0..self.vocab).max_by_key(|&t| uni[t]).unwrap_or(0) as u32;
+            Reader {
+                dist,
+                cont,
+                floor,
+                floor_argmax,
+                d: kn_discounts(n1, n2, n3, n4),
+                order: self.order,
+                vocab: self.vocab,
+            }
+        }
+
         fn reader_inner(&self, all_orders: bool) -> Reader {
             let mut uni = vec![0u64; self.vocab];
             let (mut n1, mut n2, mut n3, mut n4) = (0u64, 0u64, 0u64, 0u64);
@@ -12199,7 +12430,10 @@ pub mod token_countlm {
                     // per longer context rather than its raw count — Kneser–Ney's whole point.
                     // The continuation context, read from the link the fold already captured — no
                     // arithmetic, no `oldest` in the key, so the hash keeps its bits.
-                    let prev = self.link.get(&ctx_pack(o, h)).copied().unwrap_or(0);
+                    let prev = self.link[shard_of(&ctx_pack(o, h))]
+                        .get(&ctx_pack(o, h))
+                        .copied()
+                        .unwrap_or(0);
                     tris.push(Tri {
                         k: lane_key(o - 1, prev),
                         t,
@@ -12390,6 +12624,12 @@ pub mod token_countlm {
         /// The KN next-token distribution given `ctx`, sparse — the read every decode path should use.
         /// Walks the filtration low→high order, extending one rolling hash across the orders.
         pub fn read(&self, ctx: &[u32]) -> Sparse {
+            self.read_t(ctx)
+        }
+
+        /// [`read`](Self::read) over any token width (`u8` bytes or `u32` ids) — the same arithmetic on
+        /// the widened token, so the result is identical for equal token values.
+        fn read_t<T: Copy + Into<u32>>(&self, ctx: &[T]) -> Sparse {
             let mut s = Sparse {
                 scale: 1.0,
                 added: Vec::new(),
@@ -12397,7 +12637,8 @@ pub mod token_countlm {
             let (n, k) = (ctx.len(), self.order);
             let (mut h, mut bp) = (0u64, 1u64);
             for o in 1..=k.min(n) {
-                h = h.wrapping_add((ctx[n - o] as u64).wrapping_mul(bp));
+                let tok: u32 = ctx[n - o].into();
+                h = h.wrapping_add((tok as u64).wrapping_mul(bp));
                 bp = bp.wrapping_mul(B);
                 // Orders below the model's own use the continuation lane (distinct-context counts);
                 // the top order reads the raw distribution.
@@ -12594,6 +12835,21 @@ pub mod token_countlm {
             bits / (tokens.len() - 1).max(1) as f64
         }
 
+        /// Held-out bits per byte of a byte stream — [`bits_per_token`](Self::bits_per_token) without
+        /// widening the stream to `u32` first (a 5 MB test set is 20 MB as `u32`, 5 MB as bytes). Requires
+        /// `vocab >= 256`; bit-identical to `bits_per_token` on the same bytes.
+        pub fn bits_per_byte(&self, bytes: &[u8]) -> f64 {
+            assert!(self.vocab >= 256, "a byte stream needs vocab >= 256");
+            let mut bits = 0.0;
+            for i in 1..bytes.len() {
+                let s = self.read_t(&bytes[i.saturating_sub(self.order)..i]);
+                let p = (self.floor[bytes[i] as usize] * s.scale + s.added_of(u32::from(bytes[i])))
+                    / Self::norm(&s);
+                bits += -p.log2();
+            }
+            bits / (bytes.len() - 1).max(1) as f64
+        }
+
         /// Greedy generation from `seed` for `n` tokens.
         pub fn generate(&self, seed: &[u32], n: usize) -> Vec<u32> {
             let mut out = seed.to_vec();
@@ -12653,6 +12909,210 @@ pub mod token_countlm {
     #[cfg(test)]
     mod tests {
         use super::*;
+
+        // ────────────────────────────────────────────────────────────────────────────────────────
+        // Scaling limits: byte entry point, streaming fold, widened CSR offsets, saturating build,
+        // parallel link/merge. Each is an EXACTNESS claim against the previous path.
+        // ────────────────────────────────────────────────────────────────────────────────────────
+
+        /// Deterministic word-salad "text": enough repetition for real contexts, no external data.
+        #[cfg(test)]
+        fn scaling_text(n: usize, seed: u64) -> Vec<u8> {
+            let words: [&[u8]; 12] = [
+                b"the",
+                b"of",
+                b"and",
+                b"model",
+                b"count",
+                b"fold",
+                b"context",
+                b"zebra",
+                b"<ref>",
+                b"[[link]]",
+                b"quick",
+                b"\xc3\xa9t\xc3\xa9",
+            ];
+            let mut s = seed | 1;
+            let mut out = Vec::with_capacity(n + 16);
+            while out.len() < n {
+                s = s
+                    .wrapping_mul(6364136223846793005)
+                    .wrapping_add(1442695040888963407);
+                out.extend_from_slice(words[(s >> 33) as usize % words.len()]);
+                out.push(if (s >> 20) & 7 == 0 { b'\n' } else { b' ' });
+            }
+            out.truncate(n);
+            out
+        }
+
+        #[cfg(test)]
+        fn state(m: &TokenCountLM) -> ((i64, usize), (usize, u64), u64) {
+            (m.signature(), m.link_signature(), m.link_conflicts())
+        }
+
+        /// The byte entry point and the chunked stream fold build exactly the model the `u32` path builds:
+        /// signature, link signature, conflict count, and held-out bits (bit for bit).
+        #[test]
+        fn byte_fold_and_stream_equal_the_u32_path_bit_for_bit() {
+            let train = scaling_text(60_000, 7);
+            let held = scaling_text(6_000, 99);
+            let train32: Vec<u32> = train.iter().map(|&b| u32::from(b)).collect();
+            let held32: Vec<u32> = held.iter().map(|&b| u32::from(b)).collect();
+            for order in [1usize, 4, 6] {
+                let ranges = [(0usize, 25_000usize), (25_000, 60_000)];
+                let mut old = TokenCountLM::with_capacity(order, 256, train.len());
+                old.fold_ranges_par(&train32, &ranges);
+                let want = state(&old);
+                let want_bits = old.reader().bits_per_token(&held32);
+
+                let mut by = TokenCountLM::with_capacity(order, 256, train.len());
+                by.fold_ranges_par_bytes(&train, &ranges);
+                assert_eq!(state(&by), want, "byte fold, order {order}");
+                let r = by.reader();
+                assert_eq!(r.bits_per_token(&held32).to_bits(), want_bits.to_bits());
+                assert_eq!(
+                    r.bits_per_byte(&held).to_bits(),
+                    want_bits.to_bits(),
+                    "bits_per_byte must equal bits_per_token on the same bytes"
+                );
+
+                // Streaming, including chunks smaller than the order and a 1-byte chunk.
+                for chunk in [1usize, 3, 7, 1000, 4096, 1 << 20] {
+                    let mut st = TokenCountLM::with_capacity(order, 256, 16);
+                    let n = st
+                        .fold_stream(&mut std::io::Cursor::new(&train), &[], u64::MAX, chunk)
+                        .unwrap();
+                    assert_eq!(n, train.len() as u64);
+                    assert_eq!(state(&st), want, "stream chunk {chunk}, order {order}");
+                    assert_eq!(
+                        st.reader().bits_per_byte(&held).to_bits(),
+                        want_bits.to_bits()
+                    );
+                }
+
+                // `limit` stops early: equals folding that prefix.
+                let mut lim = TokenCountLM::with_capacity(order, 256, 16);
+                lim.fold_stream(&mut std::io::Cursor::new(&train), &[], 10_001, 997)
+                    .unwrap();
+                let mut pre = TokenCountLM::with_capacity(order, 256, 16);
+                pre.fold_ranges_par(&train32[..10_001], &[(0, 10_001)]);
+                assert_eq!(state(&lim), state(&pre), "limit, order {order}");
+            }
+        }
+
+        /// A shard that starts mid-corpus, streamed with its `order`-byte prefix, merges back to exactly the
+        /// one-pass fold (what `examples/fold_scale --check-merge` does from a file).
+        #[test]
+        fn streamed_shards_with_prefix_merge_to_the_one_pass_fold() {
+            let train = scaling_text(40_000, 3);
+            let order = 5;
+            let mut whole = TokenCountLM::with_capacity(order, 256, train.len());
+            whole.fold_ranges_par_bytes(&train, &[(0, train.len())]);
+            let mut merged = TokenCountLM::with_capacity(order, 256, 16);
+            let cuts = [0usize, 9_999, 20_000, 31_337, 40_000];
+            for w in cuts.windows(2).rev() {
+                let (s, e) = (w[0], w[1]);
+                let prefix = &train[s.saturating_sub(order)..s];
+                let mut p = TokenCountLM::with_capacity(order, 256, 16);
+                p.fold_stream(
+                    &mut std::io::Cursor::new(&train[s..e]),
+                    prefix,
+                    (e - s) as u64,
+                    777,
+                )
+                .unwrap();
+                merged.merge(&p);
+            }
+            assert_eq!(state(&merged).0, state(&whole).0);
+            assert_eq!(state(&merged).1, state(&whole).1);
+            let held = scaling_text(3_000, 5);
+            assert_eq!(
+                merged.reader().bits_per_byte(&held).to_bits(),
+                whole.reader().bits_per_byte(&held).to_bits()
+            );
+        }
+
+        /// The parallel drain (sharded link table, per-shard joins) is the serial fold: the same counts, the
+        /// same link table and the same conflict count as `fold_range`, which joins one key at a time.
+        #[test]
+        fn parallel_drain_and_merge_equal_the_serial_fold() {
+            let train = scaling_text(30_000, 11);
+            let t32: Vec<u32> = train.iter().map(|&b| u32::from(b)).collect();
+            let order = 6;
+            let mut serial = TokenCountLM::with_capacity(order, 256, t32.len());
+            serial.fold_range(&t32, 0, t32.len());
+            let mut par = TokenCountLM::with_capacity(order, 256, t32.len());
+            par.fold_ranges_par(&t32, &[(0, 12_000), (12_000, t32.len())]);
+            assert_eq!(state(&par), state(&serial));
+            // Merge of per-shard serial folds, in reverse order, via the parallel merge.
+            let mut merged = TokenCountLM::with_capacity(order, 256, 16);
+            for (s, e) in [(20_000usize, 30_000usize), (7_000, 20_000), (0, 7_000)] {
+                let mut p = TokenCountLM::with_capacity(order, 256, 16);
+                p.fold_range(&t32, s, e);
+                merged.merge(&p);
+            }
+            assert_eq!(state(&merged).0, state(&serial).0);
+            assert_eq!(state(&merged).1, state(&serial).1);
+            assert_eq!(merged.link_conflicts(), 0);
+            let held: Vec<u32> = scaling_text(2_000, 17)
+                .iter()
+                .map(|&b| u32::from(b))
+                .collect();
+            assert_eq!(
+                merged.reader().bits_per_token(&held).to_bits(),
+                serial.reader().bits_per_token(&held).to_bits()
+            );
+        }
+
+        /// Duplicate `(context, token)` contributions sum in `i64` and saturate once; the old `i32` sum wrapped.
+        #[test]
+        fn lane_build_saturates_instead_of_overflowing() {
+            let t = |k, t, c| Tri { k, t, c };
+            let lane = Lane::build(vec![
+                t(7, 1, i32::MAX),
+                t(7, 1, i32::MAX),
+                t(7, 1, 5),
+                t(7, 2, 3),
+                t(9, 1, 1),
+            ]);
+            assert_eq!(lane.get(7), Some(&[(1u32, i32::MAX), (2u32, 3)][..]));
+            assert_eq!(lane.get(9), Some(&[(1u32, 1)][..]));
+            assert_eq!(lane.get(8), None);
+        }
+
+        /// `into_reader` (frees the tables while freezing) reads exactly as `reader` does.
+        #[test]
+        fn into_reader_equals_reader_bit_for_bit() {
+            let train = scaling_text(50_000, 21);
+            let held = scaling_text(5_000, 23);
+            for order in [1usize, 3, 6] {
+                let mut lm = TokenCountLM::with_capacity(order, 256, 16);
+                lm.fold_ranges_par_bytes(&train, &[(0, train.len())]);
+                let want = lm.reader();
+                let want_bits = want.bits_per_byte(&held);
+                let want_size = want.size_bytes();
+                let got = lm.into_reader();
+                assert_eq!(got.bits_per_byte(&held).to_bits(), want_bits.to_bits());
+                assert_eq!(got.size_bytes(), want_size, "order {order}");
+            }
+        }
+        /// CSR spans pack into one `u64` with offsets far past `u32::MAX` (4.29e9) and round-trip.
+        #[test]
+        fn csr_span_offsets_exceed_u32() {
+            for start in [
+                0u64,
+                1,
+                u32::MAX as u64,
+                u32::MAX as u64 + 1,
+                5_000_000_000,
+                (1u64 << 45) - 1,
+            ] {
+                for len in [0u64, 1, 255, (1 << LEN_BITS) - 1] {
+                    let (s, l) = unpack_span(pack_span(start, len));
+                    assert_eq!((s as u64, l as u64), (start, len));
+                }
+            }
+        }
 
         // ────────────────────────────────────────────────────────────────────────────────────────
         // Residue: `Table::add` is the ℤ-group op, so it KEEPS a key whose running total returns to
