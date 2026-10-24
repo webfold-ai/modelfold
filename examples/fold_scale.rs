@@ -116,7 +116,7 @@ fn main() {
 
     if model == "byte" {
         let train = read_bytes(&mut f, 0, bytes);
-        byte_model(&train, &held, order, bytes, held_bytes);
+        byte_model(&train, &held, order, bytes, held_bytes, freeze == "borrow");
         return;
     }
 
@@ -226,18 +226,29 @@ fn chunk_ranges(n: usize) -> Vec<(usize, usize)> {
 }
 
 /// The byte-level `CountLM` (src/countlm.rs) on the same split, for the memory comparison.
-fn byte_model(train: &[u8], held: &[u8], order: usize, bytes: usize, held_bytes: usize) {
+fn byte_model(
+    train: &[u8],
+    held: &[u8],
+    order: usize,
+    bytes: usize,
+    held_bytes: usize,
+    borrow: bool,
+) {
     let t0 = Instant::now();
     let mut lm = CountLM::with_capacity(order, train.len());
     lm.fold(train);
     let train_seconds = t0.elapsed().as_secs_f64();
     let rss_after_fold_kb = proc_status_kb("VmHWM:");
+    let entries = lm.signature().1;
     let t1 = Instant::now();
-    let reader = lm.reader();
+    let reader = if borrow {
+        lm.reader()
+    } else {
+        lm.into_reader()
+    };
     let freeze_seconds = t1.elapsed().as_secs_f64();
     let bits_per_byte = reader.bits_per_byte(held);
     let table_bytes = reader.size_bytes();
-    let (_, entries) = lm.signature();
     let peak_rss_kb = proc_status_kb("VmHWM:");
     let bytes_per_input_byte = table_bytes as f64 / bytes as f64;
     println!(

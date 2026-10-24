@@ -419,6 +419,76 @@ impl CountLM {
         Ok(lm)
     }
 
+    /// [`CountLM::reader`] that consumes the model: the count table is dropped BEFORE the two lanes are
+    /// sorted into CSR, so the sort scratch and the lanes never coexist with it. Both row sets are
+    /// gathered in one pass (after a counting pass sizes them exactly), then `flat` is freed. The reader
+    /// is the same one `reader()` returns — same filter, same rows, `Lane::build` sorts — only the
+    /// high-water mark moves.
+    pub fn into_reader(self) -> Reader {
+        self.into_reader_with(kn_clamp_fix())
+    }
+
+    /// [`CountLM::into_reader`] with the discount repair chosen explicitly (see [`CountLM::reader_with`]).
+    pub fn into_reader_with(self, fix: bool) -> Reader {
+        let mut uni = [0u64; 256];
+        let (mut n1, mut n2, mut n3, mut n4) = (0u64, 0u64, 0u64, 0u64);
+        let (mut n_dist, mut n_cont) = (0usize, 0usize);
+        // Same residue filter as `reader_with` (`c <= 0` is not an observation); see there.
+        for (&(o, _p, b), &c) in self.flat.iter() {
+            if c <= 0 {
+                continue;
+            }
+            match c {
+                1 => n1 += 1,
+                2 => n2 += 1,
+                3 => n3 += 1,
+                4 => n4 += 1,
+                _ => {}
+            }
+            if o == 1 {
+                uni[b as usize] += 1;
+            }
+            n_dist += 1;
+            n_cont += usize::from(o > 1 && (o as usize) <= KN_MAX);
+        }
+        let mut dist_rows: Vec<Tri> = Vec::with_capacity(n_dist);
+        let mut cont_rows: Vec<Tri> = Vec::with_capacity(n_cont);
+        for (&(o, p, b), &c) in self.flat.iter() {
+            if c <= 0 {
+                continue;
+            }
+            dist_rows.push(Tri {
+                p,
+                c: i32::try_from(c).unwrap_or(i32::MAX),
+                b,
+                o,
+            });
+            if o > 1 && (o as usize) <= KN_MAX {
+                cont_rows.push(Tri {
+                    p: drop_oldest(p, o),
+                    c: 1,
+                    b,
+                    o: o - 1,
+                });
+            }
+        }
+        let (order, canon) = (self.order, self.canon);
+        drop(self);
+        let dist = Lane::build(dist_rows);
+        let cont = Lane::build(cont_rows);
+        let tot: u64 = uni.iter().sum();
+        let denom = (tot + 256) as f64;
+        let floor = std::array::from_fn(|j| (uni[j] + 1) as f64 / denom);
+        Reader {
+            dist,
+            cont,
+            floor,
+            d: kn_discounts_cg(n1, n2, n3, n4, fix),
+            order,
+            canon,
+        }
+    }
+
     /// Freeze into a [`Reader`]: regroup the counts into per-context distributions + the KN
     /// continuation lanes + discounts (one pass). Reading is separated from training (SOLID).
     pub fn reader(&self) -> Reader {
@@ -1147,6 +1217,30 @@ mod tests {
         let mut b = CountLM::new(4);
         b.fold(b"abracadabra");
         a.unfold(&b);
+    }
+
+    /// `into_reader` (drops the table before the lanes are sorted) reads exactly as `reader` does.
+    #[test]
+    fn into_reader_equals_reader_bit_for_bit() {
+        let text = b"the quick brown fox jumps over the lazy dog; the quick brown fox naps. \
+                     the lazy dog barks at the quick brown fox again and again.";
+        for order in [1usize, 3, 6, 10] {
+            let mut lm = CountLM::new(order);
+            lm.fold(text);
+            lm.fold(&text[7..]);
+            let want = lm.reader();
+            let ctxs: Vec<&[u8]> = vec![b"th", b"the q", b"fox ", b"zzz", b"", b"quick brow"];
+            let want_d: Vec<[f64; 256]> = ctxs.iter().map(|c| want.dist(c)).collect();
+            let want_b = want.bits_per_byte(text);
+            let want_size = want.size_bytes();
+            let got = lm.into_reader();
+            for (c, w) in ctxs.iter().zip(&want_d) {
+                let g = got.dist(c);
+                assert!(g.iter().zip(w).all(|(a, b)| a.to_bits() == b.to_bits()));
+            }
+            assert_eq!(got.bits_per_byte(text).to_bits(), want_b.to_bits());
+            assert_eq!(got.size_bytes(), want_size);
+        }
     }
 
     /// A count past i32::MAX saturates in the frozen read instead of wrapping to a negative.
