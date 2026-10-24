@@ -789,6 +789,10 @@ fn main() {
     let mut out_h = vec![header.to_string()];
     let mut out_lf = vec![header.to_string()];
     let mut timings: Vec<String> = Vec::new();
+    let mut out_fixed: Vec<String> = vec![
+        "| Model | macro P | macro R | macro F1 | micro F1 | weighted F1 |".to_string(),
+        "|---|---|---|---|---|---|".to_string(),
+    ];
     let score_all = |m: &Scorer, s: &Split, rng: &mut Rng| -> Vec<[f64; R]> {
         (0..s.y.len()).map(|i| m(s, i, rng)).collect()
     };
@@ -867,6 +871,11 @@ fn main() {
         let label = format!("**{model} (ours)**");
         out_h.push(row(&evaluate(&st, &test.y, &tune(&sh, &val_h.y)), &label));
         out_lf.push(row(&evaluate(&st, &test.y, &tune(&sl, &val_lf.y)), &label));
+        let tm = torch_report(&st, &test.y);
+        out_fixed.push(format!(
+            "| {model} | {:.2} | {:.2} | {:.2} | {:.2} | {:.2} |",
+            100.0 * tm[0], 100.0 * tm[1], 100.0 * tm[2], 100.0 * tm[3], 100.0 * tm[4]
+        ));
         timings.push(format!(
             "| {model} | {} | {train_s:.1} | {infer_s:.2} |",
             xf[0].len()
@@ -891,6 +900,10 @@ fn main() {
     println!(
         "## Thresholds tuned leak-free (held-out train-window pairs, nothing after {c_te})\n\n{}\n",
         out_lf.join("\n")
+    );
+    println!(
+        "## Fixed 0.5 threshold, torchmetrics semantics (probabilities only; linear heads are unbounded, read nDCG/AUPRC for those)\n\n{}\n",
+        out_fixed.join("\n")
     );
     println!("## Cost (CPU, this host)\n\n| model | features | train s | test inference s |\n|---|---|---|---|\n{}\n", timings.join("\n"));
     println!(
