@@ -16,19 +16,20 @@
 //! Input: a split directory written by `hakken_split` (cut-offs, windows and folds are fixed
 //! there; this binary only subsamples the fit fold). Usage:
 //!   cargo run --release --example hakken_tkg -- SPLIT_DIR [n_train=400000] [rounds=150] [seed=1] [models=gbm]
-//!   models: comma list of gbm, ridge, rff (random tanh lift + ridge) and their `_spec` variants
-//!   (`_spec` adds spectral pair features)
+//!   models: comma list of gbm, ridge, rff/rff64, optionally suffixed `_spec`, `_coocspec`, `_mesh`, and `_fe`
+//!   `_fe` selects lambda by exact linear-Gaussian variational free energy from accumulated train stats
 
 #[path = "hakken/common.rs"]
 mod common;
 
 use common::{R, RELS};
+use hashtrinity::Table;
 use modelfold::boost::{apply_quantile_edges, fit_quantile_edges, train_gbm, GbmModel, Loss};
+use modelfold::foldtrain::{chol_solve, cholesky};
 use modelfold::{Coupling, FoldTrainer, RandomLayer};
 use rayon::prelude::*;
-use hashtrinity::Table;
+use std::io::{BufRead, BufReader};
 use std::time::Instant;
-
 
 /// Per unordered pair: first year each relation was seen, and per-cut-off support counts.
 #[derive(Clone, Copy, Default)]
@@ -67,7 +68,13 @@ struct Snapshot {
     nprof: Vec<[f32; R]>,
 }
 
-fn snapshot(pairs: &[(u32, u32)], recs: &[PairRec], n_ent: usize, cut: u16, test: bool) -> Snapshot {
+fn snapshot(
+    pairs: &[(u32, u32)],
+    recs: &[PairRec],
+    n_ent: usize,
+    cut: u16,
+    test: bool,
+) -> Snapshot {
     let cnt = |p: &PairRec| if test { p.cnt_te } else { p.cnt_tr };
     let mut deg = vec![0u32; n_ent];
     let mut recent = vec![0u32; n_ent];
@@ -77,7 +84,13 @@ fn snapshot(pairs: &[(u32, u32)], recs: &[PairRec], n_ent: usize, cut: u16, test
         if c.iter().all(|&x| x == 0) {
             continue;
         }
-        let first = p.first.iter().filter(|&&y| y > 0).min().copied().unwrap_or(0);
+        let first = p
+            .first
+            .iter()
+            .filter(|&&y| y > 0)
+            .min()
+            .copied()
+            .unwrap_or(0);
         for e in [a, b] {
             deg[e as usize] += 1;
             if first + 3 > cut {
@@ -112,7 +125,9 @@ fn snapshot(pairs: &[(u32, u32)], recs: &[PairRec], n_ent: usize, cut: u16, test
         }
     }
     // Sort each row by neighbour id so pair intersection is a binary-search probe.
-    let rows: Vec<(usize, usize)> = (0..n_ent).map(|e| (off[e] as usize, off[e + 1] as usize)).collect();
+    let rows: Vec<(usize, usize)> = (0..n_ent)
+        .map(|e| (off[e] as usize, off[e + 1] as usize))
+        .collect();
     let mut pairs_nm: Vec<(u32, u16)> = nbr.iter().copied().zip(mask.iter().copied()).collect();
     {
         let mut rest: &mut [(u32, u16)] = &mut pairs_nm;
@@ -125,7 +140,9 @@ fn snapshot(pairs: &[(u32, u32)], recs: &[PairRec], n_ent: usize, cut: u16, test
             rest = tail;
             consumed = e;
         }
-        slices.par_iter_mut().for_each(|s| s.sort_unstable_by_key(|x| x.0));
+        slices
+            .par_iter_mut()
+            .for_each(|s| s.sort_unstable_by_key(|x| x.0));
     }
     for (i, (n, m)) in pairs_nm.into_iter().enumerate() {
         nbr[i] = n;
@@ -150,7 +167,15 @@ fn snapshot(pairs: &[(u32, u32)], recs: &[PairRec], n_ent: usize, cut: u16, test
             acc
         })
         .collect();
-    Snapshot { off, nbr, mask, deg, recent, prof, nprof }
+    Snapshot {
+        off,
+        nbr,
+        mask,
+        deg,
+        recent,
+        prof,
+        nprof,
+    }
 }
 
 const NF: usize = R + 3 + 3 + 5 + 2 * R + 3 + R + 2 * R;
@@ -158,7 +183,15 @@ const NF: usize = R + 3 + 3 + 5 + 2 * R + 3 + R + 2 * R;
 const TWO_HOP_OFF: usize = NF - 3 * R;
 
 /// Pair features at a cut-off — every value is a fold over the `<= cut` snapshot only.
-fn features(s: &Snapshot, types: &[u8], a: u32, b: u32, p: &PairRec, cut: u16, test: bool) -> [f64; NF] {
+fn features(
+    s: &Snapshot,
+    types: &[u8],
+    a: u32,
+    b: u32,
+    p: &PairRec,
+    cut: u16,
+    test: bool,
+) -> [f64; NF] {
     let mut f = [f64::NAN; NF];
     let c = if test { p.cnt_te } else { p.cnt_tr };
     let last = if test { p.last_te } else { p.last_tr };
@@ -174,8 +207,16 @@ fn features(s: &Snapshot, types: &[u8], a: u32, b: u32, p: &PairRec, cut: u16, t
         }
     }
     f[k] = nh;
-    f[k + 1] = if first_known == u16::MAX { f64::NAN } else { f64::from(cut - first_known) };
-    f[k + 2] = if last == 0 { f64::NAN } else { f64::from(cut - last) };
+    f[k + 1] = if first_known == u16::MAX {
+        f64::NAN
+    } else {
+        f64::from(cut - first_known)
+    };
+    f[k + 2] = if last == 0 {
+        f64::NAN
+    } else {
+        f64::from(cut - last)
+    };
     k += 3;
     let (ta, tb) = (types[a as usize], types[b as usize]);
     f[k] = f64::from(ta);
@@ -191,7 +232,11 @@ fn features(s: &Snapshot, types: &[u8], a: u32, b: u32, p: &PairRec, cut: u16, t
     k += 5;
     for (e, d) in [(a, da), (b, db)] {
         for r in 0..R {
-            f[k] = if d == 0 { f64::NAN } else { f64::from(s.prof[e as usize][r]) / f64::from(d) };
+            f[k] = if d == 0 {
+                f64::NAN
+            } else {
+                f64::from(s.prof[e as usize][r]) / f64::from(d)
+            };
             k += 1;
         }
     }
@@ -202,7 +247,11 @@ fn features(s: &Snapshot, types: &[u8], a: u32, b: u32, p: &PairRec, cut: u16, t
     };
     let (ra, ma) = row(a);
     let (rb, mb) = row(b);
-    let (short, smask, long, lmask) = if ra.len() <= rb.len() { (ra, ma, rb, mb) } else { (rb, mb, ra, ma) };
+    let (short, smask, long, lmask) = if ra.len() <= rb.len() {
+        (ra, ma, rb, mb)
+    } else {
+        (rb, mb, ra, ma)
+    };
     let (mut cn, mut aa, mut ra_idx) = (0.0, 0.0, 0.0);
     let mut two_hop = [0u32; R];
     for (i, &x) in short.iter().enumerate() {
@@ -229,7 +278,11 @@ fn features(s: &Snapshot, types: &[u8], a: u32, b: u32, p: &PairRec, cut: u16, t
     }
     for (e, d) in [(a, da), (b, db)] {
         for r in 0..R {
-            f[k] = if d == 0 { f64::NAN } else { f64::from(s.nprof[e as usize][r]) };
+            f[k] = if d == 0 {
+                f64::NAN
+            } else {
+                f64::from(s.nprof[e as usize][r])
+            };
             k += 1;
         }
     }
@@ -243,7 +296,16 @@ struct Split {
     tp: Vec<usize>,
 }
 
-fn build_split(idx: &[usize], pairs: &[(u32, u32)], recs: &[PairRec], types: &[u8], snap: &Snapshot, cut: u16, h: u16, test: bool) -> Split {
+fn build_split(
+    idx: &[usize],
+    pairs: &[(u32, u32)],
+    recs: &[PairRec],
+    types: &[u8],
+    snap: &Snapshot,
+    cut: u16,
+    h: u16,
+    test: bool,
+) -> Split {
     let rows: Vec<([f64; NF], [bool; R], usize)> = idx
         .par_iter()
         .map(|&i| {
@@ -254,7 +316,11 @@ fn build_split(idx: &[usize], pairs: &[(u32, u32)], recs: &[PairRec], types: &[u
             (features(snap, types, a, b, p, cut, test), y, tp)
         })
         .collect();
-    let mut s = Split { x: Vec::with_capacity(rows.len()), y: Vec::with_capacity(rows.len()), tp: Vec::with_capacity(rows.len()) };
+    let mut s = Split {
+        x: Vec::with_capacity(rows.len()),
+        y: Vec::with_capacity(rows.len()),
+        tp: Vec::with_capacity(rows.len()),
+    };
     for (x, y, tp) in rows {
         s.x.push(x);
         s.y.push(y);
@@ -321,8 +387,16 @@ struct Report {
 
 fn prf(tp: f64, fp: f64, fneg: f64) -> (f64, f64, f64) {
     let p = if tp + fp > 0.0 { tp / (tp + fp) } else { 0.0 };
-    let r = if tp + fneg > 0.0 { tp / (tp + fneg) } else { 0.0 };
-    let f = if p + r > 0.0 { 2.0 * p * r / (p + r) } else { 0.0 };
+    let r = if tp + fneg > 0.0 {
+        tp / (tp + fneg)
+    } else {
+        0.0
+    };
+    let f = if p + r > 0.0 {
+        2.0 * p * r / (p + r)
+    } else {
+        0.0
+    };
     (p, r, f)
 }
 
@@ -330,7 +404,9 @@ fn prf(tp: f64, fp: f64, fneg: f64) -> (f64, f64, f64) {
 fn evaluate(sc: &[[f64; R]], y: &[[bool; R]], thr: &[f64; R]) -> Report {
     let n = y.len();
     let mut rep = Report::default();
-    let support: Vec<f64> = (0..R).map(|r| y.iter().filter(|v| v[r]).count() as f64).collect();
+    let support: Vec<f64> = (0..R)
+        .map(|r| y.iter().filter(|v| v[r]).count() as f64)
+        .collect();
     let tot: f64 = support.iter().sum();
     let live: Vec<usize> = (0..R).filter(|&r| support[r] > 0.0).collect();
     let nl = live.len() as f64;
@@ -367,8 +443,13 @@ fn evaluate(sc: &[[f64; R]], y: &[[bool; R]], thr: &[f64; R]) -> Report {
         let npos = y[i].iter().filter(|&&v| v).count();
         let mut acc = 0.0;
         for &k in &ks {
-            let dcg: f64 = (0..k).filter(|&j| y[i][o[j]]).map(|j| 1.0 / ((j + 2) as f64).log2()).sum();
-            let idcg: f64 = (0..k.min(npos)).map(|j| 1.0 / ((j + 2) as f64).log2()).sum();
+            let dcg: f64 = (0..k)
+                .filter(|&j| y[i][o[j]])
+                .map(|j| 1.0 / ((j + 2) as f64).log2())
+                .sum();
+            let idcg: f64 = (0..k.min(npos))
+                .map(|j| 1.0 / ((j + 2) as f64).log2())
+                .sum();
             acc += if idcg > 0.0 { dcg / idcg } else { 0.0 };
         }
         ndcg += acc / ks.len() as f64;
@@ -421,12 +502,16 @@ fn row(rep: &Report, name: &str) -> String {
 fn main() {
     let t0 = Instant::now();
     let args: Vec<String> = std::env::args().collect();
-    let dir = std::path::PathBuf::from(args.get(1).expect("argv[1]: split directory written by hakken_split"));
+    let dir = std::path::PathBuf::from(
+        args.get(1)
+            .expect("argv[1]: split directory written by hakken_split"),
+    );
     let arg = |i: usize, d: u64| args.get(i).map_or(d, |s| s.parse().expect("numeric arg"));
     let n_train = arg(2, 400_000) as usize;
     let rounds = arg(3, 150) as u32;
     let seed = arg(4, 1);
-    let man = |k: &str| common::manifest_get(&dir, k).unwrap_or_else(|| panic!("manifest: missing {k}"));
+    let man =
+        |k: &str| common::manifest_get(&dir, k).unwrap_or_else(|| panic!("manifest: missing {k}"));
     let c_te: u16 = man("c_test").parse().unwrap();
     let c_tr: u16 = man("c_train").parse().unwrap();
     let h: u16 = man("horizon").parse().unwrap();
@@ -443,7 +528,11 @@ fn main() {
     let mut pair_ix: Table<u64, u32> = Table::new();
     for t in &tkg {
         if pairs.last() != Some(&(t.a, t.b)) {
-            pair_ix.insert_with((u64::from(t.a) << 32) | u64::from(t.b), pairs.len() as u32, |old, _| old);
+            pair_ix.insert_with(
+                (u64::from(t.a) << 32) | u64::from(t.b),
+                pairs.len() as u32,
+                |old, _| old,
+            );
             pairs.push((t.a, t.b));
             recs.push(PairRec::default());
         }
@@ -463,21 +552,43 @@ fn main() {
         }
     }
     drop(tkg);
-    eprintln!("split {}: {} entities, {} pairs, windows ({c_tr},{c_te}] / ({c_te},{}] ({:.1}s)", dir.display(), n_ent, pairs.len(), c_te + h, t0.elapsed().as_secs_f64());
+    eprintln!(
+        "split {}: {} entities, {} pairs, windows ({c_tr},{c_te}] / ({c_te},{}] ({:.1}s)",
+        dir.display(),
+        n_ent,
+        pairs.len(),
+        c_te + h,
+        t0.elapsed().as_secs_f64()
+    );
 
     // ── Folds from the split files; the model only subsamples within them ──
     let lookup = |w: &common::WindowPair, c: u16| -> usize {
-        let i = *pair_ix.get(&((u64::from(w.a) << 32) | u64::from(w.b))).expect("window pair missing from tkg.tsv") as usize;
+        let i = *pair_ix
+            .get(&((u64::from(w.a) << 32) | u64::from(w.b)))
+            .expect("window pair missing from tkg.tsv") as usize;
         let mask = (0..R).fold(0u16, |m, r| {
             let y = recs[i].first[r];
-            if y > c && y <= c + h { m | 1 << r } else { m }
+            if y > c && y <= c + h {
+                m | 1 << r
+            } else {
+                m
+            }
         });
-        assert_eq!(mask, w.mask, "split file disagrees with tkg.tsv for pair ({}, {})", w.a, w.b);
+        assert_eq!(
+            mask, w.mask,
+            "split file disagrees with tkg.tsv for pair ({}, {})",
+            w.a, w.b
+        );
         i
     };
     let train_w = common::read_window(&dir, "train_window.tsv");
     let test_w = common::read_window(&dir, "test_window.tsv");
-    let pick = |w: &[common::WindowPair], c: u16, fold: u8| -> Vec<usize> { w.iter().filter(|p| p.fold == fold).map(|p| lookup(p, c)).collect() };
+    let pick = |w: &[common::WindowPair], c: u16, fold: u8| -> Vec<usize> {
+        w.iter()
+            .filter(|p| p.fold == fold)
+            .map(|p| lookup(p, c))
+            .collect()
+    };
     let mut rng = Rng(0x9e37_79b9_7f4a_7c15 ^ seed);
     let shuffle = |v: &mut Vec<usize>, rng: &mut Rng| {
         for i in (1..v.len()).rev() {
@@ -503,11 +614,19 @@ fn main() {
     let val_h = build_split(&val_h_idx, &pairs, &recs, &types, &snap_te, c_te, h, true);
     let test = build_split(&test_idx, &pairs, &recs, &types, &snap_te, c_te, h, true);
     drop(snap_te);
-    eprintln!("features: fit {} / val_lf {} / val_hakken {} / test {} ({:.1}s)", fit.y.len(), val_lf.y.len(), val_h.y.len(), test.y.len(), t0.elapsed().as_secs_f64());
+    eprintln!(
+        "features: fit {} / val_lf {} / val_hakken {} / test {} ({:.1}s)",
+        fit.y.len(),
+        val_lf.y.len(),
+        val_h.y.len(),
+        test.y.len(),
+        t0.elapsed().as_secs_f64()
+    );
 
     // ── Baselines (all fit on the train window only) ──
     let nf = fit.y.len() as f64;
-    let prior: [f64; R] = std::array::from_fn(|r| fit.y.iter().filter(|v| v[r]).count() as f64 / nf);
+    let prior: [f64; R] =
+        std::array::from_fn(|r| fit.y.iter().filter(|v| v[r]).count() as f64 / nf);
     let mut tp_cnt = vec![[0.0f64; R]; 64];
     let mut tp_n = vec![0.0f64; 64];
     for (y, &tp) in fit.y.iter().zip(&fit.tp) {
@@ -524,58 +643,132 @@ fn main() {
 
     type Scorer<'a> = Box<dyn Fn(&Split, usize, &mut Rng) -> [f64; R] + 'a>;
     let mut methods: Vec<(&str, Scorer)> = vec![
-        ("Random", Box::new(|_, _, rng| std::array::from_fn(|_| rng.unit()))),
+        (
+            "Random",
+            Box::new(|_, _, rng| std::array::from_fn(|_| rng.unit())),
+        ),
         ("Label prior (global)", Box::new(|_, _, _| prior)),
-        ("Label prior (type pair)", Box::new(|s, i, _| std::array::from_fn(|r| tp_prior(s.tp[i], r)))),
+        (
+            "Label prior (type pair)",
+            Box::new(|s, i, _| std::array::from_fn(|r| tp_prior(s.tp[i], r))),
+        ),
         (
             "Entity label profiles + type prior",
             Box::new(|s, i, _| {
                 std::array::from_fn(|r| {
                     let ps = s.x[i][prof_off + r];
                     let po = s.x[i][prof_off + R + r];
-                    tp_prior(s.tp[i], r) + if ps.is_nan() { 0.0 } else { ps } + if po.is_nan() { 0.0 } else { po }
+                    tp_prior(s.tp[i], r)
+                        + if ps.is_nan() { 0.0 } else { ps }
+                        + if po.is_nan() { 0.0 } else { po }
                 })
             }),
         ),
         (
             "Rule: per-label 2-hop CN + PA",
-            Box::new(|s, i, _| std::array::from_fn(|r| s.x[i][two_hop_off + r] + 1e-3 * s.x[i][prof_off - 1])),
+            Box::new(|s, i, _| {
+                std::array::from_fn(|r| s.x[i][two_hop_off + r] + 1e-3 * s.x[i][prof_off - 1])
+            }),
         ),
     ];
 
     // ── Model registry: every model reads the same splits and is scored by the same scorer ──
-    let wanted: Vec<String> = args.get(5).map_or("gbm".to_string(), String::clone).split(',').map(str::to_string).collect();
-    let need_spec = wanted.iter().any(|m| m.ends_with("_spec"));
+    let wanted: Vec<String> = args
+        .get(5)
+        .map_or("gbm".to_string(), String::clone)
+        .split(',')
+        .map(str::to_string)
+        .collect();
+    let need_cooc_spec = wanted.iter().any(|m| m.contains("_coocspec"));
+    let need_spec = wanted
+        .iter()
+        .any(|m| m.contains("_spec") && !m.contains("_coocspec"));
     let spec_r = 16usize;
-    // Spectral pair lift at each cut-off (closed-form stand-in for the per-snapshot GNN encoder).
+    // Relation-graph spectral face and independently sourced paper co-mention face.
     let (spec_tr, spec_te) = if need_spec {
         let t = Instant::now();
         let e_tr = spectral_embed(&pairs, &recs, n_ent, false, spec_r, 25);
         let e_te = spectral_embed(&pairs, &recs, n_ent, true, spec_r, 25);
-        eprintln!("spectral: r={spec_r}, cone train {:.4} / test {:.4} ({:.1}s)", e_tr.1, e_te.1, t.elapsed().as_secs_f64());
+        eprintln!(
+            "relation spectral: r={spec_r}, cone train {:.4} / test {:.4} ({:.1}s)",
+            e_tr.1,
+            e_te.1,
+            t.elapsed().as_secs_f64()
+        );
         (Some(e_tr.0), Some(e_te.0))
     } else {
         (None, None)
     };
-    let with_spec = |s: &Split, idx: &[usize], emb: &Option<Vec<f32>>| -> Vec<Vec<f64>> {
+    let (cooc_tr, cooc_te) = if need_cooc_spec {
+        let train_path = std::env::var("HAKKEN_COOCCUR_TRAIN")
+            .expect("set HAKKEN_COOCCUR_TRAIN to <= train-cutoff edge TSV");
+        let test_path = std::env::var("HAKKEN_COOCCUR_TEST")
+            .expect("set HAKKEN_COOCCUR_TEST to <= test-cutoff edge TSV");
+        let t = Instant::now();
+        let e_tr = spectral_embed_from_tsv(&train_path, n_ent, spec_r, 25);
+        let e_te = spectral_embed_from_tsv(&test_path, n_ent, spec_r, 25);
+        eprintln!(
+            "paper co-mention spectral: r={spec_r}, cone train {:.4} / test {:.4} ({:.1}s)",
+            e_tr.1,
+            e_te.1,
+            t.elapsed().as_secs_f64()
+        );
+        (Some(e_tr.0), Some(e_te.0))
+    } else {
+        (None, None)
+    };
+    let mesh_table = if wanted.iter().any(|m| m.contains("_mesh") || m.contains("_onto")) {
+        let path = std::env::var("HAKKEN_MESH_TSV")
+            .expect("set HAKKEN_MESH_TSV to the MeSH tree lookup TSV");
+        Some(read_mesh_features(&dir, &path, n_ent))
+    } else {
+        None
+    };
+    let (onto_ix, onto_tr, onto_te) = if wanted.iter().any(|m| m.contains("_onto")) {
+        let t = Instant::now();
+        let ix = build_onto_index(&dir, mesh_table.as_ref().expect("mesh table"), n_ent);
+        let tr = build_onto_cut(&ix, &pairs, &recs, n_ent, false);
+        let te = build_onto_cut(&ix, &pairs, &recs, n_ent, true);
+        eprintln!("onto: per-cut statistics built ({:.1}s), pair feature width {ONTO_DIM}", t.elapsed().as_secs_f64());
+        (Some(ix), Some(tr), Some(te))
+    } else {
+        (None, None, None)
+    };
+    let with_features = |s: &Split,
+                         idx: &[usize],
+                         emb: &Option<Vec<f32>>,
+                         use_spec: bool,
+                         use_mesh: bool,
+                         onto: Option<&OntoCut>|
+     -> Vec<Vec<f64>> {
         s.x.iter()
             .zip(idx)
             .map(|(x, &i)| {
                 let mut v = x.to_vec();
-                if let Some(e) = emb {
-                    v.extend(spectral_pair(e, spec_r, pairs[i].0, pairs[i].1));
+                if let (Some(cut), Some(ix)) = (onto, onto_ix.as_ref()) {
+                    v.extend(onto_pair(ix, cut, pairs[i].0, pairs[i].1));
+                }
+                if use_spec {
+                    if let Some(e) = emb {
+                        v.extend(spectral_pair(e, spec_r, pairs[i].0, pairs[i].1));
+                    }
+                }
+                if use_mesh {
+                    let m = mesh_table.as_ref().expect("mesh table was loaded");
+                    v.extend(mesh_pair(m, pairs[i].0, pairs[i].1));
                 }
                 v
             })
             .collect()
     };
-    let plain = |s: &Split| -> Vec<Vec<f64>> { s.x.iter().map(|x| x.to_vec()).collect() };
 
     let header = "| Method | macro P | macro R | macro F1 | w P | w R | w F1 | nDCG_mean | top1 mF1 | top3 mF1 | top5 mF1 | macro AUPRC |\n|---|---|---|---|---|---|---|---|---|---|---|---|";
     let mut out_h = vec![header.to_string()];
     let mut out_lf = vec![header.to_string()];
     let mut timings: Vec<String> = Vec::new();
-    let score_all = |m: &Scorer, s: &Split, rng: &mut Rng| -> Vec<[f64; R]> { (0..s.y.len()).map(|i| m(s, i, rng)).collect() };
+    let score_all = |m: &Scorer, s: &Split, rng: &mut Rng| -> Vec<[f64; R]> {
+        (0..s.y.len()).map(|i| m(s, i, rng)).collect()
+    };
     for (name, m) in methods.drain(..) {
         let mut rng_m = Rng(0x2545_f491_4f6c_dd1d ^ seed);
         let st = score_all(&m, &test, &mut rng_m);
@@ -586,23 +779,38 @@ fn main() {
     }
 
     for model in &wanted {
-        let spec = model.ends_with("_spec");
-        let (xf, xl, xh, xt) = if spec {
-            (
-                with_spec(&fit, &fit_idx, &spec_tr),
-                with_spec(&val_lf, &val_lf_idx, &spec_tr),
-                with_spec(&val_h, &val_h_idx, &spec_te),
-                with_spec(&test, &test_idx, &spec_te),
-            )
+        let cooc_spec = model.contains("_coocspec");
+        let spec = model.contains("_spec") || cooc_spec;
+        let mesh = model.contains("_mesh");
+        let free_energy = model.contains("_fe");
+        let onto = model.contains("_onto");
+        let base = model
+            .replace("_coocspec", "")
+            .replace("_spec", "")
+            .replace("_mesh", "")
+            .replace("_onto", "")
+            .replace("_fe", "");
+        let (emb_tr, emb_te) = if cooc_spec {
+            (&cooc_tr, &cooc_te)
         } else {
-            (plain(&fit), plain(&val_lf), plain(&val_h), plain(&test))
+            (&spec_tr, &spec_te)
         };
+        let (ot, oe) = if onto { (onto_tr.as_ref(), onto_te.as_ref()) } else { (None, None) };
+        let (xf, xl, xh, xt) = (
+            with_features(&fit, &fit_idx, emb_tr, spec, mesh, ot),
+            with_features(&val_lf, &val_lf_idx, emb_tr, spec, mesh, ot),
+            with_features(&val_h, &val_h_idx, emb_te, spec, mesh, oe),
+            with_features(&test, &test_idx, emb_te, spec, mesh, oe),
+        );
         let t_fit = Instant::now();
-        let scorer: Box<dyn Fn(&[Vec<f64>]) -> Vec<[f64; R]>> = match model.trim_end_matches("_spec") {
+        let scorer: Box<dyn Fn(&[Vec<f64>]) -> Vec<[f64; R]>> = match base.as_str() {
             "gbm" => Box::new(fit_gbm(&xf, &fit.y, rounds)),
-            "ridge" => Box::new(fit_ridge(&xf, &fit.y, 1.0, 0)),
-            "rff" => Box::new(fit_ridge(&xf, &fit.y, 1.0, 1024)),
-            other => panic!("unknown model {other} (known: gbm, ridge, rff, and *_spec of each)"),
+            "ridge" => Box::new(fit_ridge(&xf, &fit.y, 1.0, 0, free_energy)),
+            "rff" => Box::new(fit_ridge(&xf, &fit.y, 1.0, 1024, free_energy)),
+            "rff64" => Box::new(fit_ridge(&xf, &fit.y, 1.0, 64, free_energy)),
+            other => panic!(
+                "unknown model {other} (known: gbm, ridge, rff, rff64, and *_spec/_coocspec/_mesh/_fe variants)"
+            ),
         };
         let train_s = t_fit.elapsed().as_secs_f64();
         let t_inf = Instant::now();
@@ -612,47 +820,149 @@ fn main() {
         let label = format!("**{model} (ours)**");
         out_h.push(row(&evaluate(&st, &test.y, &tune(&sh, &val_h.y)), &label));
         out_lf.push(row(&evaluate(&st, &test.y, &tune(&sl, &val_lf.y)), &label));
-        timings.push(format!("| {model} | {} | {train_s:.1} | {infer_s:.2} |", xf[0].len()));
+        timings.push(format!(
+            "| {model} | {} | {train_s:.1} | {infer_s:.2} |",
+            xf[0].len()
+        ));
         eprintln!("model {model}: train {train_s:.1}s, test inference {infer_s:.2}s");
     }
 
-    let support: Vec<String> = (0..R).map(|r| format!("{}={}", RELS[r], test.y.iter().filter(|v| v[r]).count())).collect();
+    let support: Vec<String> = (0..R)
+        .map(|r| format!("{}={}", RELS[r], test.y.iter().filter(|v| v[r]).count()))
+        .collect();
     println!("# hakken_tkg — PubTator3, cut-off {c_te}, horizon {h}y, seed {seed}\n");
-    println!("train window: features <= {c_tr}, labels ({c_tr},{c_te}]; fit pairs {}; test pairs {}", fit.y.len(), test.y.len());
+    println!(
+        "train window: features <= {c_tr}, labels ({c_tr},{c_te}]; fit pairs {}; test pairs {}",
+        fit.y.len(),
+        test.y.len()
+    );
     println!("test label support: {}\n", support.join(", "));
-    println!("## Thresholds tuned Hakken-style (100k post-cut-off pairs, excluded from test)\n\n{}\n", out_h.join("\n"));
-    println!("## Thresholds tuned leak-free (held-out train-window pairs, nothing after {c_te})\n\n{}\n", out_lf.join("\n"));
+    println!(
+        "## Thresholds tuned Hakken-style (100k post-cut-off pairs, excluded from test)\n\n{}\n",
+        out_h.join("\n")
+    );
+    println!(
+        "## Thresholds tuned leak-free (held-out train-window pairs, nothing after {c_te})\n\n{}\n",
+        out_lf.join("\n")
+    );
     println!("## Cost (CPU, this host)\n\n| model | features | train s | test inference s |\n|---|---|---|---|\n{}\n", timings.join("\n"));
-    println!("GBM: {R} logistic models, {rounds} rounds, depth 6, 64 bins. Total wall {:.1}s", t0.elapsed().as_secs_f64());
+    println!(
+        "GBM: {R} logistic models, {rounds} rounds, depth 6, 64 bins. Total wall {:.1}s",
+        t0.elapsed().as_secs_f64()
+    );
 }
 
 /// One logistic `boost::GbmModel` per label on quantile-binned columns (edges fit on the fit fold).
 fn fit_gbm(x: &[Vec<f64>], y: &[[bool; R]], rounds: u32) -> impl Fn(&[Vec<f64>]) -> Vec<[f64; R]> {
     let nf = x[0].len();
-    let edges: Vec<Vec<f64>> = (0..nf).into_par_iter().map(|j| fit_quantile_edges(&x.iter().map(|r| r[j]).collect::<Vec<_>>(), 64)).collect();
-    let cols: Vec<Vec<u32>> = (0..nf).into_par_iter().map(|j| apply_quantile_edges(&x.iter().map(|r| r[j]).collect::<Vec<_>>(), &edges[j])).collect();
+    let edges: Vec<Vec<f64>> = (0..nf)
+        .into_par_iter()
+        .map(|j| fit_quantile_edges(&x.iter().map(|r| r[j]).collect::<Vec<_>>(), 64))
+        .collect();
+    let cols: Vec<Vec<u32>> = (0..nf)
+        .into_par_iter()
+        .map(|j| apply_quantile_edges(&x.iter().map(|r| r[j]).collect::<Vec<_>>(), &edges[j]))
+        .collect();
     let t = Instant::now();
     let models: Vec<GbmModel> = (0..R)
         .map(|r| {
             let yr: Vec<f64> = y.iter().map(|v| if v[r] { 1.0 } else { 0.0 }).collect();
             let m = train_gbm(&cols, &yr, 64, 1.0, 0.0, 6, 50, rounds, 0.1, Loss::Logistic);
-            eprintln!("  gbm[{}] done ({:.1}s)", RELS[r], t.elapsed().as_secs_f64());
+            eprintln!(
+                "  gbm[{}] done ({:.1}s)",
+                RELS[r],
+                t.elapsed().as_secs_f64()
+            );
             m
         })
         .collect();
     move |rows: &[Vec<f64>]| {
         rows.par_iter()
             .map(|row| {
-                let b: Vec<u32> = (0..nf).map(|j| apply_quantile_edges(&[row[j]], &edges[j])[0]).collect();
+                let b: Vec<u32> = (0..nf)
+                    .map(|j| apply_quantile_edges(&[row[j]], &edges[j])[0])
+                    .collect();
                 std::array::from_fn(|r| models[r].predict_proba_row(&b))
             })
             .collect()
     }
 }
 
+/// Exact Gaussian variational free energy, `-log2 p(Y|X)`, at the conjugate posterior.
+/// This is the static linear-Gaussian case, not full active inference; binary targets are treated
+/// as numeric observations. The prior is W~N(0, λ⁻¹I), observation noise is unit Gaussian; U=XᵀX,
+/// C=XᵀY, and YᵀY are sufficient statistics, so the score comes from the accumulated fold.
+fn gaussian_free_energy_bits(tr: &FoldTrainer, y_sq: &[f64; R], lambda: f64) -> f64 {
+    let d = tr.aug_dim();
+    let n = tr.count() as f64;
+    let mut precision = tr.drag().to_vec();
+    for i in 0..d {
+        precision[i * d + i] += lambda;
+    }
+    let l = cholesky(&precision, d);
+    let logdet = 2.0 * (0..d).map(|i| l[i * d + i].ln()).sum::<f64>();
+    let cross = tr.cross_term();
+    let mut explained = 0.0;
+    for o in 0..R {
+        let rhs: Vec<f64> = (0..d).map(|i| cross[i * R + o]).collect();
+        let posterior_mean = chol_solve(&l, &rhs, d);
+        explained += rhs
+            .iter()
+            .zip(posterior_mean)
+            .map(|(a, b)| a * b)
+            .sum::<f64>();
+    }
+    let y2: f64 = y_sq.iter().sum();
+    let log_evidence = -0.5
+        * (n * R as f64 * std::f64::consts::TAU.ln() + y2 - explained
+            + R as f64 * (logdet - d as f64 * lambda.ln()));
+    -log_evidence / std::f64::consts::LN_2
+}
+
+/// Null model evidence for independent unit-Gaussian targets with zero mean and no learned weights.
+fn gaussian_null_bits(n: f64, y_sq: &[f64; R]) -> f64 {
+    0.5 * (n * R as f64 * std::f64::consts::TAU.ln() + y_sq.iter().sum::<f64>())
+        / std::f64::consts::LN_2
+}
+
+/// Select λ on TRAIN only by exact linear-Gaussian evidence, using the fold's scale and no validation sweep.
+fn select_gaussian_free_energy_lambda(tr: &FoldTrainer, y_sq: &[f64; R]) -> (f64, f64) {
+    let d = tr.aug_dim();
+    let scale = (0..d).map(|i| tr.drag()[i * d + i]).sum::<f64>() / d as f64;
+    let center = scale.max(1e-12).ln();
+    let mut best = (f64::INFINITY, center);
+    for i in -48..=48 {
+        let ln_lambda = center + i as f64 * 0.5;
+        let lambda = ln_lambda.exp();
+        let f = gaussian_free_energy_bits(tr, y_sq, lambda);
+        if f < best.0 {
+            best = (f, ln_lambda);
+        }
+    }
+    let mut step = 0.25;
+    for _ in 0..3 {
+        for i in -10..=10 {
+            let ln_lambda = best.1 + i as f64 * step;
+            let lambda = ln_lambda.exp();
+            let f = gaussian_free_energy_bits(tr, y_sq, lambda);
+            if f < best.0 {
+                best = (f, ln_lambda);
+            }
+        }
+        step /= 10.0;
+    }
+    (best.1.exp(), best.0)
+}
+
 /// Closed-form multi-output ridge (`FoldTrainer`: one XᵀX fold, one solve, no gradient steps) on
 /// z-scored features with mean imputation and a missing indicator per column that has NaNs.
-fn fit_ridge(x: &[Vec<f64>], y: &[[bool; R]], ridge: f64, rff: usize) -> impl Fn(&[Vec<f64>]) -> Vec<[f64; R]> {
+fn fit_ridge(
+    x: &[Vec<f64>],
+    y: &[[bool; R]],
+    ridge: f64,
+    rff: usize,
+    free_energy: bool,
+) -> impl Fn(&[Vec<f64>]) -> Vec<[f64; R]> {
     let nf = x[0].len();
     let n = x.len() as f64;
     let mut mean = vec![0.0f64; nf];
@@ -686,7 +996,11 @@ fn fit_ridge(x: &[Vec<f64>], y: &[[bool; R]], ridge: f64, rff: usize) -> impl Fn
     let width = nf + nan_cols.len();
     let encode = move |r: &[f64], out: &mut Vec<f32>| {
         for j in 0..nf {
-            out.push(if r[j].is_nan() { 0.0 } else { ((r[j] - mean[j]) / sd[j]) as f32 });
+            out.push(if r[j].is_nan() {
+                0.0
+            } else {
+                ((r[j] - mean[j]) / sd[j]) as f32
+            });
         }
         for &j in &nan_cols {
             out.push(if r[j].is_nan() { 1.0 } else { 0.0 });
@@ -706,16 +1020,83 @@ fn fit_ridge(x: &[Vec<f64>], y: &[[bool; R]], ridge: f64, rff: usize) -> impl Fn
         }
         out
     };
-    let mut tr = FoldTrainer::new(lifted, R, ridge * n.max(1.0) / 1e4, true);
+    let default_lam = ridge * n.max(1.0) / 1e4;
+    let mut tr = FoldTrainer::new(lifted, R, default_lam, true);
+    // HAKKEN_DUMP_DIR: write the exact lifted rows, labels and the solved head, so an external
+    // accelerator implementation of the same fold can be timed and checked for parity.
+    let dump = std::env::var("HAKKEN_DUMP_DIR").ok().map(|d| {
+        std::fs::create_dir_all(&d).expect("dump dir");
+        let f = |name: &str| {
+            std::io::BufWriter::new(
+                std::fs::File::create(format!("{d}/{name}")).expect("dump file"),
+            )
+        };
+        (d.clone(), f("x.f32"), f("y.f32"))
+    });
+    let mut dump = dump;
+    let mut y_sq = [0.0f64; R];
+    let (mut t_lift, mut t_fold) = (0.0f64, 0.0f64);
     for (xc, yc) in x.chunks(16_384).zip(y.chunks(16_384)) {
+        let t = Instant::now();
         let mut buf = Vec::with_capacity(xc.len() * width);
         for r in xc {
             encode(r, &mut buf);
         }
-        let ys: Vec<f32> = yc.iter().flat_map(|v| v.iter().map(|&b| if b { 1.0 } else { 0.0 })).collect();
-        tr.fold(&lift(buf, xc.len()), &ys, xc.len());
+        let ys: Vec<f32> = yc
+            .iter()
+            .flat_map(|v| v.iter().map(|&b| if b { 1.0 } else { 0.0 }))
+            .collect();
+        for (i, &value) in ys.iter().enumerate() {
+            y_sq[i % R] += f64::from(value) * f64::from(value);
+        }
+        let xl = lift(buf, xc.len());
+        t_lift += t.elapsed().as_secs_f64();
+        if let Some((_, fx, fy)) = dump.as_mut() {
+            use std::io::Write;
+            fx.write_all(&xl.iter().flat_map(|v| v.to_le_bytes()).collect::<Vec<u8>>())
+                .unwrap();
+            fy.write_all(&ys.iter().flat_map(|v| v.to_le_bytes()).collect::<Vec<u8>>())
+                .unwrap();
+        }
+        let t = Instant::now();
+        tr.fold(&xl, &ys, xc.len());
+        t_fold += t.elapsed().as_secs_f64();
     }
-    let head = tr.solve(None);
+    let lam = if free_energy {
+        let (selected, f_bits) = select_gaussian_free_energy_lambda(&tr, &y_sq);
+        let f_fixed = gaussian_free_energy_bits(&tr, &y_sq, default_lam);
+        let f_null = gaussian_null_bits(tr.count() as f64, &y_sq);
+        eprintln!("  exact Gaussian variational F (bits, train only): null={f_null:.3}, fixed λ={default_lam:.6e} -> {f_fixed:.3}, selected λ={selected:.6e} -> {f_bits:.3}");
+        selected
+    } else {
+        default_lam
+    };
+    let t = Instant::now();
+    let head = tr.solve(Some(lam));
+    let t_solve = t.elapsed().as_secs_f64();
+    eprintln!(
+        "  ridge[d={}] encode+lift {t_lift:.2}s, fold (XᵀX, XᵀY) {t_fold:.2}s, solve {t_solve:.2}s",
+        lifted + 1
+    );
+    if let Some((d, fx, fy)) = dump.take() {
+        drop((fx, fy));
+        let mut w: Vec<u8> = Vec::new();
+        for o in 0..R {
+            for i in 0..lifted {
+                w.extend_from_slice(&head.weight[o * lifted + i].to_le_bytes());
+            }
+        }
+        for o in 0..R {
+            w.extend_from_slice(&head.bias[o].to_le_bytes());
+        }
+        std::fs::write(format!("{d}/w_cpu.f64"), w).unwrap();
+        std::fs::write(
+            format!("{d}/meta.txt"),
+            format!("rows {}\nin {lifted}\nout {R}\nlambda {lam}\nbias true\ncpu_fold_s {t_fold}\ncpu_solve_s {t_solve}\nlayout x row-major f32 [rows,in]; y f32 [rows,out]; w_cpu f64 weight[out,in] then bias[out]\n", x.len()),
+        )
+        .unwrap();
+        eprintln!("  dumped lifted fit matrix to {d}");
+    }
     move |rows: &[Vec<f64>]| {
         rows.par_chunks(4096)
             .flat_map_iter(|chunk| {
@@ -724,7 +1105,9 @@ fn fit_ridge(x: &[Vec<f64>], y: &[[bool; R]], ridge: f64, rff: usize) -> impl Fn
                     encode(r, &mut buf);
                 }
                 let p = head.predict(&lift(buf, chunk.len()), chunk.len());
-                (0..chunk.len()).map(move |i| std::array::from_fn(|r| p[i * R + r])).collect::<Vec<[f64; R]>>()
+                (0..chunk.len())
+                    .map(move |i| std::array::from_fn(|r| p[i * R + r]))
+                    .collect::<Vec<[f64; R]>>()
             })
             .collect()
     }
@@ -733,8 +1116,19 @@ fn fit_ridge(x: &[Vec<f64>], y: &[[bool; R]], ridge: f64, rff: usize) -> impl Fn
 /// Spectral node coordinates at a cut-off: `Coupling` over the snapshot graph with symmetric
 /// normalisation `w = 1/sqrt(d_a d_b)` (so the top modes are structure, not hub degree), top-`r`
 /// modes by deflated power iteration. Returns a flat `[n_ent * r]` table and the cone fraction.
-fn spectral_embed(pairs: &[(u32, u32)], recs: &[PairRec], n_ent: usize, test: bool, r: usize, iters: usize) -> (Vec<f32>, f64) {
-    let live = |p: &PairRec| (if test { p.cnt_te } else { p.cnt_tr }).iter().any(|&c| c > 0);
+fn spectral_embed(
+    pairs: &[(u32, u32)],
+    recs: &[PairRec],
+    n_ent: usize,
+    test: bool,
+    r: usize,
+    iters: usize,
+) -> (Vec<f32>, f64) {
+    let live = |p: &PairRec| {
+        (if test { p.cnt_te } else { p.cnt_tr })
+            .iter()
+            .any(|&c| c > 0)
+    };
     let mut deg = vec![0u32; n_ent];
     for (&(a, b), p) in pairs.iter().zip(recs) {
         if live(p) {
@@ -745,9 +1139,51 @@ fn spectral_embed(pairs: &[(u32, u32)], recs: &[PairRec], n_ent: usize, test: bo
     let mut c = Coupling::new(n_ent);
     for (&(a, b), p) in pairs.iter().zip(recs) {
         if live(p) {
-            c.fold(a, b, 1.0 / (f64::from(deg[a as usize]) * f64::from(deg[b as usize])).sqrt());
+            c.fold(
+                a,
+                b,
+                1.0 / (f64::from(deg[a as usize]) * f64::from(deg[b as usize])).sqrt(),
+            );
         }
     }
+    let enc = c.encoder(r, iters);
+    let mut out = vec![0f32; n_ent * r];
+    for e in 0..n_ent {
+        out[e * r..(e + 1) * r].copy_from_slice(&enc.embed(e));
+    }
+    (out, enc.cone())
+}
+
+/// Spectral node coordinates from a cutoff-specific paper co-mention edge list.
+fn spectral_embed_from_tsv(path: &str, n_ent: usize, r: usize, iters: usize) -> (Vec<f32>, f64) {
+    let file = std::fs::File::open(path).expect("open co-mention edge TSV");
+    let mut c = Coupling::new(n_ent);
+    let mut edges = 0usize;
+    for line in BufReader::new(file).lines() {
+        let line = line.expect("read co-mention edge");
+        let mut cols = line.split('\t');
+        let a: u32 = cols
+            .next()
+            .expect("edge a")
+            .parse()
+            .expect("numeric edge a");
+        let b: u32 = cols
+            .next()
+            .expect("edge b")
+            .parse()
+            .expect("numeric edge b");
+        let weight: f64 = cols
+            .next()
+            .expect("edge paper count")
+            .parse()
+            .expect("numeric edge weight");
+        c.fold(a, b, weight);
+        edges += 1;
+    }
+    eprintln!(
+        "co-mention coupling: {} nodes, {edges} nonzero input edges from {path}",
+        c.nodes()
+    );
     let enc = c.encoder(r, iters);
     let mut out = vec![0f32; n_ent * r];
     for e in 0..n_ent {
@@ -762,10 +1198,386 @@ fn spectral_pair(emb: &[f32], r: usize, a: u32, b: u32) -> Vec<f64> {
     let ea = &emb[a as usize * r..(a as usize + 1) * r];
     let eb = &emb[b as usize * r..(b as usize + 1) * r];
     let mut v: Vec<f64> = ea.iter().zip(eb).map(|(x, y)| f64::from(x * y)).collect();
-    let (na, nb) = (ea.iter().map(|x| f64::from(x * x)).sum::<f64>().sqrt(), eb.iter().map(|x| f64::from(x * x)).sum::<f64>().sqrt());
+    let (na, nb) = (
+        ea.iter().map(|x| f64::from(x * x)).sum::<f64>().sqrt(),
+        eb.iter().map(|x| f64::from(x * x)).sum::<f64>().sqrt(),
+    );
     let dot: f64 = v.iter().sum();
-    v.push(if na > 0.0 && nb > 0.0 { dot / (na * nb) } else { 0.0 });
+    v.push(if na > 0.0 && nb > 0.0 {
+        dot / (na * nb)
+    } else {
+        0.0
+    });
     v.push(na);
     v.push(nb);
     v
+}
+
+const MESH_CATS: usize = 26;
+const MESH_CAT_PAIRS: usize = MESH_CATS * (MESH_CATS + 1) / 2;
+const MESH_PAIR_DIM: usize = 2 * MESH_CATS + MESH_CAT_PAIRS + 5;
+
+/// Per-entity tree placements from an NLM descriptor/SCR lookup. This is an experimental
+/// ontology face; the caller must use a release valid at the benchmark's temporal cutoff.
+struct MeshFeatureTable {
+    trees: Vec<Vec<String>>,
+    categories: Vec<u32>,
+}
+
+fn read_mesh_features(split: &std::path::Path, lookup: &str, n_ent: usize) -> MeshFeatureTable {
+    let mut ids: Table<String, u32> = Table::with_capacity(n_ent);
+    let entities = std::fs::File::open(split.join("entities.tsv")).expect("open entities.tsv");
+    for line in BufReader::new(entities).lines() {
+        let line = line.expect("read entities.tsv");
+        let mut cols = line.splitn(3, '\t');
+        let idx: u32 = cols
+            .next()
+            .expect("entity idx")
+            .parse()
+            .expect("numeric entity idx");
+        let _type_idx = cols.next().expect("entity type");
+        let raw = cols.next().expect("entity id");
+        ids.insert_with(raw.to_string(), idx, |old, _| old);
+    }
+    let mut trees = vec![Vec::<String>::new(); n_ent];
+    let mut categories = vec![0u32; n_ent];
+    let file = std::fs::File::open(lookup).expect("open HAKKEN_MESH_TSV");
+    for line in BufReader::new(file).lines().skip(1) {
+        let line = line.expect("read MeSH lookup");
+        let mut cols = line.split('\t');
+        let raw = cols.next().expect("entity_id");
+        let _mesh_id = cols.next().expect("mesh_id");
+        let _descriptor = cols.next().expect("descriptor_ui");
+        let tree = cols.next().expect("tree_number");
+        let raw_key = raw.to_string();
+        let Some(&idx) = ids.get(&raw_key) else {
+            continue;
+        };
+        let i = idx as usize;
+        if !trees[i].iter().any(|old| old == tree) {
+            trees[i].push(tree.to_string());
+            let cat = tree.as_bytes()[0];
+            if cat.is_ascii_uppercase() {
+                categories[i] |= 1 << usize::from(cat - b'A');
+            }
+        }
+    }
+    for paths in &mut trees {
+        paths.sort_unstable();
+    }
+    let mapped = trees.iter().filter(|t| !t.is_empty()).count();
+    eprintln!("MeSH lookup: {mapped}/{n_ent} entities have tree placements; pair feature width {MESH_PAIR_DIM}");
+    MeshFeatureTable { trees, categories }
+}
+
+fn category_pair_index(a: usize, b: usize) -> usize {
+    let (lo, hi) = if a <= b { (a, b) } else { (b, a) };
+    lo * MESH_CATS - lo * lo.saturating_sub(1) / 2 + (hi - lo)
+}
+
+fn tree_distance(a: &str, b: &str) -> (usize, usize) {
+    let aa: Vec<&str> = a.split('.').collect();
+    let bb: Vec<&str> = b.split('.').collect();
+    let common = aa.iter().zip(&bb).take_while(|(x, y)| x == y).count();
+    (aa.len() + bb.len() - 2 * common, common)
+}
+
+/// Fixed MeSH face: category-pair indicators (the model learns train-only relation priors),
+/// shared categories, tree depths, and closest-tree distance/common-ancestor depth.
+fn mesh_pair(table: &MeshFeatureTable, a: u32, b: u32) -> Vec<f64> {
+    let (ta, tb) = (&table.trees[a as usize], &table.trees[b as usize]);
+    let (ca, cb) = (table.categories[a as usize], table.categories[b as usize]);
+    let mut out = vec![0.0; MESH_PAIR_DIM];
+    for cat in 0..MESH_CATS {
+        let bit = 1u32 << cat;
+        out[cat] = if (ca | cb) & bit != 0 { 1.0 } else { 0.0 };
+        out[MESH_CATS + cat] = if ca & cb & bit != 0 { 1.0 } else { 0.0 };
+    }
+    let pair_off = 2 * MESH_CATS;
+    for i in 0..MESH_CATS {
+        if ca & (1 << i) == 0 {
+            continue;
+        }
+        for j in 0..MESH_CATS {
+            if cb & (1 << j) != 0 {
+                out[pair_off + category_pair_index(i, j)] = 1.0;
+            }
+        }
+    }
+    let depth = |paths: &[String]| {
+        paths
+            .iter()
+            .map(|p| p.split('.').count())
+            .collect::<Vec<_>>()
+    };
+    let da = depth(ta);
+    let db = depth(tb);
+    let tree_off = pair_off + MESH_CAT_PAIRS;
+    if !da.is_empty() && !db.is_empty() {
+        let (mut min_dist, mut max_common) = (usize::MAX, 0usize);
+        for x in ta {
+            for y in tb {
+                let (dist, common) = tree_distance(x, y);
+                min_dist = min_dist.min(dist);
+                max_common = max_common.max(common);
+            }
+        }
+        out[tree_off] = *da.iter().chain(&db).min().unwrap() as f64;
+        out[tree_off + 1] = *da.iter().chain(&db).max().unwrap() as f64;
+        out[tree_off + 2] = ((ta.len() + tb.len()) as f64).ln_1p();
+        out[tree_off + 3] = max_common as f64;
+        out[tree_off + 4] = min_dist as f64;
+    } else {
+        out[tree_off..].fill(f64::NAN);
+    }
+    out
+}
+
+#[cfg(test)]
+mod mesh_tests {
+    use super::*;
+
+    #[test]
+    fn tree_distance_uses_segment_boundaries() {
+        assert_eq!(tree_distance("D03.633.100", "D03.633.200"), (2, 2));
+        assert_eq!(tree_distance("D03.6", "D04.6"), (4, 0));
+    }
+
+    #[test]
+    fn mesh_pair_is_symmetric_and_encodes_shared_ontology() {
+        let table = MeshFeatureTable {
+            trees: vec![vec!["D03.633.100".into()], vec!["D03.633.200".into()]],
+            categories: vec![1 << 3, 1 << 3],
+        };
+        let ab = mesh_pair(&table, 0, 1);
+        let ba = mesh_pair(&table, 1, 0);
+        assert_eq!(ab, ba);
+        assert_eq!(ab.len(), MESH_PAIR_DIM);
+        assert_eq!(ab[3], 1.0); // top-level D category present
+        assert_eq!(ab[MESH_CATS + 3], 1.0); // shared D category
+        let tree_off = 2 * MESH_CATS + MESH_CAT_PAIRS;
+        assert_eq!(ab[tree_off + 3], 2.0); // deepest common ancestor
+        assert_eq!(ab[tree_off + 4], 2.0); // tree distance
+    }
+}
+
+#[cfg(test)]
+mod free_energy_tests {
+    use super::*;
+
+    #[test]
+    fn gaussian_free_energy_is_shard_merge_invariant_and_prefers_aligned_signal() {
+        let xs = [
+            -2.0f32, 1.0, -1.0, 0.5, 1.0, -0.5, 2.0, -1.0, -1.5, 0.5, -0.5, 1.0, 1.5, -0.5, 2.5,
+            -1.5,
+        ];
+        let mut aligned = vec![0.0f32; 8 * R];
+        let mut shuffled = vec![0.0f32; 8 * R];
+        for i in 0..8 {
+            aligned[i * R] = if xs[i * 2] > 0.0 { 1.0 } else { 0.0 };
+            shuffled[i * R] = if i % 2 == 0 { 0.0 } else { 1.0 };
+        }
+        let mut whole = FoldTrainer::new(2, R, 1.0, true);
+        whole.fold(&xs, &aligned, 8);
+        let mut left = FoldTrainer::new(2, R, 1.0, true);
+        left.fold(&xs[..8], &aligned[..4 * R], 4);
+        let mut right = FoldTrainer::new(2, R, 1.0, true);
+        right.fold(&xs[8..], &aligned[4 * R..], 4);
+        left.merge(&right);
+        let mut y_sq = [0.0f64; R];
+        for row in aligned.chunks_exact(R) {
+            for r in 0..R {
+                y_sq[r] += f64::from(row[r] * row[r]);
+            }
+        }
+        let f_whole = gaussian_free_energy_bits(&whole, &y_sq, 1.0);
+        let f_merged = gaussian_free_energy_bits(&left, &y_sq, 1.0);
+        let mut null_aligned = FoldTrainer::new(2, R, 1.0, true);
+        null_aligned.fold(&xs, &shuffled, 8);
+        let mut y_sq_shuffled = [0.0f64; R];
+        for row in shuffled.chunks_exact(R) {
+            for r in 0..R {
+                y_sq_shuffled[r] += f64::from(row[r] * row[r]);
+            }
+        }
+        let f_shuffled = gaussian_free_energy_bits(&null_aligned, &y_sq_shuffled, 1.0);
+        assert!(
+            (f_whole - f_merged).abs() < 1e-9,
+            "merge changed F: {f_whole} vs {f_merged}"
+        );
+        assert!(
+            f_whole < f_shuffled,
+            "aligned signal must beat shuffled control: {f_whole} vs {f_shuffled}"
+        );
+    }
+}
+
+/// History-propagated ontology face (`_onto`). Static structure from the MeSH tree (two prefix
+/// levels per tree number) and the PubTator variant -> gene link; every statistic is a fold over
+/// the `<= cut` snapshot only, so a rare or new chemical/disease inherits its MeSH category's
+/// relation history and a variant inherits its gene's. No labels are read.
+struct OntoIndex {
+    /// Per level (0: first tree segment, e.g. `D02`; 1: two segments, e.g. `D02.241`): category ids.
+    cats: [Vec<Vec<u32>>; 2],
+    n_cats: [usize; 2],
+    /// Variant/SNP entity -> its `CorrespondingGene` entity, `u32::MAX` if none.
+    gene_of: Vec<u32>,
+}
+
+/// One cut-off's ontology statistics: `[12 relation counts, total]` per category, per category
+/// pair (level 0), and per entity (for the gene link).
+struct OntoCut {
+    cat_prof: [Vec<[f32; R + 1]>; 2],
+    pair_hist: Table<u64, [u32; R + 1]>,
+    ent_prof: Vec<[f32; R + 1]>,
+}
+
+const ONTO_CAT_CAP: usize = 6;
+const ONTO_DIM: usize = 2 * 2 * (R + 1) + (R + 1) + 2 * (R + 1);
+
+fn build_onto_index(split: &std::path::Path, mesh: &MeshFeatureTable, n_ent: usize) -> OntoIndex {
+    let mut names: Vec<String> = Vec::with_capacity(n_ent);
+    let mut by_name: Table<String, u32> = Table::with_capacity(n_ent);
+    let entities = std::fs::File::open(split.join("entities.tsv")).expect("open entities.tsv");
+    for line in BufReader::new(entities).lines() {
+        let line = line.expect("read entities.tsv");
+        let raw = line.splitn(3, '\t').nth(2).expect("entity id").to_string();
+        by_name.insert_with(raw.clone(), names.len() as u32, |old, _| old);
+        names.push(raw);
+    }
+    let mut cats: [Vec<Vec<u32>>; 2] = [vec![Vec::new(); n_ent], vec![Vec::new(); n_ent]];
+    let mut intern: [Table<String, u32>; 2] = [Table::new(), Table::new()];
+    let mut n_cats = [0usize; 2];
+    for e in 0..n_ent {
+        for tree in &mesh.trees[e] {
+            let segs: Vec<&str> = tree.split('.').collect();
+            for lvl in 0..2 {
+                if segs.len() <= lvl {
+                    continue;
+                }
+                let key = segs[..=lvl].join(".");
+                let id = match intern[lvl].get(&key) {
+                    Some(&id) => id,
+                    None => {
+                        let id = n_cats[lvl] as u32;
+                        intern[lvl].insert_with(key, id, |old, _| old);
+                        n_cats[lvl] += 1;
+                        id
+                    }
+                };
+                if !cats[lvl][e].contains(&id) && cats[lvl][e].len() < ONTO_CAT_CAP {
+                    cats[lvl][e].push(id);
+                }
+            }
+        }
+    }
+    let mut gene_of = vec![u32::MAX; n_ent];
+    let mut linked = 0usize;
+    for (e, name) in names.iter().enumerate() {
+        if let Some(pos) = name.find("CorrespondingGene:") {
+            let gid = name[pos + "CorrespondingGene:".len()..].split([';', ',']).next().unwrap_or("");
+            if let Some(&g) = by_name.get(&format!("Gene|{gid}")) {
+                gene_of[e] = g;
+                linked += 1;
+            }
+        }
+    }
+    eprintln!("onto: {} level-1 / {} level-2 MeSH categories; {linked} variants linked to a gene", n_cats[0], n_cats[1]);
+    OntoIndex { cats, n_cats, gene_of }
+}
+
+fn build_onto_cut(ix: &OntoIndex, pairs: &[(u32, u32)], recs: &[PairRec], n_ent: usize, test: bool) -> OntoCut {
+    let mut cat_prof: [Vec<[f32; R + 1]>; 2] = [vec![[0.0; R + 1]; ix.n_cats[0]], vec![[0.0; R + 1]; ix.n_cats[1]]];
+    let mut ent_prof = vec![[0.0f32; R + 1]; n_ent];
+    let mut pair_hist: Table<u64, [u32; R + 1]> = Table::new();
+    for (&(a, b), p) in pairs.iter().zip(recs) {
+        let c = if test { p.cnt_te } else { p.cnt_tr };
+        let mut m = [0u32; R + 1];
+        for r in 0..R {
+            if c[r] > 0 {
+                m[r] = 1;
+                m[R] = 1;
+            }
+        }
+        if m[R] == 0 {
+            continue;
+        }
+        for e in [a, b] {
+            for r in 0..=R {
+                ent_prof[e as usize][r] += m[r] as f32;
+            }
+            for lvl in 0..2 {
+                for &cat in &ix.cats[lvl][e as usize] {
+                    for r in 0..=R {
+                        cat_prof[lvl][cat as usize][r] += m[r] as f32;
+                    }
+                }
+            }
+        }
+        for &ca in &ix.cats[0][a as usize] {
+            for &cb in &ix.cats[0][b as usize] {
+                pair_hist.insert_with((u64::from(ca) << 32) | u64::from(cb), m, |old, new| {
+                    std::array::from_fn(|r| old[r] + new[r])
+                });
+            }
+        }
+    }
+    OntoCut { cat_prof, pair_hist, ent_prof }
+}
+
+/// Normalised relation profile `[12 shares, ln(1+total)]`; NaN when there is no history.
+fn onto_norm(p: &[f32; R + 1], out: &mut Vec<f64>) {
+    let t = f64::from(p[R]);
+    for r in 0..R {
+        out.push(if t > 0.0 { f64::from(p[r]) / t } else { f64::NAN });
+    }
+    out.push(t.ln_1p());
+}
+
+fn onto_pair(ix: &OntoIndex, cut: &OntoCut, a: u32, b: u32) -> Vec<f64> {
+    let mut out = Vec::with_capacity(ONTO_DIM);
+    for lvl in 0..2 {
+        for e in [a, b] {
+            let cs = &ix.cats[lvl][e as usize];
+            let mut acc = [0.0f32; R + 1];
+            for &c in cs {
+                let p = &cut.cat_prof[lvl][c as usize];
+                let t = p[R].max(1.0);
+                for r in 0..R {
+                    acc[r] += p[r] / t;
+                }
+                acc[R] += p[R];
+            }
+            if cs.is_empty() {
+                out.extend(std::iter::repeat(f64::NAN).take(R + 1));
+            } else {
+                let k = cs.len() as f32;
+                for r in 0..R {
+                    out.push(f64::from(acc[r] / k));
+                }
+                out.push(f64::from(acc[R] / k).ln_1p());
+            }
+        }
+    }
+    let mut ph = [0u32; R + 1];
+    for &ca in &ix.cats[0][a as usize] {
+        for &cb in &ix.cats[0][b as usize] {
+            if let Some(h) = cut.pair_hist.get(&((u64::from(ca) << 32) | u64::from(cb))) {
+                for r in 0..=R {
+                    ph[r] += h[r];
+                }
+            }
+        }
+    }
+    onto_norm(&std::array::from_fn(|r| ph[r] as f32), &mut out);
+    for e in [a, b] {
+        let g = ix.gene_of[e as usize];
+        if g == u32::MAX {
+            out.extend(std::iter::repeat(f64::NAN).take(R + 1));
+        } else {
+            onto_norm(&cut.ent_prof[g as usize], &mut out);
+        }
+    }
+    debug_assert_eq!(out.len(), ONTO_DIM);
+    out
 }
