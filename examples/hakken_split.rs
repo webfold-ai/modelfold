@@ -23,7 +23,7 @@
 mod common;
 
 use common::{write_line, TkgRow, R, RELS, TYPES};
-use std::collections::HashMap;
+use hashtrinity::Table;
 use std::io::{BufRead, BufReader, Write};
 use std::path::Path;
 use std::time::Instant;
@@ -75,7 +75,8 @@ fn main() {
     eprintln!("years: {mapped} pmids mapped ({:.1}s)", t0.elapsed().as_secs_f64());
 
     // ── Stream relations → (pair, rel, year) facts ──
-    let mut ent: HashMap<String, u32> = HashMap::new();
+    let mut ent: Table<String, u32> = Table::new();
+    let mut key = String::new(); // reused probe buffer: no allocation per lookup
     let mut ent_names: Vec<String> = Vec::new();
     let mut types: Vec<u8> = Vec::new();
     let mut facts: Vec<(u64, u8, u16)> = Vec::with_capacity(40_000_000);
@@ -115,12 +116,14 @@ fn main() {
             continue;
         }
         let mut intern = |s: &str| -> Option<u32> {
-            if let Some(&i) = ent.get(s) {
+            key.clear();
+            key.push_str(s);
+            if let Some(&i) = ent.get(&key) {
                 return Some(i);
             }
             let t = TYPES.iter().position(|&t| s.split('|').next() == Some(t))? as u8;
             let i = types.len() as u32;
-            ent.insert(s.to_string(), i);
+            ent.insert_with(s.to_string(), i, |old, _| old);
             ent_names.push(s.to_string());
             types.push(t);
             Some(i)

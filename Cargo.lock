@@ -405,7 +405,7 @@ dependencies = [
 [[package]]
 name = "hashtrinity"
 version = "0.1.0"
-source = "git+https://github.com/Ptyktos/hashtrinity?rev=591b66f8e359d86aded153bf608b55a949699c31#591b66f8e359d86aded153bf608b55a949699c31"
+source = "git+https://github.com/Ptyktos/hashtrinity?rev=5742d86a9337134cc5698f2fc3f1f1a1cf36ac8b#5742d86a9337134cc5698f2fc3f1f1a1cf36ac8b"
 dependencies = [
  "hashtrinity_derive",
  "serde",
@@ -415,7 +415,7 @@ dependencies = [
 [[package]]
 name = "hashtrinity_derive"
 version = "0.1.0"
-source = "git+https://github.com/Ptyktos/hashtrinity?rev=591b66f8e359d86aded153bf608b55a949699c31#591b66f8e359d86aded153bf608b55a949699c31"
+source = "git+https://github.com/Ptyktos/hashtrinity?rev=5742d86a9337134cc5698f2fc3f1f1a1cf36ac8b#5742d86a9337134cc5698f2fc3f1f1a1cf36ac8b"
 
 [[package]]
 name = "iana-time-zone"

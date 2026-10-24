@@ -23,27 +23,9 @@ mod common;
 use common::{R, RELS};
 use modelfold::boost::{apply_quantile_edges, fit_quantile_edges, train_gbm, GbmModel, Loss};
 use rayon::prelude::*;
-use std::collections::HashMap;
-use std::hash::{BuildHasherDefault, Hasher};
+use hashtrinity::Table;
 use std::time::Instant;
 
-/// Multiply-shift hasher for integer keys — SipHash on 40M inserts is the wrong cost.
-#[derive(Default)]
-struct Fx(u64);
-impl Hasher for Fx {
-    fn finish(&self) -> u64 {
-        self.0
-    }
-    fn write(&mut self, bytes: &[u8]) {
-        for &b in bytes {
-            self.0 = (self.0.rotate_left(5) ^ u64::from(b)).wrapping_mul(0x51_7c_c1_b7_27_22_0a_95);
-        }
-    }
-    fn write_u64(&mut self, n: u64) {
-        self.0 = (self.0.rotate_left(5) ^ n).wrapping_mul(0x51_7c_c1_b7_27_22_0a_95);
-    }
-}
-type FxMap<K, V> = HashMap<K, V, BuildHasherDefault<Fx>>;
 
 /// Per unordered pair: first year each relation was seen, and per-cut-off support counts.
 #[derive(Clone, Copy, Default)]
@@ -455,10 +437,10 @@ fn main() {
     let tkg = common::read_tkg(&dir);
     let mut pairs: Vec<(u32, u32)> = Vec::new();
     let mut recs: Vec<PairRec> = Vec::new();
-    let mut pair_ix: FxMap<u64, u32> = FxMap::default();
+    let mut pair_ix: Table<u64, u32> = Table::new();
     for t in &tkg {
         if pairs.last() != Some(&(t.a, t.b)) {
-            pair_ix.insert((u64::from(t.a) << 32) | u64::from(t.b), pairs.len() as u32);
+            pair_ix.insert_with((u64::from(t.a) << 32) | u64::from(t.b), pairs.len() as u32, |old, _| old);
             pairs.push((t.a, t.b));
             recs.push(PairRec::default());
         }
@@ -482,7 +464,7 @@ fn main() {
 
     // ── Folds from the split files; the model only subsamples within them ──
     let lookup = |w: &common::WindowPair, c: u16| -> usize {
-        let i = pair_ix[&((u64::from(w.a) << 32) | u64::from(w.b))] as usize;
+        let i = *pair_ix.get(&((u64::from(w.a) << 32) | u64::from(w.b))).expect("window pair missing from tkg.tsv") as usize;
         let mask = (0..R).fold(0u16, |m, r| {
             let y = recs[i].first[r];
             if y > c && y <= c + h { m | 1 << r } else { m }
