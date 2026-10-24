@@ -29,8 +29,6 @@ use hashtrinity::Table;
 /// as one Table; the fold is [`Table::add`] on the `Copy` key (foldhash, no `String`, no per-token
 /// allocation — the primitive used as the fast counter).
 type Flat = Table<(u8, u64, u16), i64>;
-/// A per-context sparse distribution `(order, packed-context) → [(byte, count)]`.
-type Dist = Table<(u8, u64), Vec<(u16, i32)>>;
 
 /// Pack ≤8 context bytes into a u64, oldest byte highest (so dropping the oldest = masking the high
 /// byte → the order-(o−1) continuation context).
@@ -111,6 +109,90 @@ fn bump(mut old: Vec<(u16, i32)>, new: Vec<(u16, i32)>) -> Vec<(u16, i32)> {
         }
     }
     old
+}
+
+/// A frozen lane of per-context distributions in **CSR**: every context's `(byte, count)` pairs sit
+/// contiguously in one `pairs` array (sorted by byte) and `idx` maps `(order, packed-context)` to a
+/// packed `(start, len)`. This replaces `Table<(u8,u64), Vec<(u16,i32)>>`, which paid one heap
+/// allocation per context plus doubling slack and a 24-byte `Vec` header per slot.
+///
+/// The index value is `start << 9 | len` in one `u64` (`len <= 256` needs 9 bits), so offsets are 55
+/// bits — no `u32` pair-count ceiling.
+#[derive(Clone)]
+struct Lane {
+    idx: Table<(u8, u64), u64>,
+    pairs: Vec<(u16, i32)>,
+}
+
+/// One `(order, context, byte, count)` contribution while a [`Lane`] is being sorted into CSR.
+#[derive(Clone, Copy)]
+struct Tri {
+    p: u64,
+    c: i32,
+    b: u16,
+    o: u8,
+}
+
+const LANE_LEN_BITS: u32 = 9;
+
+impl Lane {
+    /// A lane holding nothing (tests build deliberately gutted readers with it).
+    #[cfg(test)]
+    fn empty() -> Lane {
+        Lane {
+            idx: Table::new(),
+            pairs: Vec::new(),
+        }
+    }
+
+    /// Group `tris` by `(order, context)`, merge duplicate `(context, byte)` contributions (the
+    /// continuation lane produces them: distinct longer contexts drop to one shorter one) summing in
+    /// `i64` and saturating to `i32` once, and flatten. `tris` is consumed and freed before returning.
+    fn build(mut tris: Vec<Tri>) -> Lane {
+        tris.sort_unstable_by(|a, b| (a.o, a.p, a.b).cmp(&(b.o, b.p, b.b)));
+        let mut pairs: Vec<(u16, i32)> = Vec::with_capacity(tris.len());
+        let mut idx: Table<(u8, u64), u64> = Table::with_capacity(tris.len() / 2 + 1);
+        let mut i = 0usize;
+        while i < tris.len() {
+            let (o, p) = (tris[i].o, tris[i].p);
+            let start = pairs.len() as u64;
+            let mut j = i;
+            while j < tris.len() && tris[j].o == o && tris[j].p == p {
+                let b = tris[j].b;
+                let mut c = 0i64;
+                while j < tris.len() && tris[j].o == o && tris[j].p == p && tris[j].b == b {
+                    c += i64::from(tris[j].c);
+                    j += 1;
+                }
+                pairs.push((
+                    b,
+                    i32::try_from(c).unwrap_or(if c < 0 { i32::MIN } else { i32::MAX }),
+                ));
+            }
+            let len = pairs.len() as u64 - start;
+            idx.put((o, p), (start << LANE_LEN_BITS) | len);
+            i = j;
+        }
+        drop(tris);
+        pairs.shrink_to_fit();
+        Lane { idx, pairs }
+    }
+
+    #[inline]
+    fn get(&self, k: &(u8, u64)) -> Option<&[(u16, i32)]> {
+        self.idx.get(k).map(|&v| {
+            let (s, l) = (
+                (v >> LANE_LEN_BITS) as usize,
+                (v & ((1u64 << LANE_LEN_BITS) - 1)) as usize,
+            );
+            &self.pairs[s..s + l]
+        })
+    }
+
+    fn size_bytes(&self) -> usize {
+        self.pairs.len() * std::mem::size_of::<(u16, i32)>()
+            + self.idx.len() * (std::mem::size_of::<(u8, u64)>() + 8)
+    }
 }
 
 /// **The merge as a commutative monoid** — this is the bound `bedrock::runtime::cluster::Cluster::preduce`
@@ -371,10 +453,12 @@ impl CountLM {
     /// `reader_with(true)` applies [`kn_discounts_cg`]'s lower-order fallback. Both freezes read
     /// the same counts, so a difference between them is the discount and nothing else.
     pub fn reader_with(&self, fix: bool) -> Reader {
-        let mut dist: Dist = Table::new();
-        let mut cont: Dist = Table::new();
         let mut uni = [0u64; 256];
         let (mut n1, mut n2, mut n3, mut n4) = (0u64, 0u64, 0u64, 0u64);
+        // The two lanes are built one at a time, each intermediate freed before the next is gathered, so
+        // freezing's peak is one lane's scratch rather than both. Counts-of-counts and the unigram
+        // floor see every entry.
+        let mut tris: Vec<Tri> = Vec::new();
         for (&(o, p, b), &c) in self.flat.iter() {
             // ── EXACT UNLEARNING, ON THE READ SIDE TOO ──────────────────────────────────────
             // `Table::add` is the ℤ-group operation: it keeps the key and moves its running
@@ -403,20 +487,32 @@ impl CountLM {
             }
             // Saturates at i32::MAX rather than wrapping: a count past 2^31 must not turn negative
             // (a negative value is read as "not an observation" everywhere else in this freeze).
-            dist.insert_with(
-                (o, p),
-                vec![(b, i32::try_from(c).unwrap_or(i32::MAX))],
-                bump,
-            );
+            tris.push(Tri {
+                p,
+                c: i32::try_from(c).unwrap_or(i32::MAX),
+                b,
+                o,
+            });
             if o == 1 {
                 uni[b as usize] += 1;
-            } else if (o as usize) <= KN_MAX {
-                // continuation counts are exact only where `pack` is the lossless bijection;
-                // above KN_MAX the key is hashed and `drop_oldest` is meaningless, so those
-                // orders live as raw long lanes (folded in `dist`, backing off to the KN base).
-                cont.insert_with((o - 1, drop_oldest(p, o)), vec![(b, 1)], bump);
             }
         }
+        let dist = Lane::build(tris);
+        // Continuation counts are exact only where `pack` is the lossless bijection; above KN_MAX the
+        // key is hashed and `drop_oldest` is meaningless, so those orders live as raw long lanes
+        // (in `dist`, backing off to the KN base). Each longer context contributes weight 1.
+        let mut tris: Vec<Tri> = Vec::new();
+        for (&(o, p, b), &c) in self.flat.iter() {
+            if c > 0 && o > 1 && (o as usize) <= KN_MAX {
+                tris.push(Tri {
+                    p: drop_oldest(p, o),
+                    c: 1,
+                    b,
+                    o: o - 1,
+                });
+            }
+        }
+        let cont = Lane::build(tris);
         let tot: u64 = uni.iter().sum();
         let denom = (tot + 256) as f64;
         let floor = std::array::from_fn(|j| (uni[j] + 1) as f64 / denom);
@@ -600,8 +696,8 @@ fn floor_keep_nan(x: f64, floor: f64) -> f64 {
 /// The frozen read — modified Kneser–Ney inference over a [`CountLM`]'s counts.
 #[derive(Clone)]
 pub struct Reader {
-    dist: Dist,
-    cont: Dist,
+    dist: Lane,
+    cont: Lane,
     floor: [f64; 256],
     d: (f64, f64, f64),
     order: usize,
@@ -609,6 +705,15 @@ pub struct Reader {
 }
 
 impl Reader {
+    /// The reader's in-memory table size in bytes, independent of the allocator (the same definition
+    /// as `TokenCountLM`'s `Reader::size_bytes`): the `(count)` payload actually held, one index slot
+    /// per distinct context (key + packed `start/len`) and the unigram floor. (The pre-CSR layout was a
+    /// `Vec` per context and counted each Vec capacity plus a 24-byte header, without malloc block
+    /// overhead.)
+    pub fn size_bytes(&self) -> usize {
+        self.dist.size_bytes() + self.cont.size_bytes() + std::mem::size_of_val(&self.floor)
+    }
+
     /// The frozen discounts `(D₁, D₂, D₃)` this read applies — see [`kn_discounts_cg`].
     ///
     /// `D₃ == 0.0` is the B4 collapse: a lane whose entries are all count `≥ 3` then reserves no
@@ -661,7 +766,7 @@ impl Reader {
 
     /// The raw top-lane counts at context `suffix` of length `o` — the session ledger's own
     /// counts at a resolving suffix (the `sess.getD "{o}:…"` of `Model.lean`'s `sessionLane`).
-    fn lane_counts(&self, o: usize, suffix: &[u8]) -> Option<&Vec<(u16, i32)>> {
+    fn lane_counts(&self, o: usize, suffix: &[u8]) -> Option<&[(u16, i32)]> {
         self.dist.get(&(o as u8, pack_canon(suffix, &self.canon)))
     }
 
@@ -1052,7 +1157,7 @@ mod tests {
         let r = lm.reader();
         assert_eq!(
             r.dist.get(&(1u8, 0u64)),
-            Some(&vec![(b'x' as u16, i32::MAX)]),
+            Some(&[(b'x' as u16, i32::MAX)][..]),
             "an over-range count must clamp to i32::MAX"
         );
     }
@@ -1497,8 +1602,8 @@ mod tests {
     #[test]
     fn a_nan_read_reports_nan_bits_per_byte_rather_than_99_66() {
         let nan_reader = Reader {
-            dist: Table::new(),
-            cont: Table::new(),
+            dist: Lane::empty(),
+            cont: Lane::empty(),
             floor: [f64::NAN; 256],
             d: (0.75, 0.75, 0.75),
             order: 4,
@@ -1614,7 +1719,7 @@ mod tests {
             //    ~1e-1 — the same magnitude the token twin measured (2.911603e-1) when its `merge`
             //    dropped `link`. So a merge that failed to carry it could not hide.
             let gutted = Reader {
-                cont: Table::new(),
+                cont: Lane::empty(),
                 ..rd.clone()
             };
             let lane_worth = max_dist_diff(&sd, &surface(&gutted, &ctxs));

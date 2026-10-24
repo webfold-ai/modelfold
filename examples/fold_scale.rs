@@ -3,20 +3,37 @@
 //!
 //! Trains `TokenCountLM` (vocab 256, so bits per token is bits per byte) on the first `--bytes` bytes of a file and
 //! scores it on the LAST `--held-bytes` bytes of the same file, so every rung of a size sweep is scored on the same
-//! held-out text. Training is the parallel fold (`fold_ranges_par`); `--check-merge S` additionally folds `S` shards
-//! separately, merges them in reverse order and compares the signature with the one-pass fold (the exactness gate).
+//! held-out text. Training is the parallel fold; `--check-merge S` additionally folds `S` shards separately, merges
+//! them in reverse order and compares the signature, link state and held-out bits with the one-pass fold (the
+//! exactness gate).
 //!
 //!   cargo run --release --example fold_scale -- --data FILE --bytes 100000000 --order 6 \
-//!       [--held-bytes 4000000] [--check-merge 4] [--seed 0]
+//!       [--held-bytes 4000000] [--check-merge 4] [--path stream|bytes|u32] [--model token|byte] [--seed 0]
+//!
+//! `--path` picks how the training bytes reach the model (all three build the identical model; the exactness tests in
+//! `arch.rs` and the equal `bits_per_byte` of the three paths on the same data say so):
+//!   * `stream` (default): the file is streamed through `TokenCountLM::fold_stream` in `CHUNK_BYTES` pieces with an
+//!     `order`-byte overlap. The training prefix is NEVER resident: memory is the model plus one chunk.
+//!   * `bytes`: the prefix is read once as `Vec<u8>` (1 byte per input byte) and folded with `fold_ranges_par_bytes`.
+//!   * `u32`: the legacy path — the prefix widened to `Vec<u32>` (4 bytes per input byte). Kept to measure against.
+//!
+//! `--model byte` runs the byte `CountLM` (src/countlm.rs) instead, for the memory comparison (serial fold; the
+//! prefix is held as `Vec<u8>`).
 //!
 //! Reads only the bytes it needs (the training prefix and the held-out suffix), never the whole file.
 //! `--seed` is accepted and ignored: counting is deterministic.
+//!
+//! Metrics added for scaling work: `peak_rss_kb` (`VmHWM` of this process at the end), `rss_after_fold_kb` (`VmHWM`
+//! after the fold, before the freeze) and `bytes_per_input_byte` (= `table_bytes / train_bytes`).
 
-use modelfold::TokenCountLM;
+use modelfold::{CountLM, TokenCountLM};
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
 use std::time::Instant;
 
+/// Bytes streamed per `fold_stream` chunk.
+const CHUNK_BYTES: usize = 8_000_000;
+/// Positions per range for the legacy / resident-buffer paths.
 const CHUNK_TOKENS: usize = 8_000_000;
 
 fn arg<T: std::str::FromStr>(args: &[String], name: &str) -> Option<T> {
@@ -31,13 +48,39 @@ fn die(msg: &str) -> ! {
     std::process::exit(2)
 }
 
-fn read_range(f: &mut File, start: u64, len: usize) -> Vec<u32> {
+/// A `kB` field of `/proc/self/status` (`VmHWM` = peak resident set, `VmRSS` = current), 0 if unavailable.
+fn proc_status_kb(field: &str) -> u64 {
+    std::fs::read_to_string("/proc/self/status")
+        .ok()
+        .and_then(|s| {
+            s.lines()
+                .find(|l| l.starts_with(field))
+                .and_then(|l| l.split_whitespace().nth(1).and_then(|v| v.parse().ok()))
+        })
+        .unwrap_or(0)
+}
+
+fn read_bytes(f: &mut File, start: u64, len: usize) -> Vec<u8> {
     f.seek(SeekFrom::Start(start))
         .unwrap_or_else(|e| die(&format!("seek: {e}")));
     let mut buf = vec![0u8; len];
     f.read_exact(&mut buf)
         .unwrap_or_else(|e| die(&format!("read: {e}")));
-    buf.into_iter().map(u32::from).collect()
+    buf
+}
+
+/// Fold bytes `[s, e)` of the file into `lm` by streaming, with the `order` bytes before `s` as context.
+fn stream_range(lm: &mut TokenCountLM, f: &mut File, s: u64, e: u64, order: usize) {
+    let pre = (s as usize).min(order);
+    let prefix = read_bytes(f, s - pre as u64, pre);
+    f.seek(SeekFrom::Start(s))
+        .unwrap_or_else(|er| die(&format!("seek: {er}")));
+    let n = lm
+        .fold_stream(f, &prefix, e - s, CHUNK_BYTES)
+        .unwrap_or_else(|er| die(&format!("stream: {er}")));
+    if n != e - s {
+        die(&format!("short read: {n} of {} bytes", e - s));
+    }
 }
 
 fn main() {
@@ -47,6 +90,17 @@ fn main() {
     let order: usize = arg(&args, "--order").unwrap_or(6);
     let held_bytes: usize = arg(&args, "--held-bytes").unwrap_or(4_000_000);
     let check_shards: usize = arg(&args, "--check-merge").unwrap_or(0);
+    let model: String = arg(&args, "--model").unwrap_or_else(|| "token".to_string());
+    // `tokens` pre-sizes the tables for one entry per input byte (the library's `with_capacity`); `none` lets
+    // them grow. Which one costs less memory is measured in docs/SCALING-LIMITS.md, not assumed.
+    // `consume` (default) freezes with `into_reader`, which frees the count tables while the reader is built;
+    // `borrow` is the old `reader()` that keeps them alive. Same reader either way.
+    let freeze: String = arg(&args, "--freeze").unwrap_or_else(|| "consume".to_string());
+    let presize: String = arg(&args, "--presize").unwrap_or_else(|| "tokens".to_string());
+    let how: String = arg(&args, "--path").unwrap_or_else(|| "stream".to_string());
+    if !["stream", "bytes", "u32"].contains(&how.as_str()) {
+        die("--path must be stream, bytes or u32");
+    }
 
     let mut f = File::open(&path).unwrap_or_else(|e| die(&format!("open {path}: {e}")));
     let file_len = f
@@ -58,56 +112,100 @@ fn main() {
             "--bytes {bytes} + --held-bytes {held_bytes} exceeds the file ({file_len} bytes); the held-out suffix must not overlap training"
         ));
     }
-    let train = read_range(&mut f, 0, bytes);
-    let held = read_range(&mut f, file_len - held_bytes as u64, held_bytes);
+    let held = read_bytes(&mut f, file_len - held_bytes as u64, held_bytes);
 
-    let ranges: Vec<(usize, usize)> = (0..train.len())
-        .step_by(CHUNK_TOKENS)
-        .map(|s| (s, (s + CHUNK_TOKENS).min(train.len())))
-        .collect();
+    if model == "byte" {
+        let train = read_bytes(&mut f, 0, bytes);
+        byte_model(&train, &held, order, bytes, held_bytes);
+        return;
+    }
 
     let t0 = Instant::now();
-    let mut lm = TokenCountLM::with_capacity(order, 256, train.len());
-    lm.fold_ranges_par(&train, &ranges);
+    let mut lm = if presize == "none" {
+        TokenCountLM::new(order, 256)
+    } else {
+        TokenCountLM::with_capacity(order, 256, bytes)
+    };
+    // `train` stays empty on the stream path; the u32 buffer exists only on the legacy path.
+    let mut train8: Vec<u8> = Vec::new();
+    let mut train32: Vec<u32> = Vec::new();
+    match how.as_str() {
+        "stream" => stream_range(&mut lm, &mut f, 0, bytes as u64, order),
+        "bytes" => {
+            train8 = read_bytes(&mut f, 0, bytes);
+            let ranges = chunk_ranges(bytes);
+            lm.fold_ranges_par_bytes(&train8, &ranges);
+        }
+        _ => {
+            train32 = read_bytes(&mut f, 0, bytes)
+                .into_iter()
+                .map(u32::from)
+                .collect();
+            let ranges = chunk_ranges(bytes);
+            lm.fold_ranges_par(&train32, &ranges);
+        }
+    }
     let train_seconds = t0.elapsed().as_secs_f64();
+    let rss_after_fold_kb = proc_status_kb("VmHWM:");
 
+    // Everything that reads the count tables comes BEFORE the freeze, so `--freeze consume` can free them.
+    let sig = lm.signature();
+    let link_sig = lm.link_signature();
+    let link_conflicts = lm.link_conflicts();
+    let entries = sig.1;
     let t1 = Instant::now();
-    let reader = lm.reader();
+    let reader = if freeze == "borrow" {
+        lm.reader()
+    } else {
+        lm.into_reader()
+    };
     let freeze_seconds = t1.elapsed().as_secs_f64();
 
-    let bits_per_byte = reader.bits_per_token(&held);
+    // `bits_per_byte` on bytes is bit-identical to `bits_per_token` on the same bytes widened (tested).
+    let bits_per_byte = if how == "u32" {
+        let held32: Vec<u32> = held.iter().map(|&b| u32::from(b)).collect();
+        reader.bits_per_token(&held32)
+    } else {
+        reader.bits_per_byte(&held)
+    };
     let table_bytes = reader.size_bytes();
-    let (_, entries) = lm.signature();
-    let link_conflicts = lm.link_conflicts();
+    let peak_rss_kb = proc_status_kb("VmHWM:");
+    let bytes_per_input_byte = table_bytes as f64 / bytes as f64;
 
+    // The merge gate. Each shard is folded from the file by streaming (so no path holds the training prefix),
+    // except on the legacy `u32` path, which folds shards out of its resident buffer as before.
     let merge_exact = if check_shards > 1 {
-        let step = train.len().div_ceil(check_shards);
+        let step = bytes.div_ceil(check_shards);
         let mut parts: Vec<TokenCountLM> = Vec::new();
         let mut s = 0;
-        while s < train.len() {
-            let e = (s + step).min(train.len());
+        while s < bytes {
+            let e = (s + step).min(bytes);
             let mut p = TokenCountLM::with_capacity(order, 256, e - s);
-            p.fold_range(&train, s, e);
+            if how == "u32" {
+                p.fold_range(&train32, s, e);
+            } else {
+                stream_range(&mut p, &mut f, s as u64, e as u64, order);
+            }
             parts.push(p);
             s = e;
         }
-        let mut merged = TokenCountLM::with_capacity(order, 256, train.len());
+        let mut merged = TokenCountLM::with_capacity(order, 256, bytes);
         for p in parts.iter().rev() {
             merged.merge(p);
         }
-        let counts_ok =
-            merged.signature() == lm.signature() && merged.link_signature() == lm.link_signature();
+        let counts_ok = merged.signature() == sig && merged.link_signature() == link_sig;
         // Totals alone cannot see counts moved between keys, so also require identical predictions: the merged model
         // must score the held-out text with exactly the same bits per token as the one-pass fold.
-        let merged_bpb = merged.reader().bits_per_token(&held);
+        let merged_bpb = merged.reader().bits_per_byte(&held);
         counts_ok && merged_bpb.to_bits() == bits_per_byte.to_bits()
     } else {
         false
     };
+    drop((train8, train32));
 
     println!(
-        "fold_scale: {bytes} train bytes, {held_bytes} held bytes, order {order}: {bits_per_byte:.4} bits/byte, \
-         {entries} entries, table {table_bytes} B, fold {train_seconds:.1}s, freeze {freeze_seconds:.1}s"
+        "fold_scale[{how}]: {bytes} train bytes, {held_bytes} held bytes, order {order}: {bits_per_byte:.4} bits/byte, \
+         {entries} entries, table {table_bytes} B, fold {train_seconds:.1}s, freeze {freeze_seconds:.1}s, peak RSS {peak_rss_kb} kB"
     );
     if check_shards > 1 {
         println!("fold_scale: merge of {check_shards} shards in reverse order equals one pass (totals, link state and held-out bits): {merge_exact}");
@@ -115,6 +213,40 @@ fn main() {
     println!(
         "PTYK_METRICS {{\"bits_per_byte\":{bits_per_byte},\"table_bytes\":{table_bytes},\"train_seconds\":{train_seconds},\
          \"freeze_seconds\":{freeze_seconds},\"entries\":{entries},\"link_conflicts\":{link_conflicts},\
-         \"train_bytes\":{bytes},\"held_bytes\":{held_bytes},\"order\":{order},\"merge_exact\":{merge_exact}}}"
+         \"train_bytes\":{bytes},\"held_bytes\":{held_bytes},\"order\":{order},\"merge_exact\":{merge_exact},\
+         \"peak_rss_kb\":{peak_rss_kb},\"rss_after_fold_kb\":{rss_after_fold_kb},\"bytes_per_input_byte\":{bytes_per_input_byte}}}"
+    );
+}
+
+fn chunk_ranges(n: usize) -> Vec<(usize, usize)> {
+    (0..n)
+        .step_by(CHUNK_TOKENS)
+        .map(|s| (s, (s + CHUNK_TOKENS).min(n)))
+        .collect()
+}
+
+/// The byte-level `CountLM` (src/countlm.rs) on the same split, for the memory comparison.
+fn byte_model(train: &[u8], held: &[u8], order: usize, bytes: usize, held_bytes: usize) {
+    let t0 = Instant::now();
+    let mut lm = CountLM::with_capacity(order, train.len());
+    lm.fold(train);
+    let train_seconds = t0.elapsed().as_secs_f64();
+    let rss_after_fold_kb = proc_status_kb("VmHWM:");
+    let t1 = Instant::now();
+    let reader = lm.reader();
+    let freeze_seconds = t1.elapsed().as_secs_f64();
+    let bits_per_byte = reader.bits_per_byte(held);
+    let table_bytes = reader.size_bytes();
+    let (_, entries) = lm.signature();
+    let peak_rss_kb = proc_status_kb("VmHWM:");
+    let bytes_per_input_byte = table_bytes as f64 / bytes as f64;
+    println!(
+        "fold_scale[byte]: {bytes} train bytes, {held_bytes} held bytes, order {order}: {bits_per_byte:.4} bits/byte, \
+         {entries} entries, table {table_bytes} B, fold {train_seconds:.1}s, freeze {freeze_seconds:.1}s, peak RSS {peak_rss_kb} kB"
+    );
+    println!(
+        "PTYK_METRICS {{\"model\":\"byte\",\"bits_per_byte\":{bits_per_byte},\"table_bytes\":{table_bytes},\"train_seconds\":{train_seconds},\
+         \"freeze_seconds\":{freeze_seconds},\"entries\":{entries},\"train_bytes\":{bytes},\"held_bytes\":{held_bytes},\"order\":{order},\
+         \"peak_rss_kb\":{peak_rss_kb},\"rss_after_fold_kb\":{rss_after_fold_kb},\"bytes_per_input_byte\":{bytes_per_input_byte}}}"
     );
 }
