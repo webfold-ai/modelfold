@@ -558,6 +558,13 @@ fn main() {
     let mut pairs: Vec<(u32, u32)> = Vec::new();
     let mut recs: Vec<PairRec> = Vec::new();
     let mut pair_ix: Table<u64, u32> = Table::new();
+    // Decayed per-entity, per-relation activity (an exponential-kernel Hawkes intensity, i.e. the
+    // fold `s <- w*s + e` proved in HakkenFE.lean): half-lives of 1 and 3 years, at both cut-offs.
+    let gam = [0.5f64.powf(1.0 / 1.0), 0.5f64.powf(1.0 / 3.0)];
+    let mut dec = DecAct {
+        tr: vec![vec![[0f32; R]; n_ent]; 2],
+        te: vec![vec![[0f32; R]; n_ent]; 2],
+    };
     for t in &tkg {
         if pairs.last() != Some(&(t.a, t.b)) {
             pair_ix.insert_with(
@@ -570,6 +577,15 @@ fn main() {
         }
         let p = recs.last_mut().unwrap();
         let r = t.rel as usize;
+        for g in 0..2 {
+            for (cut, tab) in [(c_tr, &mut dec.tr[g]), (c_te, &mut dec.te[g])] {
+                if t.year <= cut {
+                    let v = t.n as f32 * gam[g].powi(i32::from(cut - t.year)) as f32;
+                    tab[t.a as usize][r] += v;
+                    tab[t.b as usize][r] += v;
+                }
+            }
+        }
         let n = t.n.min(u32::from(u16::MAX)) as u16;
         if p.first[r] == 0 || t.year < p.first[r] {
             p.first[r] = t.year;
@@ -664,7 +680,15 @@ fn main() {
             (Ok(raw), Ok(yrs)) => Some(build_paper_index(&dir, &raw, &yrs, n_ent, c_te, std::env::var("HAKKEN_RAW_KIND").as_deref() == Ok("bioconcepts"))),
             _ => None,
         };
-        run_discovery(&pairs, &recs, &types, n_ent, c_tr, c_te, h, rounds, seed, models, papers.as_ref());
+        let spec_r = 16usize;
+        let want_spec = std::env::var("HAKKEN_DISC_SPEC").is_ok();
+        let extra = DiscExtra {
+            mesh: std::env::var("HAKKEN_MESH_TSV").ok().map(|p| read_mesh_features(&dir, &p, n_ent)),
+            spec_tr: want_spec.then(|| spectral_embed(&pairs, &recs, n_ent, false, spec_r, 25).0),
+            spec_te: want_spec.then(|| spectral_embed(&pairs, &recs, n_ent, true, spec_r, 25).0),
+            spec_r,
+        };
+        run_discovery(&pairs, &recs, &types, n_ent, c_tr, c_te, h, rounds, seed, models, papers.as_ref(), &dec, &extra);
         return;
     }
 
@@ -1144,6 +1168,11 @@ fn select_free_energy_lambdas(tr: &FoldTrainer, y_sq: &[f64; R], fixed: f64) -> 
     (lams, total, f_fixed, f_null, edge)
 }
 
+thread_local! {
+    /// Train-only free energy (bits) of the most recent `fit_ridge(.., free_energy = 2)` on this thread.
+    static LAST_F: std::cell::Cell<f64> = const { std::cell::Cell::new(f64::NAN) };
+}
+
 /// Closed-form multi-output ridge (`FoldTrainer`: one XᵀX fold, one solve, no gradient steps) on
 /// z-scored features with mean imputation and a missing indicator per column that has NaNs.
 fn fit_ridge(
@@ -1255,6 +1284,7 @@ fn fit_ridge(
     let mut per_output_head: Option<LinearHead> = None;
     let lam = if free_energy == 2 {
         let (lams, f_total, f_fixed, f_null, hit_edge) = select_free_energy_lambdas(&tr, &y_sq, default_lam);
+        LAST_F.with(|c| c.set(f_total));
         let desc: Vec<String> = (0..R).map(|o| format!("{}={:.3e}", RELS[o], lams[o])).collect();
         eprintln!(
             "  per-output noise free energy (bits, train only): null={f_null:.1}, fixed λ={default_lam:.3e} -> {f_fixed:.1}, per-label λ -> {f_total:.1}{}; λ: {}",
@@ -2257,6 +2287,8 @@ fn run_discovery(
     seed: u64,
     models: &str,
     papers: Option<&PaperIndex>,
+    dec: &DecAct,
+    extra: &DiscExtra,
 ) {
     let t0 = Instant::now();
     let mut rng = Rng(0xD15C_0DE5 ^ seed);
@@ -2297,16 +2329,91 @@ fn run_discovery(
     };
     cca_cols(&snap_tr, &items_tr, &mut xtr);
     cca_cols(&snap_te, &items_te, &mut xte);
-    if let Some(ix) = papers {
-        let add = |items: &[(u32, u32, bool)], cut: u16, x: &mut Vec<Vec<f64>>| {
-            let extra: Vec<[f64; 4]> = items.par_iter().map(|&(a, b, _)| paper_features(ix, a, b, cut)).collect();
+    // Fixed column layout after the base block: cca (9), papers (4, zeros without an index), dec (4R).
+    {
+        let add = |items: &[(u32, u32, bool)], cut: u16, tab: &[Vec<[f32; R]>], x: &mut Vec<Vec<f64>>| {
+            let extra: Vec<Vec<f64>> = items
+                .par_iter()
+                .map(|&(a, b, _)| {
+                    let mut v = match papers {
+                        Some(ix) => paper_features(ix, a, b, cut).to_vec(),
+                        None => vec![0.0; 4],
+                    };
+                    v.extend(dec_features(tab, a, b));
+                    v
+                })
+                .collect();
             for (row, e) in x.iter_mut().zip(extra) {
-                row.extend_from_slice(&e);
+                row.extend(e);
             }
         };
-        add(&items_tr, c_tr, &mut xtr);
-        add(&items_te, c_te, &mut xte);
+        add(&items_tr, c_tr, &dec.tr, &mut xtr);
+        add(&items_te, c_te, &dec.te, &mut xte);
     }
+    // Extra blocks after dec: mesh (ontology), spec (relation-graph spectral), tb (age-bucket trend).
+    let base_end = NF_BASE + 13 + 4 * R;
+    let mut extra_groups: Vec<(&'static str, usize, usize)> = Vec::new();
+    let mut width = base_end;
+    let ent_tr = ent_buckets(pairs, recs, n_ent, false);
+    let ent_te = ent_buckets(pairs, recs, n_ent, true);
+    let extend = |items: &[(u32, u32, bool)], x: &mut Vec<Vec<f64>>, f: &(dyn Fn(u32, u32) -> Vec<f64> + Sync)| -> usize {
+        let cols: Vec<Vec<f64>> = items.par_iter().map(|&(a, b, _)| f(a, b)).collect();
+        let w = cols[0].len();
+        for (row, e) in x.iter_mut().zip(cols) {
+            row.extend(e);
+        }
+        w
+    };
+    {
+        let tb_tr = |a: u32, b: u32| tb_pair(&ent_tr, types, a, b);
+        let tb_te = |a: u32, b: u32| tb_pair(&ent_te, types, a, b);
+        let w = extend(&items_tr, &mut xtr, &tb_tr);
+        extend(&items_te, &mut xte, &tb_te);
+        extra_groups.push(("tb", width, width + w));
+        width += w;
+    }
+    if let Some(m) = &extra.mesh {
+        let f = |a: u32, b: u32| mesh_pair(m, a, b);
+        let w = extend(&items_tr, &mut xtr, &f);
+        extend(&items_te, &mut xte, &f);
+        extra_groups.push(("mesh", width, width + w));
+        width += w;
+    }
+    if let (Some(s_tr), Some(s_te)) = (&extra.spec_tr, &extra.spec_te) {
+        let r = extra.spec_r;
+        let w = extend(&items_tr, &mut xtr, &|a, b| spectral_pair(s_tr, r, a, b));
+        extend(&items_te, &mut xte, &|a, b| spectral_pair(s_te, r, a, b));
+        extra_groups.push(("spec", width, width + w));
+        width += w;
+    }
+    if std::env::var("HAKKEN_DISC_FACES").is_ok() {
+        let view_tr = |e: u32| entity_view(&snap_tr, types, e);
+        let view_te = |e: u32| entity_view(&snap_te, types, e);
+        let mut add_cols = |name: &'static str, tr: Vec<Vec<f64>>, te: Vec<Vec<f64>>, xtr: &mut Vec<Vec<f64>>, xte: &mut Vec<Vec<f64>>| {
+            let w = tr[0].len();
+            for (row, e) in xtr.iter_mut().zip(tr) {
+                row.extend(e);
+            }
+            for (row, e) in xte.iter_mut().zip(te) {
+                row.extend(e);
+            }
+            extra_groups.push((name, width, width + w));
+            width += w;
+        };
+        let t = Instant::now();
+        let (tr, te) = face_columns(&items_tr, &items_te, &view_tr, &view_te, &|p, v| JepaFace::fit(p, v), &|m, v, a, b| m.feats(v, a, b));
+        eprintln!("discovery: jepa face ({:.1}s)", t.elapsed().as_secs_f64());
+        add_cols("jepa", tr, te, &mut xtr, &mut xte);
+        let t = Instant::now();
+        let (tr, te) = face_columns(&items_tr, &items_te, &view_tr, &view_te, &|p, v| FlowFace::fit(p, v), &|m, v, a, b| m.feats(v, a, b));
+        eprintln!("discovery: flow face ({:.1}s)", t.elapsed().as_secs_f64());
+        add_cols("flow", tr, te, &mut xtr, &mut xte);
+        let (rt_tr, rt_te) = (rotor_table(pairs, recs, n_ent, c_tr), rotor_table(pairs, recs, n_ent, c_te));
+        let tr: Vec<Vec<f64>> = items_tr.par_iter().map(|&(a, b, _)| rotor_pair(&rt_tr, types, a, b)).collect();
+        let te: Vec<Vec<f64>> = items_te.par_iter().map(|&(a, b, _)| rotor_pair(&rt_te, types, a, b)).collect();
+        add_cols("rotor", tr, te, &mut xtr, &mut xte);
+    }
+    let _ = width;
     drop((snap_tr, snap_te));
     eprintln!("discovery: sets built ({:.1}s)", t0.elapsed().as_secs_f64());
     println!("# hakken_tkg link discovery — cut-off {c_te}, window ({c_te},{}], seed {seed}\n", c_te + h);
@@ -2333,7 +2440,7 @@ fn run_discovery(
     }
     // Feature groups (columns of the base feature row); the pair-history block is all zero/NaN for
     // brand-new pairs and is never used. `gbm@type+deg` trains on just those groups.
-    let groups: [(&str, usize, usize); 8] = [
+    let mut groups: Vec<(&str, usize, usize)> = vec![
         ("type", R + 3, R + 6),
         ("deg", R + 6, R + 11),
         ("prof", R + 11, 3 * R + 11),
@@ -2342,9 +2449,82 @@ fn run_discovery(
         ("nprof", 4 * R + 14, 6 * R + 14),
         ("cca", NF_BASE, NF_BASE + 9),
         ("papers", NF_BASE + 9, NF_BASE + 13),
+        ("dec", NF_BASE + 13, NF_BASE + 13 + 4 * R),
     ];
-    for model in models.split(',') {
+    groups.extend(extra_groups.iter().copied());
+    let mut queue: std::collections::VecDeque<String> = models.split(',').map(String::from).collect();
+    while let Some(model_owned) = queue.pop_front() {
+        let model = model_owned.as_str();
         let (name, spec) = model.split_once('@').unwrap_or((model, "type+deg+prof+cn+hop+nprof"));
+        if name == "evolve" {
+            // Evolve over feature blocks (propose / measure dF / keep or revert, then try unfolding
+            // each kept block): every candidate block is judged by train-only free energy of the
+            // accumulated closed-form fold. The selected set is then handed to every head.
+            let cands: Vec<&str> = spec.split('+').collect();
+            let col_of = |set: &[&str]| -> Vec<usize> {
+                set.iter()
+                    .flat_map(|g| {
+                        let (_, lo, hi) = *groups.iter().find(|t| t.0 == *g).unwrap_or_else(|| panic!("unknown group {g}"));
+                        lo..hi
+                    })
+                    .collect()
+            };
+            let stride = (xtr.len() / 300_000).max(1);
+            let ysel: Vec<[bool; R]> = ytr.iter().step_by(stride).map(|&b| [b; R]).collect();
+            let f_of = |set: &[&str]| -> f64 {
+                let cols = col_of(set);
+                let xs: Vec<Vec<f64>> = xtr.iter().step_by(stride).map(|r| cols.iter().map(|&j| r[j]).collect()).collect();
+                let _ = fit_ridge(&xs, &ysel, 1.0, 0, 2);
+                LAST_F.with(std::cell::Cell::get)
+            };
+            let t_ev = Instant::now();
+            let mut sel: Vec<&str> = Vec::new();
+            let mut f_cur = f64::INFINITY;
+            loop {
+                let mut best: Option<(usize, f64)> = None;
+                for (i, c) in cands.iter().enumerate() {
+                    if sel.contains(c) {
+                        continue;
+                    }
+                    let mut trial = sel.clone();
+                    trial.push(c);
+                    let f = f_of(&trial);
+                    eprintln!("EVOLVE propose +{c}: F {f:.0} (dF {:+.0})", f - f_cur);
+                    if best.map_or(true, |(_, fb)| f < fb) {
+                        best = Some((i, f));
+                    }
+                }
+                match best {
+                    Some((i, f)) if f < f_cur => {
+                        eprintln!("EVOLVE keep +{}: F {f_cur:.0} -> {f:.0}", cands[i]);
+                        sel.push(cands[i]);
+                        f_cur = f;
+                    }
+                    _ => break,
+                }
+                // exact unfold: drop any kept block whose removal lowers F
+                let mut k = 0;
+                while k < sel.len() && sel.len() > 1 {
+                    let mut trial = sel.clone();
+                    let gone = trial.remove(k);
+                    let f = f_of(&trial);
+                    if f < f_cur {
+                        eprintln!("EVOLVE unfold -{gone}: F {f_cur:.0} -> {f:.0}");
+                        sel = trial;
+                        f_cur = f;
+                    } else {
+                        k += 1;
+                    }
+                }
+            }
+            let chosen = sel.join("+");
+            eprintln!("EVOLVE selected [{chosen}] F {f_cur:.0} ({:.0}s)", t_ev.elapsed().as_secs_f64());
+            println!("\nevolve@{spec}: selected `{chosen}` by train-only free energy (F {f_cur:.0} bits, {:.0}s)\n", t_ev.elapsed().as_secs_f64());
+            for head in ["ridge", "rff", "loop[K=4;eta=auto;out=all]", "gbm", "loopgbm[K=4;eta=auto]"] {
+                queue.push_back(format!("{head}@{chosen}"));
+            }
+            continue;
+        }
         let cols: Vec<usize> = spec
             .split('+')
             .flat_map(|g| {
@@ -2356,10 +2536,27 @@ fn run_discovery(
         let (xtr_m, xte_m) = (pick(&xtr), pick(&xte));
         let t_fit = Instant::now();
         let scorer: Box<dyn Fn(&[Vec<f64>]) -> Vec<f64>> = match name {
+            n if n.starts_with("loopgbm[") => {
+                let cfg = parse_loop(&n["loopgbm".len()..].replacen("[", "loop[", 1)).unwrap_or_else(|| panic!("bad loop spec {n}"));
+                let net = LoopNet::fit(&xtr_m, cfg);
+                let ftr = net.transform(&xtr_m);
+                let f = fit_gbm_binary(&ftr, &ytr, rounds);
+                drop(ftr);
+                Box::new(move |rows: &[Vec<f64>]| f(&net.transform(rows)))
+            }
+            n if n.starts_with("loop[") => {
+                let cfg = parse_loop(n).unwrap_or_else(|| panic!("bad loop spec {n}"));
+                let net = LoopNet::fit(&xtr_m, cfg);
+                let ftr = net.transform(&xtr_m);
+                let yrows: Vec<[bool; R]> = ytr.iter().map(|&b| [b; R]).collect();
+                let f = fit_ridge(&ftr, &yrows, 1.0, 0, 2);
+                drop(ftr);
+                Box::new(move |rows: &[Vec<f64>]| f(&net.transform(rows)).iter().map(|s| s[0]).collect())
+            }
             "gbm" => Box::new(fit_gbm_binary(&xtr_m, &ytr, rounds)),
             "ridge" | "rff" => {
                 let yrows: Vec<[bool; R]> = ytr.iter().map(|&b| [b; R]).collect();
-                let f = fit_ridge(&xtr_m, &yrows, 1.0, if name == "rff" { 1024 } else { 0 }, 0);
+                let f = fit_ridge(&xtr_m, &yrows, 1.0, if name == "rff" { 1024 } else { 0 }, 2);
                 Box::new(move |rows: &[Vec<f64>]| f(rows).iter().map(|s| s[0]).collect())
             }
             other => panic!("unknown model {other} (known: gbm, ridge, rff)"),
@@ -2371,6 +2568,7 @@ fn run_discovery(
         let a = auroc(&sc, &yte);
         println!("| **{model}** | {:.4} | {:.4} | {:+.4} | {train_s:.1} | {infer_s:.2} |", a, average_precision(&sc, &yte), a - best_rule);
         eprintln!("discovery: {model} done (train {train_s:.1}s)");
+        eprintln!("DISCMODEL {model}");
     }
     println!("\nwall {:.1}s", t0.elapsed().as_secs_f64());
 }
@@ -2537,4 +2735,455 @@ fn paper_features(ix: &PaperIndex, a: u32, b: u32, cut: u16) -> [f64; 4] {
         }
     }
     [f64::from(n).ln_1p(), w, f64::from(recent).ln_1p(), f64::from(u8::from(n > 0))]
+}
+
+/// Decayed entity activity: `tr`/`te` are `[half-life][entity] -> per-relation decayed counts` at the
+/// train and test cut-offs.
+struct DecAct {
+    tr: Vec<Vec<[f32; R]>>,
+    te: Vec<Vec<[f32; R]>>,
+}
+
+/// `[ln(1+S)]` per half-life, per endpoint, per relation (2 x 2 x R columns).
+fn dec_features(tab: &[Vec<[f32; R]>], a: u32, b: u32) -> Vec<f64> {
+    let mut out = Vec::with_capacity(4 * R);
+    for g in tab {
+        for e in [a, b] {
+            for r in 0..R {
+                out.push(f64::from(g[e as usize][r]).ln_1p());
+            }
+        }
+    }
+    out
+}
+
+// ───────────────────── looped (weight-tied) block on the ridge face ─────────────────────
+// A residual block g(x) = x + eta * F(x) with FIXED random weights shared across K applications
+// (a looped transformer's FFN sublayer, reservoir-style), read out in closed form by the
+// FoldTrainer ridge. `eta = 1/K` is the damped (forward-Euler sub-step) schedule of "Training-Free
+// Looped Transformers" (arXiv 2605.23872); `eta = 1` is the naive reapplication that paper (and our
+// own iterated-refinement failures) found to degrade. K is a model-selection variable: free energy
+// of the accumulated fold picks it, with no validation set.
+
+struct LoopCfg {
+    k: usize,
+    eta: f32,
+    m: usize,
+    all: bool,
+    inj: bool,
+    seed: u64,
+}
+
+fn parse_loop(name: &str) -> Option<LoopCfg> {
+    let body = name.strip_prefix("loop[")?.strip_suffix(']')?;
+    let mut cfg = LoopCfg { k: 4, eta: -1.0, m: 512, all: false, inj: false, seed: 1 };
+    for kv in body.split(';') {
+        let (k, v) = kv.split_once('=')?;
+        match k {
+            "K" => cfg.k = v.parse().ok()?,
+            "eta" => cfg.eta = if v == "auto" { -1.0 } else { v.parse().ok()? },
+            "m" => cfg.m = v.parse().ok()?,
+            "out" => cfg.all = v == "all",
+            "inj" => cfg.inj = v == "1",
+            "seed" => cfg.seed = v.parse().ok()?,
+            _ => return None,
+        }
+    }
+    if cfg.eta < 0.0 {
+        cfg.eta = 1.0 / cfg.k.max(1) as f32;
+    }
+    Some(cfg)
+}
+
+struct LoopNet {
+    mean: Vec<f64>,
+    sd: Vec<f64>,
+    l1: RandomLayer,
+    l2: RandomLayer,
+    cfg: LoopCfg,
+}
+
+impl LoopNet {
+    fn fit(x: &[Vec<f64>], cfg: LoopCfg) -> Self {
+        let d = x[0].len();
+        let (mut mean, mut cnt, mut sd) = (vec![0.0f64; d], vec![0.0f64; d], vec![0.0f64; d]);
+        for r in x {
+            for j in 0..d {
+                if !r[j].is_nan() {
+                    mean[j] += r[j];
+                    cnt[j] += 1.0;
+                }
+            }
+        }
+        for j in 0..d {
+            mean[j] /= cnt[j].max(1.0);
+        }
+        for r in x {
+            for j in 0..d {
+                if !r[j].is_nan() {
+                    sd[j] += (r[j] - mean[j]).powi(2);
+                }
+            }
+        }
+        for j in 0..d {
+            sd[j] = (sd[j] / cnt[j].max(1.0)).sqrt().max(1e-9);
+        }
+        let (l1, l2) = (RandomLayer::new(d, cfg.m, 0x100F_0000 ^ cfg.seed), RandomLayer::new(cfg.m, d, 0x100F_1111 ^ cfg.seed));
+        LoopNet { mean, sd, l1, l2, cfg }
+    }
+
+    /// Standardise (NaN -> 0 after centring), apply the tied block `K` times, return `[x_0, x_K]`
+    /// (or every iterate with `out=all`) as the readout features.
+    fn transform(&self, rows: &[Vec<f64>]) -> Vec<Vec<f64>> {
+        let d = self.mean.len();
+        let width = if self.cfg.all { d * (self.cfg.k + 1) } else { d * 2 };
+        rows.par_chunks(8192)
+            .flat_map_iter(|chunk| {
+                let n = chunk.len();
+                let mut x = Vec::with_capacity(n * d);
+                for r in chunk {
+                    for j in 0..d {
+                        x.push(if r[j].is_nan() { 0.0 } else { ((r[j] - self.mean[j]) / self.sd[j]) as f32 });
+                    }
+                }
+                let x0 = x.clone();
+                let mut iterates: Vec<Vec<f32>> = if self.cfg.all { vec![x0.clone()] } else { Vec::new() };
+                for _ in 0..self.cfg.k {
+                    // input injection (Fan et al., arXiv 2409.15647): the block reads x_k + x_0
+                    let xin: Vec<f32> = if self.cfg.inj { x.iter().zip(&x0).map(|(a, b)| a + b).collect() } else { x.clone() };
+                    let h = self.l1.map(&xin, n);
+                    let u = self.l2.map(&h, n);
+                    for (xi, ui) in x.iter_mut().zip(&u) {
+                        *xi += self.cfg.eta * ui;
+                    }
+                    if self.cfg.all {
+                        iterates.push(x.clone());
+                    }
+                }
+                (0..n)
+                    .map(|i| {
+                        let mut v = Vec::with_capacity(width);
+                        if self.cfg.all {
+                            for it in &iterates {
+                                v.extend(it[i * d..(i + 1) * d].iter().map(|&a| f64::from(a)));
+                            }
+                        } else {
+                            v.extend(x0[i * d..(i + 1) * d].iter().map(|&a| f64::from(a)));
+                            v.extend(x[i * d..(i + 1) * d].iter().map(|&a| f64::from(a)));
+                        }
+                        v
+                    })
+                    .collect::<Vec<_>>()
+            })
+            .collect()
+    }
+}
+
+/// Optional discovery blocks built once in `main`: MeSH ontology table, relation-graph spectral
+/// embeddings at the two cut-offs.
+struct DiscExtra {
+    mesh: Option<MeshFeatureTable>,
+    spec_tr: Option<Vec<f32>>,
+    spec_te: Option<Vec<f32>>,
+    spec_r: usize,
+}
+
+/// Per entity, per age bucket (0-1, 2-4, 5-9 years before the cut-off), per relation: facts seen.
+fn ent_buckets(pairs: &[(u32, u32)], recs: &[PairRec], n_ent: usize, test: bool) -> Vec<[[u32; R]; 3]> {
+    let mut out = vec![[[0u32; R]; 3]; n_ent];
+    for (&(a, b), p) in pairs.iter().zip(recs) {
+        let bk = if test { &p.bkt_te } else { &p.bkt_tr };
+        for e in [a, b] {
+            for g in 0..3 {
+                for r in 0..R {
+                    out[e as usize][g][r] += u32::from(bk[g][r]);
+                }
+            }
+        }
+    }
+    out
+}
+
+/// Time-bucket block: `ln(1+count)` per bucket and relation for each endpoint, endpoints in the
+/// canonical type order so the block is symmetric in how a pair is presented.
+fn tb_pair(tab: &[[[u32; R]; 3]], types: &[u8], a: u32, b: u32) -> Vec<f64> {
+    let (a, b) = order_pair(types, a, b);
+    let mut out = Vec::with_capacity(6 * R);
+    for e in [a, b] {
+        for g in 0..3 {
+            for r in 0..R {
+                out.push(f64::from(tab[e as usize][g][r]).ln_1p());
+            }
+        }
+    }
+    out
+}
+
+// ───────────────────── generative / sequence faces for link discovery ─────────────────────
+// Each face is positive-only and closed-form (one FoldTrainer fold + one solve): it models what a
+// pair of compatible entities looks like and the score is how well a candidate pair fits.
+//   jepa  : predict the partner's entity view from this entity's lifted view (latent prediction).
+//   flow  : rectified-flow velocity field for the partner's view, conditioned on this entity
+//           (FlowFold, `examples/flow_fold.rs`); score = denoising error and its gain over the
+//           unconditioned field.
+//   rotor : each entity's relation history as complex-diagonal (rotor / SSM) states at several
+//           decay and rotation rates, closed form in the event years.
+// Train-window features are cross-fitted (a pair is scored by a head that never saw it).
+
+type ViewFn<'a> = &'a (dyn Fn(u32) -> Vec<f32> + Sync);
+
+struct FaceStats {
+    mean: Vec<f32>,
+    sd: Vec<f32>,
+}
+
+impl FaceStats {
+    fn fit(pos: &[(u32, u32)], view: ViewFn) -> Self {
+        let mut mean = vec![0f64; EV_DIM];
+        let mut sq = vec![0f64; EV_DIM];
+        for &(a, b) in pos {
+            for e in [a, b] {
+                for (j, v) in view(e).iter().enumerate() {
+                    mean[j] += f64::from(*v);
+                    sq[j] += f64::from(*v) * f64::from(*v);
+                }
+            }
+        }
+        let n = (2 * pos.len()).max(1) as f64;
+        let m: Vec<f32> = mean.iter().map(|s| (s / n) as f32).collect();
+        let sd = sq.iter().zip(&m).map(|(s, &mu)| ((s / n) as f32 - mu * mu).max(1e-6).sqrt()).collect();
+        FaceStats { mean: m, sd }
+    }
+    fn z(&self, v: &[f32]) -> Vec<f32> {
+        v.iter().enumerate().map(|(j, x)| (x - self.mean[j]) / self.sd[j]).collect()
+    }
+}
+
+fn unit_noise(a: u32, b: u32, k: u32, out: &mut [f32]) {
+    let mut rng = Rng(0x9E37_79B9_7F4A_7C15 ^ (u64::from(a) << 32 | u64::from(b)) ^ u64::from(k).wrapping_mul(0xD1B5_4A32_D192_ED03));
+    for _ in 0..4 {
+        rng.next();
+    }
+    let mut i = 0;
+    while i < out.len() {
+        let (u1, u2) = (rng.unit().max(1e-12), rng.unit());
+        let r = (-2.0 * u1.ln()).sqrt();
+        out[i] = (r * (std::f64::consts::TAU * u2).cos()) as f32;
+        if i + 1 < out.len() {
+            out[i + 1] = (r * (std::f64::consts::TAU * u2).sin()) as f32;
+        }
+        i += 2;
+    }
+}
+
+struct JepaFace {
+    stats: FaceStats,
+    layer: RandomLayer,
+    head: LinearHead,
+}
+
+const JEPA_LIFT: usize = 256;
+
+impl JepaFace {
+    fn fit(pos: &[(u32, u32)], view: ViewFn) -> Self {
+        let stats = FaceStats::fit(pos, view);
+        let layer = RandomLayer::new(EV_DIM, JEPA_LIFT, 0x1E9A_0001);
+        let mut tr = FoldTrainer::new(EV_DIM + JEPA_LIFT, EV_DIM, 1.0, true);
+        for chunk in pos.chunks(8192) {
+            let (mut xs, mut ys) = (Vec::new(), Vec::new());
+            for &(a, b) in chunk {
+                for (p, q) in [(a, b), (b, a)] {
+                    xs.extend(stats.z(&view(p)));
+                    ys.extend(stats.z(&view(q)));
+                }
+            }
+            let n = chunk.len() * 2;
+            let h = layer.map(&xs, n);
+            let mut x = Vec::with_capacity(n * (EV_DIM + JEPA_LIFT));
+            for i in 0..n {
+                x.extend_from_slice(&xs[i * EV_DIM..(i + 1) * EV_DIM]);
+                x.extend_from_slice(&h[i * JEPA_LIFT..(i + 1) * JEPA_LIFT]);
+            }
+            tr.fold(&x, &ys, n);
+        }
+        let head = tr.solve(Some(1.0 * pos.len().max(1) as f64 / 1e3));
+        JepaFace { stats, layer, head }
+    }
+    fn feats(&self, view: ViewFn, a: u32, b: u32) -> Vec<f64> {
+        let (za, zb) = (self.stats.z(&view(a)), self.stats.z(&view(b)));
+        let one = |p: &[f32], q: &[f32]| -> (f64, f64) {
+            let h = self.layer.map(p, 1);
+            let mut x = p.to_vec();
+            x.extend_from_slice(&h);
+            let yh = self.head.predict(&x, 1);
+            let (mut dot, mut np, mut nq, mut err) = (0.0, 0.0, 0.0, 0.0);
+            for j in 0..EV_DIM {
+                let (u, v) = (yh[j], f64::from(q[j]));
+                dot += u * v;
+                np += u * u;
+                nq += v * v;
+                err += (u - v) * (u - v);
+            }
+            (dot / (np.sqrt() * nq.sqrt()).max(1e-9), err / nq.max(1e-9))
+        };
+        let (c1, e1) = one(&za, &zb);
+        let (c2, e2) = one(&zb, &za);
+        vec![0.5 * (c1 + c2), c1.min(c2), 0.5 * (e1 + e2).ln_1p(), e1.max(e2).ln_1p()]
+    }
+}
+
+const FLOW_S: [f32; 3] = [0.25, 0.5, 0.75];
+const FLOW_LIFT: usize = 384;
+
+struct FlowFace {
+    stats: FaceStats,
+    layer: RandomLayer,
+    cond: LinearHead,
+    uncond: LinearHead,
+}
+
+impl FlowFace {
+    /// Input row for the field at time `s`: `[x_s, s, cond]` (cond zeroed for the unconditioned field).
+    fn input(&self, xs: &[f32], s: f32, cond: Option<&[f32]>) -> Vec<f32> {
+        let mut raw = xs.to_vec();
+        raw.push(s);
+        match cond {
+            Some(c) => raw.extend_from_slice(c),
+            None => raw.extend(std::iter::repeat(0.0).take(EV_DIM)),
+        }
+        let h = self.layer.map(&raw, 1);
+        raw.extend_from_slice(&h);
+        raw
+    }
+    fn fit(pos: &[(u32, u32)], view: ViewFn) -> Self {
+        let stats = FaceStats::fit(pos, view);
+        let raw_dim = 2 * EV_DIM + 1;
+        let layer = RandomLayer::new(raw_dim, FLOW_LIFT, 0xF10F_0001);
+        let in_dim = raw_dim + FLOW_LIFT;
+        let mut face = FlowFace {
+            stats,
+            layer,
+            cond: LinearHead { in_features: 0, out_features: 0, weight: vec![], bias: vec![] },
+            uncond: LinearHead { in_features: 0, out_features: 0, weight: vec![], bias: vec![] },
+        };
+        let (mut tc, mut tu) = (FoldTrainer::new(in_dim, EV_DIM, 1.0, true), FoldTrainer::new(in_dim, EV_DIM, 1.0, true));
+        for chunk in pos.chunks(4096) {
+            let (mut xc, mut xu, mut y) = (Vec::new(), Vec::new(), Vec::new());
+            for &(a, b) in chunk {
+                for (p, q) in [(a, b), (b, a)] {
+                    let (zp, zq) = (face.stats.z(&view(p)), face.stats.z(&view(q)));
+                    for (k, &s) in FLOW_S.iter().enumerate() {
+                        let mut x0 = vec![0f32; EV_DIM];
+                        unit_noise(p, q, k as u32, &mut x0);
+                        let xs: Vec<f32> = (0..EV_DIM).map(|j| (1.0 - s) * x0[j] + s * zq[j]).collect();
+                        xc.extend(face.input(&xs, s, Some(&zp)));
+                        xu.extend(face.input(&xs, s, None));
+                        y.extend((0..EV_DIM).map(|j| zq[j] - x0[j]));
+                    }
+                }
+            }
+            let n = chunk.len() * 2 * FLOW_S.len();
+            tc.fold(&xc, &y, n);
+            tu.fold(&xu, &y, n);
+        }
+        let lam = pos.len().max(1) as f64 / 1e3;
+        face.cond = tc.solve(Some(lam));
+        face.uncond = tu.solve(Some(lam));
+        face
+    }
+    fn feats(&self, view: ViewFn, a: u32, b: u32) -> Vec<f64> {
+        let mut out = vec![0f64; 2 * FLOW_S.len()];
+        for (p, q) in [(a, b), (b, a)] {
+            let (zp, zq) = (self.stats.z(&view(p)), self.stats.z(&view(q)));
+            for (k, &s) in FLOW_S.iter().enumerate() {
+                let mut x0 = vec![0f32; EV_DIM];
+                unit_noise(p, q, k as u32, &mut x0);
+                let xs: Vec<f32> = (0..EV_DIM).map(|j| (1.0 - s) * x0[j] + s * zq[j]).collect();
+                let vc = self.cond.predict(&self.input(&xs, s, Some(&zp)), 1);
+                let vu = self.uncond.predict(&self.input(&xs, s, None), 1);
+                let (mut ec, mut eu) = (0.0, 0.0);
+                for j in 0..EV_DIM {
+                    let t = f64::from(zq[j] - x0[j]);
+                    ec += (vc[j] - t).powi(2);
+                    eu += (vu[j] - t).powi(2);
+                }
+                out[k] += 0.5 * ec.ln_1p();
+                out[FLOW_S.len() + k] += 0.5 * (eu.ln_1p() - ec.ln_1p());
+            }
+        }
+        out
+    }
+}
+
+/// Cross-fitted face columns for the train items (a pair is scored by a head fitted on the other
+/// half of the positives) and full-fit columns for the test items.
+fn face_columns<F: Sync + Send>(
+    items_tr: &[(u32, u32, bool)],
+    items_te: &[(u32, u32, bool)],
+    view_tr: ViewFn,
+    view_te: ViewFn,
+    fit: &(dyn Fn(&[(u32, u32)], ViewFn) -> F + Sync),
+    feats: &(dyn Fn(&F, ViewFn, u32, u32) -> Vec<f64> + Sync),
+) -> (Vec<Vec<f64>>, Vec<Vec<f64>>) {
+    let fold_of = |a: u32, b: u32| ((a.wrapping_mul(0x9E37_79B1) ^ b.wrapping_mul(0x85EB_CA6B)) >> 7) & 1;
+    let pos: Vec<(u32, u32)> = items_tr.iter().filter(|t| t.2).map(|t| (t.0, t.1)).collect();
+    let mut cols = vec![Vec::new(); items_tr.len()];
+    for f in 0..2u32 {
+        let fit_pos: Vec<(u32, u32)> = pos.iter().copied().filter(|&(a, b)| fold_of(a, b) != f).collect();
+        let m = fit(&fit_pos, view_tr);
+        let idx: Vec<usize> = (0..items_tr.len()).filter(|&i| fold_of(items_tr[i].0, items_tr[i].1) == f).collect();
+        let out: Vec<Vec<f64>> = idx.par_iter().map(|&i| feats(&m, view_tr, items_tr[i].0, items_tr[i].1)).collect();
+        for (i, o) in idx.into_iter().zip(out) {
+            cols[i] = o;
+        }
+    }
+    let full = fit(&pos, view_tr);
+    let te: Vec<Vec<f64>> = items_te.par_iter().map(|&(a, b, _)| feats(&full, view_te, a, b)).collect();
+    (cols, te)
+}
+
+/// Rotor / SSM state per entity and relation: `s = Σ_events (ρ e^{iθ})^{cut−year}` for each mode,
+/// stored as signed-log (Re, Im) pairs. The closed form of a complex-diagonal linear recurrence
+/// driven by the entity's relation events (first-seen year of each pair-relation).
+const ROTOR_MODES: [(f32, f32); 4] = [(0.6, 0.0), (0.85, 0.0), (0.85, 1.2), (0.95, 0.6)];
+const ROTOR_W: usize = R * ROTOR_MODES.len() * 2;
+
+fn rotor_table(pairs: &[(u32, u32)], recs: &[PairRec], n_ent: usize, cut: u16) -> Vec<f32> {
+    let mut tab = vec![0f32; n_ent * ROTOR_W];
+    for (&(a, b), p) in pairs.iter().zip(recs) {
+        for r in 0..R {
+            let y = p.first[r];
+            if y == 0 || y > cut {
+                continue;
+            }
+            let age = f32::from(cut - y);
+            for (m, &(rho, th)) in ROTOR_MODES.iter().enumerate() {
+                let (re, im) = (rho.powf(age) * (th * age).cos(), rho.powf(age) * (th * age).sin());
+                for e in [a, b] {
+                    let o = e as usize * ROTOR_W + (r * ROTOR_MODES.len() + m) * 2;
+                    tab[o] += re;
+                    tab[o + 1] += im;
+                }
+            }
+        }
+    }
+    tab
+}
+
+fn rotor_pair(tab: &[f32], types: &[u8], a: u32, b: u32) -> Vec<f64> {
+    let (a, b) = order_pair(types, a, b);
+    let row = |e: u32| &tab[e as usize * ROTOR_W..(e as usize + 1) * ROTOR_W];
+    let slog = |v: f32| f64::from(v.signum() * v.abs().ln_1p());
+    let mut out: Vec<f64> = row(a).iter().chain(row(b).iter()).map(|&v| slog(v)).collect();
+    // complex inner product per mode, summed over relations: how aligned the two histories are
+    let mut align = vec![0f64; ROTOR_MODES.len()];
+    for r in 0..R {
+        for m in 0..ROTOR_MODES.len() {
+            let o = (r * ROTOR_MODES.len() + m) * 2;
+            let (ra, ia, rb, ib) = (row(a)[o], row(a)[o + 1], row(b)[o], row(b)[o + 1]);
+            align[m] += f64::from(ra * rb + ia * ib);
+        }
+    }
+    out.extend(align.iter().map(|&v| v.signum() * v.abs().ln_1p()));
+    out
 }
