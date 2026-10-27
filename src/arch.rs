@@ -11269,8 +11269,36 @@ pub mod token_countlm {
         /// `(order, context)` key — see [`link_join`](Self::link_join). Ambiguity, counted rather
         /// than hidden.
         link_conflicts: u64,
+        /// Wall-clock seconds per fold phase, accumulated across calls ([`fold_phases`](Self::fold_phases)).
+        /// Timing only: nothing reads it back into the fold, so it cannot change a count.
+        phases: FoldPhases,
         order: usize,
         vocab: usize,
+    }
+
+    /// Where the wall-clock seconds of a fold went, phase by phase (see [`TokenCountLM::fold_phases`]).
+    ///
+    /// Each field is a sum of `Instant` deltas taken once per batch (a few per ~2M keys), never per byte or
+    /// per key, so the timing itself is far below the noise of the fold (measured in docs/SERIAL-PART.md).
+    /// The phases are disjoint and run back to back on the calling thread, so for a stream fold
+    /// `read + partition + accumulate + link + free` accounts for the fold's wall time up to the loop glue
+    /// between them.
+    #[derive(Clone, Copy, Debug, Default, PartialEq)]
+    pub struct FoldPhases {
+        /// `fold_stream` only: `Read::read` into the chunk buffer (the I/O, on the calling thread).
+        pub read: f64,
+        /// Partition: every position's keys are generated into per-chunk, per-shard bins (parallel).
+        pub partition: f64,
+        /// Accumulate: the parallel drain of the count bins into the shards.
+        pub accumulate: f64,
+        /// Link join: the parallel drain of the `(order, context) -> continuation` bins into the link.
+        pub link: f64,
+        /// Freeing the bins after a batch (on the calling thread, after the drain).
+        pub free: f64,
+        /// [`TokenCountLM::merge`] / [`merge_any_order`](TokenCountLM::merge_any_order) (zero on a plain fold).
+        pub merge: f64,
+        /// Batches drained (one partition/accumulate/link/free round each).
+        pub batches: u64,
     }
 
     impl TokenCountLM {
@@ -11293,6 +11321,7 @@ pub mod token_countlm {
                 escalate: false,
                 link: (0..NSHARDS).map(|_| Table::coordinate()).collect(),
                 link_conflicts: 0,
+                phases: FoldPhases::default(),
                 order,
                 vocab,
             }
@@ -11319,6 +11348,7 @@ pub mod token_countlm {
                     .map(|_| Table::coordinate_with_capacity(tokens / NSHARDS + 1))
                     .collect(),
                 link_conflicts: 0,
+                phases: FoldPhases::default(),
                 escalate: false,
                 order,
                 vocab,
@@ -11366,6 +11396,13 @@ pub mod token_countlm {
         /// adds its history twice. Read it as "was there ever ambiguity", not as a cardinality.
         pub fn link_conflicts(&self) -> u64 {
             self.link_conflicts
+        }
+
+        /// Wall-clock seconds per fold phase, summed over every parallel fold and merge this model has
+        /// done ([`FoldPhases`]). Observation only: it is not part of the model, [`signature`](Self::signature)
+        /// and the reader never see it, and it is not carried by [`merge`](Self::merge) or the `.seed`.
+        pub fn fold_phases(&self) -> FoldPhases {
+            self.phases
         }
 
         /// Serialize the trained counts to a `.seed`. Layout: `HTCLM02` magic + order(u8) +
@@ -11685,6 +11722,7 @@ pub mod token_countlm {
             let mut total = 0u64;
             while total < limit {
                 let want = (limit - total).min(chunk_bytes as u64) as usize;
+                let t_read = std::time::Instant::now();
                 buf.resize(carry + want, 0);
                 let mut got = 0usize;
                 while got < want {
@@ -11695,6 +11733,7 @@ pub mod token_countlm {
                     got += n;
                 }
                 buf.truncate(carry + got);
+                self.phases.read += t_read.elapsed().as_secs_f64();
                 if got == 0 {
                     break;
                 }
@@ -11733,6 +11772,16 @@ pub mod token_countlm {
                 while lo < b {
                     let span = ((KEY_BUDGET - acc) / k.max(1)).min(b - lo).min(piece);
                     let span = if span == 0 {
+                        // The budget has less than one position left. Closing the batch here (rather than
+                        // pushing one budget-sized entry behind the `piece`-sized ones) keeps every entry
+                        // the same size: the odd large one ran on a single core while the rest waited
+                        // (docs/SERIAL-PART.md). Batching only; position order, so the joins, is unchanged.
+                        if !queue.is_empty() {
+                            self.drain_ranges(tokens, &queue);
+                            queue.clear();
+                            acc = 0;
+                            continue;
+                        }
                         (KEY_BUDGET / k.max(1)).min(b - lo).max(1)
                     } else {
                         span
@@ -11790,6 +11839,7 @@ pub mod token_countlm {
         /// shard visits the chunks in the same order the old serial loop did, so every key sees the same
         /// sequence of joins — the table AND the conflict count are what the serial drain produced.
         fn apply_bins(&mut self, bins: &[Bin]) {
+            let t_acc = std::time::Instant::now();
             self.shards.par_iter_mut().enumerate().for_each(|(s, tbl)| {
                 for c in bins {
                     for &key in &c.0[s] {
@@ -11797,6 +11847,8 @@ pub mod token_countlm {
                     }
                 }
             });
+            self.phases.accumulate += t_acc.elapsed().as_secs_f64();
+            let t_link = std::time::Instant::now();
             let clashes: u64 = self
                 .link
                 .par_iter_mut()
@@ -11811,6 +11863,7 @@ pub mod token_countlm {
                     clash
                 })
                 .sum();
+            self.phases.link += t_link.elapsed().as_secs_f64();
             self.link_conflicts += clashes;
         }
 
@@ -11832,6 +11885,7 @@ pub mod token_countlm {
             // the escalation test compatible with deferred writes.
             let shards = &self.shards;
             let esc = self.escalate;
+            let t_part = std::time::Instant::now();
             let bins: Vec<Bin> = ranges
                 .par_chunks(chunk)
                 .map(|c| {
@@ -11861,7 +11915,12 @@ pub mod token_countlm {
                     bin
                 })
                 .collect();
+            self.phases.partition += t_part.elapsed().as_secs_f64();
             self.apply_bins(&bins);
+            let t_free = std::time::Instant::now();
+            drop(bins);
+            self.phases.free += t_free.elapsed().as_secs_f64();
+            self.phases.batches += 1;
         }
 
         /// **Fold one `(context, label)` observation with an explicit weight.**
@@ -12006,6 +12065,7 @@ pub mod token_countlm {
         pub fn merge(&mut self, other: &TokenCountLM) {
             assert_eq!(self.order, other.order, "orders must match");
             assert_eq!(self.vocab, other.vocab, "vocabs must match");
+            let t_merge = std::time::Instant::now();
             // `Table::fuse` is hashtrinity's own commutative-merge face (AGENTS.md: "combining two
             // tables (parallel/streaming) -> Table::fuse"); shards are disjoint by home bucket, so
             // fusing shard-for-shard is the whole merge.
@@ -12021,6 +12081,7 @@ pub mod token_countlm {
                     dst.fuse(copy, |a, b| a + b);
                 });
             self.merge_links(other);
+            self.phases.merge += t_merge.elapsed().as_secs_f64();
         }
 
         /// The link half of [`merge`](Self::merge) / [`merge_any_order`](Self::merge_any_order).
@@ -12086,6 +12147,7 @@ pub mod token_countlm {
         /// short-order domain correctly without ever seeing its "true" order asserted anywhere.
         pub fn merge_any_order(&mut self, other: &TokenCountLM) {
             assert_eq!(self.vocab, other.vocab, "vocabs must match");
+            let t_merge = std::time::Instant::now();
             // The shards are disjoint, so the 64 fuses are independent: run them on all cores.
             self.shards
                 .par_iter_mut()
@@ -12101,6 +12163,7 @@ pub mod token_countlm {
             // alone, so it unions across differing orders for exactly the reason the counts do: the
             // key is order-self-describing.
             self.merge_links(other);
+            self.phases.merge += t_merge.elapsed().as_secs_f64();
             self.order = self.order.max(other.order);
         }
 
@@ -13030,6 +13093,42 @@ pub mod token_countlm {
                 merged.reader().bits_per_byte(&held).to_bits(),
                 whole.reader().bits_per_byte(&held).to_bits()
             );
+        }
+
+        /// The phase clocks only watch: a streamed fold reads exactly as the untimed serial fold, every phase it
+        /// ran is recorded, and the phases fit inside the wall time of the call that produced them.
+        #[test]
+        fn fold_phases_observe_without_changing_the_model() {
+            let train = scaling_text(60_000, 29);
+            let t32: Vec<u32> = train.iter().map(|&b| u32::from(b)).collect();
+            let held = scaling_text(4_000, 31);
+            let order = 6;
+            let mut serial = TokenCountLM::with_capacity(order, 256, 16);
+            serial.fold_range(&t32, 0, t32.len());
+            assert_eq!(serial.fold_phases(), FoldPhases::default());
+
+            let mut lm = TokenCountLM::with_capacity(order, 256, 16);
+            let t = std::time::Instant::now();
+            lm.fold_stream(&mut std::io::Cursor::new(&train), &[], u64::MAX, 7_001)
+                .unwrap();
+            let wall = t.elapsed().as_secs_f64();
+            assert_eq!(state(&lm), state(&serial));
+            assert_eq!(
+                lm.reader().bits_per_byte(&held).to_bits(),
+                serial.reader().bits_per_byte(&held).to_bits()
+            );
+            let ph = lm.fold_phases();
+            assert!(ph.batches > 0 && ph.partition > 0.0 && ph.accumulate > 0.0 && ph.link > 0.0);
+            assert_eq!(ph.merge, 0.0);
+            let sum = ph.read + ph.partition + ph.accumulate + ph.link + ph.free;
+            assert!(sum <= wall, "phases {sum} s exceed the call's {wall} s");
+
+            // A merge is the only thing that moves the merge clock.
+            let mut other = TokenCountLM::with_capacity(order, 256, 16);
+            other.fold_range(&t32, 0, 1_000);
+            lm.merge(&other);
+            assert!(lm.fold_phases().merge > 0.0);
+            assert_eq!(lm.fold_phases().batches, ph.batches);
         }
 
         /// The parallel drain (sharded link table, per-shard joins) is the serial fold: the same counts, the

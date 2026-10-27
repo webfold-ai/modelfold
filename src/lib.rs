@@ -56,7 +56,7 @@ pub use countlm::{resonance_canon, resonance_code, CountLM, ResonanceLane};
 
 /// Token-ID CountLM decoder for arbitrary vocabularies — the same count/freeze/generate path for
 /// ViT patch tokens, image codes, or any other `u32` token stream.
-pub use crate::arch::token_countlm::TokenCountLM;
+pub use crate::arch::token_countlm::{FoldPhases, TokenCountLM};
 
 /// CTC forward–backward — the soft alignment `γ̂` an unaligned (image, transcript) pair needs before
 /// it can be folded. Vendored dep-free from `platonic`; see the module docs.

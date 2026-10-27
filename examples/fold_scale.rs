@@ -140,32 +140,42 @@ fn main() {
     // `train` stays empty on the stream path; the u32 buffer exists only on the legacy path.
     let mut train8: Vec<u8> = Vec::new();
     let mut train32: Vec<u32> = Vec::new();
+    // Seconds spent reading the training bytes into memory outside the library (the resident-buffer paths);
+    // the stream path reads inside `fold_stream`, which times it itself.
+    let mut read_outside = 0.0f64;
     match how.as_str() {
         "stream" => stream_range(&mut lm, &mut f, 0, bytes as u64, order),
         "bytes" => {
+            let tr = Instant::now();
             train8 = read_bytes(&mut f, 0, bytes);
+            read_outside = tr.elapsed().as_secs_f64();
             let ranges = chunk_ranges(bytes);
             lm.fold_ranges_par_bytes(&train8, &ranges);
         }
         "serial" => {
             // The single-threaded reference fold (`fold_range`), u32 resident: the order every key sees its
             // link joins in is plain position order.
+            let tr = Instant::now();
             train32 = read_bytes(&mut f, 0, bytes)
                 .into_iter()
                 .map(u32::from)
                 .collect();
+            read_outside = tr.elapsed().as_secs_f64();
             lm.fold_range(&train32, 0, bytes);
         }
         _ => {
+            let tr = Instant::now();
             train32 = read_bytes(&mut f, 0, bytes)
                 .into_iter()
                 .map(u32::from)
                 .collect();
+            read_outside = tr.elapsed().as_secs_f64();
             let ranges = chunk_ranges(bytes);
             lm.fold_ranges_par(&train32, &ranges);
         }
     }
     let train_seconds = t0.elapsed().as_secs_f64();
+    let phases = lm.fold_phases();
     let rss_after_fold_kb = proc_status_kb("VmHWM:");
 
     // Everything that reads the count tables comes BEFORE the freeze, so `--freeze consume` can free them.
@@ -181,6 +191,7 @@ fn main() {
     };
     let freeze_seconds = t1.elapsed().as_secs_f64();
 
+    let t_score = Instant::now();
     // `bits_per_byte` on bytes is bit-identical to `bits_per_token` on the same bytes widened (tested).
     let bits_per_byte = if how == "u32" || how == "serial" {
         let held32: Vec<u32> = held.iter().map(|&b| u32::from(b)).collect();
@@ -188,12 +199,14 @@ fn main() {
     } else {
         reader.bits_per_byte(&held)
     };
+    let score_seconds = t_score.elapsed().as_secs_f64();
     let table_bytes = reader.size_bytes();
     let peak_rss_kb = proc_status_kb("VmHWM:");
     let bytes_per_input_byte = table_bytes as f64 / bytes as f64;
 
     // The merge gate. Each shard is folded from the file by streaming (so no path holds the training prefix),
     // except on the legacy `u32` path, which folds shards out of its resident buffer as before.
+    let mut merge_seconds = 0.0f64;
     let merge_exact = if check_shards > 1 {
         let step = bytes.div_ceil(check_shards);
         let mut parts: Vec<TokenCountLM> = Vec::new();
@@ -213,6 +226,7 @@ fn main() {
         for p in parts.iter().rev() {
             merged.merge(p);
         }
+        merge_seconds = merged.fold_phases().merge;
         let counts_ok = merged.signature() == sig && merged.link_signature() == link_sig;
         // Totals alone cannot see counts moved between keys, so also require identical predictions: the merged model
         // must score the held-out text with exactly the same bits per token as the one-pass fold.
@@ -223,9 +237,37 @@ fn main() {
     };
     drop((train8, train32));
 
+    // Phase accounting. The fold phases and the freeze must add up to `train_seconds + freeze_seconds`; what they
+    // do not cover (loop glue, the `Vec` growth of the first batch, rayon fork/join between the timed regions) is
+    // reported as `phase_other_seconds`, and the run says so when it exceeds the tolerance. Merge and score run
+    // after the freeze, so they are reported but are not part of this sum. The serial path is not instrumented
+    // (one `fold_range` call, no batches), so its fold lands entirely in `other` and the check is skipped.
+    let wall = train_seconds + freeze_seconds;
+    let timed = read_outside
+        + phases.read
+        + phases.partition
+        + phases.accumulate
+        + phases.link
+        + phases.free;
+    let phase_sum = timed + freeze_seconds;
+    let phase_other = wall - phase_sum;
+    let tolerance = (0.02 * wall).max(0.05);
+    let phase_checked = how != "serial";
+    let phase_sum_ok = phase_checked && phase_other >= -1e-3 && phase_other <= tolerance;
+    let phase_read = read_outside + phases.read;
+
     println!(
         "fold_scale[{how}]: {bytes} train bytes, {held_bytes} held bytes, order {order}: {bits_per_byte:.4} bits/byte, \
          {entries} entries, table {table_bytes} B, fold {train_seconds:.1}s, freeze {freeze_seconds:.1}s, peak RSS {peak_rss_kb} kB"
+    );
+    println!(
+        "fold_scale: phases read {phase_read:.2}s partition {:.2}s accumulate {:.2}s link {:.2}s free {:.2}s freeze {freeze_seconds:.2}s | other {phase_other:.2}s of {wall:.2}s (tolerance {tolerance:.2}s: {}) | merge {merge_seconds:.2}s score {score_seconds:.2}s | {} batches",
+        phases.partition,
+        phases.accumulate,
+        phases.link,
+        phases.free,
+        if !phase_checked { "not instrumented" } else if phase_sum_ok { "ok" } else { "EXCEEDED" },
+        phases.batches
     );
     if check_shards > 1 {
         println!("fold_scale: merge of {check_shards} shards in reverse order equals one pass (totals, link state and held-out bits): {merge_exact}");
@@ -234,7 +276,12 @@ fn main() {
         "PTYK_METRICS {{\"bits_per_byte\":{bits_per_byte},\"table_bytes\":{table_bytes},\"train_seconds\":{train_seconds},\
          \"freeze_seconds\":{freeze_seconds},\"entries\":{entries},\"link_conflicts\":{link_conflicts},\
          \"train_bytes\":{bytes},\"held_bytes\":{held_bytes},\"order\":{order},\"merge_exact\":{merge_exact},\
-         \"peak_rss_kb\":{peak_rss_kb},\"rss_after_fold_kb\":{rss_after_fold_kb},\"bytes_per_input_byte\":{bytes_per_input_byte}}}"
+         \"peak_rss_kb\":{peak_rss_kb},\"rss_after_fold_kb\":{rss_after_fold_kb},\"bytes_per_input_byte\":{bytes_per_input_byte},\
+         \"phase_read_seconds\":{phase_read},\"phase_partition_seconds\":{},\"phase_accumulate_seconds\":{},\"phase_link_seconds\":{},\"phase_free_seconds\":{},\
+         \"phase_merge_seconds\":{merge_seconds},\"phase_freeze_seconds\":{freeze_seconds},\"phase_score_seconds\":{score_seconds},\
+         \"phase_other_seconds\":{phase_other},\"phase_sum_seconds\":{phase_sum},\"phase_tolerance_seconds\":{tolerance},\
+         \"phase_checked\":{phase_checked},\"phase_sum_ok\":{phase_sum_ok},\"phase_batches\":{}}}",
+        phases.partition, phases.accumulate, phases.link, phases.free, phases.batches
     );
 }
 
