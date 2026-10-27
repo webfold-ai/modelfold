@@ -89,6 +89,26 @@ Bits per byte against train seconds (mean over seeds for the transformer):
 * On this CPU and at this budget CountLM is better than the tuned gradient model at both sizes and costs 100-200x less wall clock. That is the only claim the data supports: it is a statement about this
   0.48M model, 300-600 s, this box. A bigger model trained far longer would very likely pass CountLM; the sweep shows the 3.3M model was still losing only because of step count. Nothing here is evidence about large scale.
 
+## Longer transformer budgets: the transformer does pass CountLM
+
+The section above said a longer-trained transformer would very likely pass CountLM, and that nothing here was evidence for the other case. This section measures it. Same model (2 layers, 128 wide, 4 heads, 0.476M parameters, lr 1e-2, batch 32, block 128), enwik8 first 8,000,000 bytes, held-out the last 4,000,000 bytes, seed 0, **one seed per row**, trained by step count rather than a wall-clock budget so that load on the shared box changes the seconds and not the result.
+
+| model | training bytes | steps | held-out bits/byte | wall seconds (shared box) |
+|---|---:|---:|---:|---:|
+| transformer (earlier row, 600 s budget) | 8M | 3,300 | 2.311 | 600 |
+| transformer | 8M | 10,000 | 2.161 | 1,510 |
+| transformer | 8M | 30,000 | **2.105** | 4,582 |
+| CountLM order 6 | 8M | 1 pass | 2.129 | 3.9 (2.9 train + 1.0 freeze) |
+| CountLM order 6 | 16M | 1 pass | 2.038 | 4.9 train (4 cores, 3 identical reps) |
+
+What the data supports:
+
+* At matched training data (8M bytes) the transformer reaches 2.105 after 30,000 steps, which is 1.1% better than CountLM's 2.129, and it takes about 1,200 times the wall seconds (4,582 against 3.9). At 10,000 steps it is still worse (2.161) at about 390 times the seconds. It crosses CountLM's 2.129 somewhere between 10,000 and 30,000 steps; that crossing was not located.
+* At matched quality the comparison goes the other way: CountLM on 16M bytes reaches 2.038, better than the transformer's best (2.105), in 4.9 s of training. The transformer was not given 16M bytes, so this compares one model with twice the data against another with half, which is the fair comparison only because data is cheap for CountLM and its cost is per byte; a 16M-byte, 30,000-step transformer run was not made.
+* The transformer's training loss and the effect of more steps on 900 KB: on the ASCII 1 MB file (900 KB training) the held-out score is 3.135 at 400 steps, 2.495 at 2,000 and 2.603 at 6,000, while its training loss keeps falling (1.76 at step 3,200). It overfits a small corpus; on 8M bytes it does not overfit within 30,000 steps. CountLM scores 2.379 on that same 100 KB split, and foldlm with a cross-entropy readout 2.339.
+* Seconds are wall clock on a shared 4-vCPU box with agent builds running; both sides are inflated, the transformer's more (it ran for much longer). The ratio is of order 10^2 to 10^3, not a precise figure. One seed per transformer row; no confidence interval.
+* The windowed evaluation (context restart every 128 bytes) is pessimistic for the transformer, so its true quality is somewhat better than 2.105.
+
 ## Caveats
 
 * Shared box: other agents' builds ran during timed runs (loadavg 1.5-4). Seconds are inflated relative to an idle machine, and so is the step-count variation between seeds (visible at N = 1M: seed 1 got 1134 steps against 1495 for seed 0 and scored worse).
@@ -105,5 +125,7 @@ RUSTFLAGS="-C target-cpu=x86-64-v3" cargo build --release --example gradient_byt
 gradient_bytes --data enwik8 --bytes 1000000 --val-bytes 40000 --budget-seconds 240 --layers 2 --embd 128 --heads 4 --lr 1e-2 --seed 0   # sweep point
 gradient_bytes --data enwik8 --bytes 8000000 --budget-seconds 600 --layers 2 --embd 128 --heads 4 --lr 1e-2 --seed 0                    # measurement
 fold_scale --data enwik8 --bytes 8000000 --order 6 --held-bytes 4000000
+gradient_bytes --data enwik8 --bytes 8000000 --steps 30000 --layers 2 --embd 128 --heads 4 --lr 1e-2 --seed 0                            # longer-budget row (also --steps 10000)
+fold_scale --data enwik8 --bytes 16000000 --order 6 --held-bytes 4000000 --path stream                                              # CountLM 16M row
 ```
 Flags: `--data --bytes --held-bytes --val-bytes --seed --budget-seconds --steps --lr --layers --heads --embd --block --batch`.
