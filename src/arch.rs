@@ -11643,6 +11643,7 @@ pub mod token_countlm {
                 .len()
                 .div_ceil(rayon::current_num_threads().max(1))
                 .max(1);
+            let t_part = std::time::Instant::now();
             let bins: Vec<Bin> = items
                 .par_chunks(chunk)
                 .map(|c| {
@@ -11668,7 +11669,12 @@ pub mod token_countlm {
                     bin
                 })
                 .collect();
+            self.phases.partition += t_part.elapsed().as_secs_f64();
             self.apply_bins(&bins);
+            let t_free = std::time::Instant::now();
+            drop(bins);
+            self.phases.free += t_free.elapsed().as_secs_f64();
+            self.phases.batches += 1;
         }
 
         /// **Fold byte ranges of a stream — no caller-side materialization.**
@@ -13129,6 +13135,15 @@ pub mod token_countlm {
             lm.merge(&other);
             assert!(lm.fold_phases().merge > 0.0);
             assert_eq!(lm.fold_phases().batches, ph.batches);
+
+            // The batch path (`fold_batch_par`) records the same phases as the stream path: partition, free and
+            // the batch count, not only accumulate and link.
+            let positions: Vec<usize> = (0..t32.len()).collect();
+            let mut batch = TokenCountLM::with_capacity(order, 256, 16);
+            batch.fold_batch_par(&[(&t32[..], &positions[..])]);
+            let bp = batch.fold_phases();
+            assert!(bp.batches > 0 && bp.partition > 0.0 && bp.accumulate > 0.0 && bp.link > 0.0);
+            assert_eq!(state(&batch), state(&serial));
         }
 
         /// The parallel drain (sharded link table, per-shard joins) is the serial fold: the same counts, the
