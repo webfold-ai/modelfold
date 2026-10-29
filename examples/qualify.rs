@@ -21,12 +21,20 @@
 
 #![allow(dead_code)]
 
+#[path = "qualify_parts/artifacts.rs"]
+mod artifacts;
 #[path = "qualify_parts/harness.rs"]
 mod harness;
+#[path = "qualify_parts/inject.rs"]
+mod inject;
 #[path = "qualify_parts/nullseed.rs"]
 mod nullseed;
 #[path = "qualify_parts/reference.rs"]
 mod reference;
+#[path = "qualify_parts/resume.rs"]
+mod resume;
+#[path = "qualify_parts/serving.rs"]
+mod serving;
 
 use harness::{report_json, Suite, Verdict};
 use std::time::Instant;
@@ -39,12 +47,18 @@ fn arg<T: std::str::FromStr>(args: &[String], name: &str) -> Option<T> {
 }
 
 /// The groups `all` runs, in order.
-const GROUPS: [&str; 5] = ["causal", "grad", "overfit", "accum", "parity"];
+const GROUPS: [&str; 8] = ["causal", "grad", "overfit", "accum", "parity", "resume", "inject", "serving"];
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     let cmd = args.get(1).map(String::as_str).unwrap_or("all");
     // the child halves of the injection and resume checks (they run in fresh processes)
+    if cmd == "__case" && args.len() > 5 {
+        inject::child(&args[2], &args[3], &args[4], &args[5]);
+    }
+    if cmd == "__resume_child" && args.len() > 3 {
+        resume::child(&args[2], &args[3]);
+    }
     if cmd == "parity" {
         if let Some(path) = arg::<String>(&args, "--dump") {
             nullseed::write_dump(&path).unwrap_or_else(|e| die(&format!("write {path}: {e}")));
