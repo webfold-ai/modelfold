@@ -22,7 +22,16 @@
 //! `--model byte` runs the byte `CountLM` (src/countlm.rs) instead, for the memory comparison (serial fold; the
 //! prefix is held as `Vec<u8>`).
 //!
-//! Reads only the bytes it needs (the training prefix and the held-out suffix), never the whole file.
+//! `--dump-nll FILE` writes the probability of the TRUE byte at every scored held-out position (held bytes `1..len`: held
+//! byte 0 has no context, as in `bits_per_byte`) as little-endian f32, plus `FILE.json` (offsets, data sha256, count, model
+//! and flags). `gradient_bytes --dump-nll` scores the same positions, so `eval_report` can pair and mix the two. The count
+//! model reads at most `order` bytes of context, taken from the held-out text itself (it never reads the training tail),
+//! exactly as `bits_per_byte` does. The run also declares its data in PTYK_METRICS: digests of the whole file, the training
+//! region and the held-out region (hashed after the timed phases), the offsets, and the unique versus presented training
+//! bytes (a count fold presents each training byte once).
+//!
+//! Reads only the bytes it needs (the training prefix and the held-out suffix) for the fold and the score; the digests
+//! stream the whole file once at the end.
 //! `--seed` is accepted and ignored: counting is deterministic.
 //!
 //! Metrics added for scaling work: `peak_rss_kb` (`VmHWM` of this process at the end), `rss_after_fold_kb` (`VmHWM`
@@ -32,6 +41,9 @@ use modelfold::{CountLM, TokenCountLM};
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
 use std::time::Instant;
+
+#[path = "eval_common/mod.rs"]
+mod eval_common;
 
 /// Bytes streamed per `fold_stream` chunk.
 const CHUNK_BYTES: usize = 8_000_000;
@@ -85,6 +97,100 @@ fn stream_range(lm: &mut TokenCountLM, f: &mut File, s: u64, e: u64, order: usiz
     }
 }
 
+/// What the run declares about its data and, with `--dump-nll`, the per-byte dump.
+struct Decl {
+    path: String,
+    train_bytes: usize,
+    held_start: u64,
+    flags: String,
+    seed: u64,
+    dump: Option<String>,
+}
+
+impl Decl {
+    /// Digest the data file (after every timed phase), write the `p_true` dump if asked (checking that it reproduces
+    /// `bits_per_byte`), and return the declaration members for PTYK_METRICS, without a leading comma.
+    fn declare(
+        &self,
+        model: &str,
+        order: usize,
+        held_len: usize,
+        bits_per_byte: f64,
+        p_true: &dyn Fn() -> Vec<f64>,
+    ) -> String {
+        let t = Instant::now();
+        let held_end = self.held_start + held_len as u64;
+        let dg = eval_common::file_digests(
+            &self.path,
+            (0, self.train_bytes as u64),
+            (self.held_start, held_end),
+        )
+        .unwrap_or_else(|e| die(&format!("digest: {e}")));
+        let scored = held_len.saturating_sub(1);
+        let mut dump_diff = "null".to_string();
+        if let Some(d) = &self.dump {
+            let p = p_true();
+            let bits = -p.iter().map(|x| x.log2()).sum::<f64>() / scored.max(1) as f64;
+            if (bits - bits_per_byte).abs() > 1e-9 {
+                die(&format!(
+                    "the dump's mean bits {bits} differ from bits_per_byte {bits_per_byte}"
+                ));
+            }
+            dump_diff = format!("{}", (bits - bits_per_byte).abs());
+            let p32: Vec<f32> = p.iter().map(|&x| x as f32).collect();
+            let side = eval_common::Sidecar {
+                unit: "byte",
+                model: format!("{model} order {order}"),
+                flags: self.flags.clone(),
+                data_path: self.path.clone(),
+                data_sha256: dg.file.clone(),
+                data_len: dg.file_len,
+                train_start: 0,
+                train_end: self.train_bytes as u64,
+                eval_start: self.held_start,
+                eval_len: held_len as u64,
+                first_scored: self.held_start + 1,
+                last_scored: held_end - 1,
+                count: scored as u64,
+                eval_mode: "full-context".to_string(),
+                block: 0,
+                stride: 0,
+                context_bytes: order,
+                seed: self.seed,
+                dump_sha256: String::new(),
+                extra: format!(
+                    "\"train_sha256\":\"{}\",\"eval_sha256\":\"{}\"",
+                    dg.train, dg.eval
+                ),
+            };
+            eval_common::write_dump(d, &p32, side)
+                .unwrap_or_else(|e| die(&format!("dump {d}: {e}")));
+        }
+        format!(
+            "\"data_sha256\":\"{}\",\"data_len\":{},\"train_start\":0,\"train_end\":{},\"train_sha256\":\"{}\",\
+             \"eval_start\":{},\"eval_end\":{held_end},\"eval_sha256\":\"{}\",\"scored_bytes\":{scored},\
+             \"train_bytes_unique\":{},\"train_bytes_presented\":{},\"eval_mode\":\"full-context\",\"context_bytes\":{order},\
+             \"eval_online\":false,\"frozen\":true,\"seed\":{},\"commit\":{},\"hardware\":{},\"dump\":{},\
+             \"dump_crosscheck_abs_diff\":{dump_diff},\"digest_seconds\":{}",
+            dg.file,
+            dg.file_len,
+            self.train_bytes,
+            dg.train,
+            self.held_start,
+            dg.eval,
+            self.train_bytes,
+            self.train_bytes,
+            self.seed,
+            eval_common::json_str(&eval_common::commit()),
+            eval_common::json_str(&eval_common::hardware()),
+            self.dump
+                .as_deref()
+                .map_or("null".to_string(), eval_common::json_str),
+            t.elapsed().as_secs_f64()
+        )
+    }
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     let path: String = arg(&args, "--data").unwrap_or_else(|| die("--data FILE is required"));
@@ -116,6 +222,14 @@ fn main() {
         ));
     }
     let held = read_bytes(&mut f, file_len - held_bytes as u64, held_bytes);
+    let decl = Decl {
+        path: path.clone(),
+        train_bytes: bytes,
+        held_start: file_len - held_bytes as u64,
+        flags: args[1..].join(" "),
+        seed: arg(&args, "--seed").unwrap_or(0),
+        dump: arg(&args, "--dump-nll"),
+    };
 
     if model == "byte" {
         let train = read_bytes(&mut f, 0, bytes);
@@ -127,6 +241,7 @@ fn main() {
             held_bytes,
             freeze == "borrow",
             presize == "none",
+            &decl,
         );
         return;
     }
@@ -256,6 +371,22 @@ fn main() {
     let phase_sum_ok = phase_checked && phase_other >= -1e-3 && phase_other <= tolerance;
     let phase_read = read_outside + phases.read;
 
+    // `P(true byte)` of the held positions `1..` through the reader's `prob` (the same read `bits_per_byte` makes).
+    let declared = decl.declare("TokenCountLM", order, held_bytes, bits_per_byte, &|| {
+        let mut ctx: Vec<u32> = Vec::with_capacity(order);
+        (1..held.len())
+            .map(|i| {
+                ctx.clear();
+                ctx.extend(
+                    held[i.saturating_sub(order)..i]
+                        .iter()
+                        .map(|&b| u32::from(b)),
+                );
+                reader.prob(&ctx, u32::from(held[i]))
+            })
+            .collect()
+    });
+
     println!(
         "fold_scale[{how}]: {bytes} train bytes, {held_bytes} held bytes, order {order}: {bits_per_byte:.4} bits/byte, \
          {entries} entries, table {table_bytes} B, fold {train_seconds:.1}s, freeze {freeze_seconds:.1}s, peak RSS {peak_rss_kb} kB"
@@ -280,7 +411,7 @@ fn main() {
          \"phase_read_seconds\":{phase_read},\"phase_partition_seconds\":{},\"phase_accumulate_seconds\":{},\"phase_link_seconds\":{},\"phase_free_seconds\":{},\
          \"phase_merge_seconds\":{merge_seconds},\"phase_freeze_seconds\":{freeze_seconds},\"phase_score_seconds\":{score_seconds},\
          \"phase_other_seconds\":{phase_other},\"phase_sum_seconds\":{phase_sum},\"phase_tolerance_seconds\":{tolerance},\
-         \"phase_checked\":{phase_checked},\"phase_sum_ok\":{phase_sum_ok},\"phase_batches\":{}}}",
+         \"phase_checked\":{phase_checked},\"phase_sum_ok\":{phase_sum_ok},\"phase_batches\":{},{declared}}}",
         phases.partition, phases.accumulate, phases.link, phases.free, phases.batches
     );
 }
@@ -301,6 +432,7 @@ fn byte_model(
     held_bytes: usize,
     borrow: bool,
     grow: bool,
+    decl: &Decl,
 ) {
     let t0 = Instant::now();
     let mut lm = if grow {
@@ -323,6 +455,9 @@ fn byte_model(
     let table_bytes = reader.size_bytes();
     let peak_rss_kb = proc_status_kb("VmHWM:");
     let bytes_per_input_byte = table_bytes as f64 / bytes as f64;
+    let declared = decl.declare("CountLM", order, held_bytes, bits_per_byte, &|| {
+        reader.p_true_all(held)
+    });
     println!(
         "fold_scale[byte]: {bytes} train bytes, {held_bytes} held bytes, order {order}: {bits_per_byte:.4} bits/byte, \
          {entries} entries, table {table_bytes} B, fold {train_seconds:.1}s, freeze {freeze_seconds:.1}s, peak RSS {peak_rss_kb} kB"
@@ -330,6 +465,6 @@ fn byte_model(
     println!(
         "PTYK_METRICS {{\"model\":\"byte\",\"bits_per_byte\":{bits_per_byte},\"table_bytes\":{table_bytes},\"train_seconds\":{train_seconds},\
          \"freeze_seconds\":{freeze_seconds},\"entries\":{entries},\"train_bytes\":{bytes},\"held_bytes\":{held_bytes},\"order\":{order},\
-         \"peak_rss_kb\":{peak_rss_kb},\"rss_after_fold_kb\":{rss_after_fold_kb},\"bytes_per_input_byte\":{bytes_per_input_byte}}}"
+         \"peak_rss_kb\":{peak_rss_kb},\"rss_after_fold_kb\":{rss_after_fold_kb},\"bytes_per_input_byte\":{bytes_per_input_byte},{declared}}}"
     );
 }
