@@ -23,6 +23,8 @@
 
 #[path = "qualify_parts/artifacts.rs"]
 mod artifacts;
+#[path = "qualify_parts/fold.rs"]
+mod fold;
 #[path = "qualify_parts/harness.rs"]
 mod harness;
 #[path = "qualify_parts/inject.rs"]
@@ -33,6 +35,8 @@ mod nullseed;
 mod reference;
 #[path = "qualify_parts/resume.rs"]
 mod resume;
+#[path = "qualify_parts/samples.rs"]
+mod samples;
 #[path = "qualify_parts/serving.rs"]
 mod serving;
 
@@ -47,7 +51,10 @@ fn arg<T: std::str::FromStr>(args: &[String], name: &str) -> Option<T> {
 }
 
 /// The groups `all` runs, in order.
-const GROUPS: [&str; 8] = ["causal", "grad", "overfit", "accum", "parity", "resume", "inject", "serving"];
+const GROUPS: [&str; 10] = [
+    "causal", "grad", "overfit", "accum", "parity", "resume", "inject", "serving", "fold",
+    "samples",
+];
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
