@@ -892,6 +892,24 @@ impl Reader {
         bits / (bytes.len() - 1).max(1) as f64
     }
 
+    /// `P(byte | ctx)`, normalized and floored exactly as [`Reader::bits_per_byte`] does (a NaN read stays NaN).
+    /// Read-only: the per-byte probability behind `bits_per_byte`, for dumps that mix models offline.
+    pub fn p_true(&self, ctx: &[u8], byte: u8) -> f64 {
+        let p = self.dist(ctx);
+        let s: f64 = floor_keep_nan(p.iter().sum::<f64>(), 1e-30);
+        floor_keep_nan(p[byte as usize] / s, 1e-30)
+    }
+
+    /// The probability of the TRUE byte at every position `bytes[1..]` (the positions
+    /// [`Reader::bits_per_byte`] scores, each with at most `order` bytes of context from `bytes` itself, never from
+    /// before `bytes[0]`): entry `i - 1` is `P(bytes[i] | bytes[i-order..i])`, so `-mean(log2)` of the result is
+    /// `bits_per_byte(bytes)` up to the order of summation.
+    pub fn p_true_all(&self, bytes: &[u8]) -> Vec<f64> {
+        (1..bytes.len())
+            .map(|i| self.p_true(&bytes[i.saturating_sub(self.order)..i], bytes[i]))
+            .collect()
+    }
+
     /// Greedy generation from `seed` for `n` bytes — the spinor loop, O(order) per byte, no KV.
     pub fn generate(&self, seed: &[u8], n: usize) -> Vec<u8> {
         let mut out = seed.to_vec();
@@ -2045,5 +2063,34 @@ mod tests {
             0.0,
             "same read"
         );
+    }
+
+    /// `p_true_all` is the probability behind `bits_per_byte`: its `-mean(log2)` agrees, every entry is in (0, 1],
+    /// and for a fixed context the true-byte probability sums to 1 over the 256 bytes.
+    #[test]
+    fn p_true_matches_bits_per_byte_and_normalizes() {
+        let train: &[u8] =
+            b"the cat sat on the mat; a rose is a rose. the cat sat again, and the mat stayed.";
+        let held: &[u8] = b"the rose sat on a mat; quixotic zebras.";
+        for order in [3usize, 6] {
+            let mut lm = CountLM::new(order);
+            lm.fold(train);
+            let r = lm.reader();
+            let p = r.p_true_all(held);
+            assert_eq!(p.len(), held.len() - 1);
+            assert!(
+                p.iter().all(|&x| x > 0.0 && x <= 1.0),
+                "p_true must be in (0, 1]"
+            );
+            let bits = -p.iter().map(|x| x.log2()).sum::<f64>() / p.len() as f64;
+            assert!(
+                (bits - r.bits_per_byte(held)).abs() < 1e-12,
+                "{bits} vs {}",
+                r.bits_per_byte(held)
+            );
+            let ctx = &held[..order];
+            let total: f64 = (0..=255u8).map(|b| r.p_true(ctx, b)).sum();
+            assert!((total - 1.0).abs() < 1e-9, "sums to {total}");
+        }
     }
 }
