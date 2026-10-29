@@ -5019,6 +5019,119 @@ pub mod nullseed {
                     chars,
                 ))
             }
+
+            /// Serialize EVERYTHING the trainer owns for an exact resume: the float shadow `p`, both AdamW
+            /// moments, the step counter `t` and the mode. [`NullSeed::save_nsd`] cannot do this — it stores
+            /// the ternary-quantised body only (no shadow, no moments, no `t`), so a run reloaded from it is
+            /// a different optimizer state. Layout (little-endian): magic `NSS1`, `vocab, n_layer, n_head,
+            /// n_embd, block, has_bias, mode` as `u32`, `t` as `u64`, then `p`, `adam_m`, `adam_v` as raw `f32`,
+            /// then an FNV-1a 64 of every preceding byte so a flipped or missing byte is an error, not a model.
+            /// What the CALLER owns (data RNG, data cursor, lr-schedule position) is not here; it must be saved
+            /// beside this blob (`examples/qualify.rs` carries them in its checkpoint file).
+            pub fn save_state(&self) -> Vec<u8> {
+                let cfg = self.cfg;
+                let mut out: Vec<u8> = Vec::with_capacity(40 + 12 * self.p.len() + 8);
+                out.extend_from_slice(b"NSS1");
+                let mode = match self.mode {
+                    Mode::Fp => 0u32,
+                    Mode::Int4 => 1,
+                    Mode::Ternary => 2,
+                    Mode::TernaryA8 => 3,
+                };
+                for v in [cfg.vocab, cfg.n_layer, cfg.n_head, cfg.n_embd, cfg.block] {
+                    out.extend_from_slice(&(v as u32).to_le_bytes());
+                }
+                out.extend_from_slice(&u32::from(cfg.has_bias).to_le_bytes());
+                out.extend_from_slice(&mode.to_le_bytes());
+                out.extend_from_slice(&self.t.to_le_bytes());
+                for s in [&self.p, &self.adam_m, &self.adam_v] {
+                    for &v in s.iter() {
+                        out.extend_from_slice(&v.to_le_bytes());
+                    }
+                }
+                let h = fnv1a64(&out);
+                out.extend_from_slice(&h.to_le_bytes());
+                out
+            }
+
+            /// The inverse of [`NullSeed::save_state`]: a trainer in exactly the saved state (`deq` is
+            /// re-derived by the next `step`/`refresh`). Verifies the trailing hash and the exact length
+            /// implied by the geometry (checked arithmetic, so a corrupt header cannot request a huge
+            /// allocation) before it allocates anything; any damage is an `Err`, never a partial model.
+            pub fn load_state(bytes: &[u8]) -> std::io::Result<NullSeed> {
+                let bad =
+                    |m: &str| std::io::Error::new(std::io::ErrorKind::InvalidData, m.to_string());
+                if bytes.len() < 48 || &bytes[..4] != b"NSS1" {
+                    return Err(bad("not an NSS1 trainer state"));
+                }
+                let (body, tail) = bytes.split_at(bytes.len() - 8);
+                if fnv1a64(body).to_le_bytes() != tail {
+                    return Err(bad("NSS1 checksum mismatch (truncated or corrupt)"));
+                }
+                let word = |i: usize| {
+                    u32::from_le_bytes(body[4 + 4 * i..8 + 4 * i].try_into().unwrap()) as usize
+                };
+                let cfg = NullSeedCfg {
+                    vocab: word(0),
+                    n_layer: word(1),
+                    n_head: word(2),
+                    n_embd: word(3),
+                    block: word(4),
+                    has_bias: word(5) != 0,
+                };
+                let mode = match word(6) {
+                    0 => Mode::Fp,
+                    1 => Mode::Int4,
+                    2 => Mode::Ternary,
+                    3 => Mode::TernaryA8,
+                    _ => return Err(bad("unknown mode")),
+                };
+                if cfg.vocab == 0
+                    || cfg.n_head == 0
+                    || cfg.n_embd % cfg.n_head != 0
+                    || cfg.n_embd > 1 << 16
+                    || cfg.vocab > 1 << 24
+                    || cfg.block > 1 << 20
+                    || cfg.n_layer > 1 << 10
+                {
+                    return Err(bad("implausible geometry"));
+                }
+                let t = u64::from_le_bytes(body[32..40].try_into().unwrap());
+                let np = cfg.n_params();
+                if body.len() != 40 + 12 * np {
+                    return Err(bad("length does not match the geometry"));
+                }
+                let take = |k: usize| -> Vec<f32> {
+                    body[40 + 4 * np * k..40 + 4 * np * (k + 1)]
+                        .chunks_exact(4)
+                        .map(|c| f32::from_le_bytes(c.try_into().unwrap()))
+                        .collect()
+                };
+                let p = take(0);
+                let deq = p.clone();
+                Ok(NullSeed {
+                    cfg,
+                    mode,
+                    p,
+                    deq,
+                    adam_m: take(1),
+                    adam_v: take(2),
+                    t,
+                    #[cfg(feature = "gpu")]
+                    gpu: None,
+                    #[cfg(feature = "gpu")]
+                    gpu_tried: false,
+                })
+            }
+        }
+
+        /// FNV-1a 64 — the integrity hash of the `NSS1` trainer state (corruption detection, not security).
+        fn fnv1a64(b: &[u8]) -> u64 {
+            let mut h = 0xcbf2_9ce4_8422_2325u64;
+            for &x in b {
+                h = (h ^ u64::from(x)).wrapping_mul(0x0000_0100_0000_01b3);
+            }
+            h
         }
 
         // ── the batch workspace ─────────────────────────────────────────────────────────────────────────
@@ -5186,6 +5299,35 @@ pub mod nullseed {
                 let idx: Vec<usize> = (0..2 * cfg.block).map(|_| rng.below(cfg.vocab)).collect();
                 let tgt: Vec<usize> = (0..2 * cfg.block).map(|_| rng.below(cfg.vocab)).collect();
                 (cfg, idx, tgt)
+            }
+
+            /// `save_state`/`load_state` carry everything a resume needs: a trainer reloaded from the blob and
+            /// stepped on equals the one that never stopped, bit for bit (weights, both moments, `t`); and a
+            /// truncated, flipped or empty blob is an error, not a model.
+            #[test]
+            fn state_roundtrip_resumes_exactly() {
+                let (cfg, idx, tgt) = tiny();
+                let mut a = NullSeed::new(cfg, Mode::Fp, 5);
+                let mut w = Work::new(&cfg, 2);
+                for _ in 0..3 {
+                    a.step(&mut w, &idx, &tgt, 1e-2);
+                }
+                let blob = a.save_state();
+                let mut b = NullSeed::load_state(&blob).unwrap();
+                for _ in 0..3 {
+                    a.step(&mut w, &idx, &tgt, 1e-2);
+                    b.step(&mut w, &idx, &tgt, 1e-2);
+                }
+                assert_eq!(
+                    a.save_state(),
+                    b.save_state(),
+                    "resumed state must equal uninterrupted"
+                );
+                assert!(NullSeed::load_state(&blob[..blob.len() - 1]).is_err());
+                assert!(NullSeed::load_state(&[]).is_err());
+                let mut bad = blob.clone();
+                bad[100] ^= 1;
+                assert!(NullSeed::load_state(&bad).is_err());
             }
 
             /// THE GATE: the analytic gradient through the full stack (embed → norm → attention → residual
