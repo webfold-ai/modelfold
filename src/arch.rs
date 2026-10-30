@@ -1970,6 +1970,9 @@ pub mod lfm2 {
     }
 }
 
+/// `lfm3` — LiquidAI's LFM3 (tri-hybrid: gated short convolutions, sliding-window and global attention),
+/// `crate::arch::lfm3::core::Lfm3`. Organised like `lfm2`; the source is `src/arch/lfm3.rs`.
+pub mod lfm3;
 
 #[allow(missing_docs)] // Documentation backlog: this module predates the crate-wide `missing_docs` lint. Scoped here, not crate-wide; document new public items as you add them.
 pub mod nht {
