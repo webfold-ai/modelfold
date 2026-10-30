@@ -47,7 +47,7 @@ use super::*;
 /// standalone form.
 pub fn deltanet_rule_module(
     hd: u32,
-    n_v_heads: u32,
+    _n_v_heads: u32,
     n_k_heads: u32,
     off: (u32, u32, u32),
 ) -> Vec<u32> {

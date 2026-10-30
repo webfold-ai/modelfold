@@ -17,7 +17,7 @@
 
 use crate::cast::direct::Anchor;
 use crate::cast::linear::{LinearFold, LinearRead};
-use crate::cast::model::{CastFold, CastReader, Sampling};
+use crate::cast::model::{CastFold, Sampling};
 use crate::cast::moments::MomentAccum;
 use crate::cast::phasefold::{DfConfig, DirectFold};
 use crate::cast::quantize::Quantizer;

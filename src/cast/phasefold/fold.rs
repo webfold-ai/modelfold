@@ -894,7 +894,7 @@ impl DirectFold {
         let g = bin(m, &self.global_edges);
         let d = bin(context[l] - m, &self.dev_edges);
 
-        let h_max = self.cfg.max_horizon;
+        let _h_max = self.cfg.max_horizon;
         let lad = &self.lad;
 
         let mut out = Vec::with_capacity(horizon);

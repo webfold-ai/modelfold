@@ -381,7 +381,12 @@ impl AutoUnit {
         if !self.guard.admits(&Sketch::of(text)) {
             return None;
         }
-        Some(predict_probs(&self.model, &self.edges, text, self.n_buckets))
+        Some(predict_probs(
+            &self.model,
+            &self.edges,
+            text,
+            self.n_buckets,
+        ))
     }
 
     /// TypeSafe's Score primitive (`TYPESAFE-API.md` §2.2): treats the class index as an ordered

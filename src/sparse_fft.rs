@@ -95,7 +95,7 @@ pub fn fft_sparse_threshold(signal: &[f64], expected_k: usize) -> (Vec<f64>, Vec
     let mut x_re: Vec<f64> = signal.to_vec();
     let mut x_im: Vec<f64> = vec![0.0; n];
     fft(&mut x_re, &mut x_im);
-    let cone = cone_fraction(&x_re, &x_im, expected_k);
+    let _cone = cone_fraction(&x_re, &x_im, expected_k);
     let support = top_k_magnitude(&x_re, &x_im, expected_k);
     (x_re, x_im, support)
 }

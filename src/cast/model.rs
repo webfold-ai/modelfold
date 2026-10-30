@@ -461,7 +461,7 @@ impl CastFold {
     /// is the standard failure of naive cross-validation on overlapping-label series, and the
     /// standard remedy is to **purge** a band around each fold. `embargo` is that band, removed on
     /// both sides.
-    #[must_use]
+
     pub fn calibrate_loo(
         &mut self,
         q: &Quantizer,

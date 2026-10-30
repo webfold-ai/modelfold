@@ -189,7 +189,7 @@ mod tests {
     // SYNTHETIC (VERF-6): wiring checks with closure-stub reads on synthetic tones, not WER
     // results. The fold-trained ridge head (v1) is the rung that earns a real-data WER gate.
     use super::*;
-    use crate::audio::media::{AudioBuffer, AudioView as _};
+    use crate::audio::media::AudioBuffer;
 
     fn silence(duration_s: f32, sr: u32) -> AudioBuffer {
         let n = (duration_s * sr as f32) as usize;

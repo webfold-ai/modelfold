@@ -7,7 +7,7 @@
 //! revision graph: every input, code revision, model, attestation, and evidence record behind
 //! an artifact. Bedrock's Lorelake provides the DVC substrate these types ride on.
 
-use hashtrinity::codec::syntax::{parse_surface, render_surface, AsTerm, Surface, SyntaxTerm};
+use hashtrinity::codec::syntax::{parse_surface, render_surface, AsTerm, Surface};
 use hashtrinity::crypto::{blake3, to_hex};
 use hashtrinity::{Table, Term};
 

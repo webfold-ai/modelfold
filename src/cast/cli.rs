@@ -108,7 +108,7 @@ pub fn parse_argv(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use cast_cli_macro::{cli, main};
+    use cast_cli_macro::main;
 
     /// Apply the macro to a test fixture so the generated `mod aemo_demand`
     /// is reachable from this test module. The fixture uses the canonical

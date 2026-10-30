@@ -475,7 +475,7 @@ fn run_lstsq(
     const BS: usize = 32;
     const BETA: f64 = 0.999;
     let mut w = t.w0.clone();
-    let mut rng = Rng::new(77 + seed);
+    let _rng = Rng::new(77 + seed);
     let mut order: Vec<usize> = (0..t.n).collect();
     let mut ad = AdamW::new(D * D);
     let mut mu = MuonState::new(D * D);

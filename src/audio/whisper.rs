@@ -23,7 +23,6 @@ use std::process::Command;
 use super::{
     AudioView, MelConfig, MelFrontend, SpeechRecognizer, TimeSpan, Transcript, TranscriptSegment,
 };
-use crate::audio::media::AudioBuffer;
 use crate::text::ctc::{self, BLANK};
 
 // ─────────────────────────────────────────────────────────────────────────────

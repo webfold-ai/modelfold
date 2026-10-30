@@ -216,7 +216,7 @@ pub fn episodes_of_session(path: &str) -> Vec<Episode> {
     let mut cur: Option<Episode> = None;
     let mut seen: Table<(String, String, u32), i64> = Table::new();
 
-    let mut close = |cur: &mut Option<Episode>, out: &mut Vec<Episode>, next_ask: &str| {
+    let close = |cur: &mut Option<Episode>, out: &mut Vec<Episode>, next_ask: &str| {
         if let Some(mut e) = cur.take() {
             e.next_ask = next_ask.to_string();
             let mut names: Vec<String> = e.calls.iter().map(|c| c.name.clone()).collect();

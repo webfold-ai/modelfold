@@ -1996,7 +1996,7 @@ pub mod nht {
         use crate::quant::q20::{q2_0_quantize_fit, QK_PRISM};
         use rayon::prelude::*;
         use std::borrow::Cow;
-        use std::io::{Seek, SeekFrom, Write};
+        use std::io::Write;
 
         // ── layer type tags (from config `layers_block_type`) ──────────────────────────────────────────
         pub const LTYPE_MAMBA: u8 = 0;
@@ -2306,7 +2306,7 @@ pub mod nht {
                         _ => None,
                     })
             };
-            let get_str = |k: &str| -> Option<String> {
+            let _get_str = |k: &str| -> Option<String> {
                 obj.iter()
                     .find(|(key, _)| key == k)
                     .and_then(|(_, v)| match v {

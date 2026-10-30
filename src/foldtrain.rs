@@ -45,7 +45,6 @@
 #![allow(clippy::too_many_arguments, clippy::needless_range_loop)]
 
 use rayon::prelude::*;
-use rayon::prelude::*;
 use std::vec::Vec;
 
 /// The heavy fold kernels, behind a seam so a Vulkan/DP4A backend can replace the CPU one.

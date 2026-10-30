@@ -4857,7 +4857,7 @@ pub mod semantic {
                 flat.bind(&flat.key_of(&hs), pos);
             }
             let q = flat.key_of(&h(11, dim));
-            let mut order = |s: &mut SemStore, r: Route| -> Vec<u32> {
+            let order = |s: &mut SemStore, r: Route| -> Vec<u32> {
                 s.route = r;
                 s.top_k(&q, 3).into_iter().map(|(_, p)| p).collect()
             };
@@ -5060,7 +5060,7 @@ pub mod semantic {
         #[test]
         fn the_cross_pairing_beats_a_content_only_distractor_where_no_single_frame_arm_can() {
             let dim = 48;
-            let mut v = |i: usize, w: f64, j: usize, u: f64| -> Vec<f64> {
+            let v = |i: usize, w: f64, j: usize, u: f64| -> Vec<f64> {
                 let mut x = vec![0.0f64; dim];
                 x[i] = w;
                 x[j] = u;
@@ -6007,7 +6007,7 @@ pub mod market {
         pub fn fold_range(&mut self, cols: &[Vec<f64>], lo: usize, hi: usize) {
             match self {
                 ForecastHead::Cast {
-                    q,
+                    q: _,
                     fold,
                     cache,
                     reader,
@@ -6144,7 +6144,7 @@ pub mod market {
                 }
                 ForecastHead::Ridge {
                     fold,
-                    close_idx,
+                    close_idx: _,
                     horizon,
                     nglob,
                     read,
@@ -6752,7 +6752,7 @@ pub mod market {
         }
 
         /// Whether the ρ² gate licenses this strategy right now (returns true for `Gate::None`).
-        pub fn gate_active(&self, f: &FeatureFold) -> bool {
+        pub fn gate_active(&self, _f: &FeatureFold) -> bool {
             match self.gate {
                 Gate::None => true,
                 Gate::Rho2 { .. } => true, // evaluated over the series once, outside the fold
@@ -7669,7 +7669,7 @@ pub mod market {
         pub fn run_all(bars: &[Bar]) -> usize {
             let rets = log_returns(bars);
             let mut fails = 0;
-            let mut report = |name: &str, ok: bool, detail: String, fails: &mut usize| {
+            let report = |name: &str, ok: bool, detail: String, fails: &mut usize| {
                 if ok {
                     println!("  [ok] {name}");
                 } else {

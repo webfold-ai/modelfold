@@ -2040,7 +2040,7 @@ pub mod veccode {
         /// gap to a vector norm — the SELECT half of the Lloyd step).
         #[must_use]
         /// All centroids, flat `[k, dim]` — the codebook's full content (the carrier's chart).
-        #[must_use]
+
         pub fn centroids(&self) -> &[f32] {
             &self.centroids
         }

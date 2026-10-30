@@ -164,7 +164,7 @@ impl SpectralImage {
         let mut trainer =
             FoldTrainer::<crate::foldtrain::CpuBackend>::new(EMBED_DIM, PATCH_DIM, 1e-4, false);
 
-        let mut cached_codes: Vec<u32> = Vec::new(); // per-patch code cache
+        let _cached_codes: Vec<u32> = Vec::new(); // per-patch code cache
 
         for entry in img_files.iter().take(30) {
             if let Some((w, h, ref pix)) = load_png(&entry.path()) {

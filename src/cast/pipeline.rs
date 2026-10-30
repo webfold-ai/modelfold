@@ -36,7 +36,6 @@ use crate::cast::regime::RegimeGate;
 use crate::cast::seasonal::{self, Decomposition};
 use crate::cast::series::{Csv, Window};
 use crate::cast::stamps;
-use crate::cast::Coding;
 
 use std::path::{Path, PathBuf};
 use std::time::Instant;

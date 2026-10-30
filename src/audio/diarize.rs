@@ -142,7 +142,7 @@ pub fn diarize(audio: AudioView<'_>, cfg: DiarizeConfig) -> Result<Vec<SpeakerTu
             std[i] += d * d;
         }
     }
-    for (i, s) in std.iter_mut().enumerate() {
+    for (_i, s) in std.iter_mut().enumerate() {
         *s = (*s / frames_iter.len() as f64).sqrt().max(1e-8);
     }
     let mut normed: Vec<Vec<f32>> = Vec::with_capacity(frames_iter.len());

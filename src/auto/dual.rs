@@ -205,7 +205,6 @@ fn build_word_map(
     k: usize,
     max_vocab: usize,
 ) -> std::collections::HashMap<String, usize> {
-    use crate::fnv1a32;
     let mut map = std::collections::HashMap::with_capacity(k.min(max_vocab));
     let n = centroids[0].len();
     for w in witnesses {

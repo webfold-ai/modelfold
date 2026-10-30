@@ -44,7 +44,6 @@
 #![forbid(unsafe_code)]
 
 use crate::integrity::Integrity;
-use hashtrinity::FoldExt;
 use hashtrinity::Table;
 use std::fs;
 use std::io;
