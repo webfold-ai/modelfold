@@ -146,7 +146,7 @@ pub fn samples(s: &mut Suite) {
         if has("t0.elapsed()") && has("el / budget") {
             gaps.push("with --budget-seconds the lr schedule is a function of wall-clock progress, not of the step count, so even a restored step counter cannot restore the schedule position".to_string());
         }
-        gaps.push("windows are drawn i.i.d. with replacement (g.below per window): there is no epoch or consumed-id ledger, so 'no sample repeated or skipped' is not a property of the sampler even without a resume (about 1-2% of ids repeat at 4000 draws per 1M starts, almost all starts are never drawn)".to_string());
+        gaps.push("windows are drawn i.i.d. with replacement (g.below per window): there is no epoch or consumed-id ledger, so 'no sample repeated or skipped' is not a property of the sampler even without a resume (at 32,000 draws, i.e. 1,000 steps of batch 32, over 1M start positions about 1.6% of draws repeat an earlier start, and almost all starts are never drawn)".to_string());
         Out::Measured(gaps.len() as f64, format!("source inspection of examples/gradient_bytes.rs: {}", gaps.join("; ")))
     });
 }
