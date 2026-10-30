@@ -3,6 +3,9 @@
 //! normalized on non-val rows) but the fold state accumulates ALL FOUR datasets —
 //! one Gram, one solve. Does cross-condition degradation structure transfer to FD001?
 
+// Exploratory program: constants, helper fns and record fields kept from earlier variants of the experiment are not all exercised. Scoped to this file, not crate-wide.
+#![allow(dead_code)]
+
 use modelfold::{FoldTrainer, RandomLayer};
 use std::fs::File;
 use std::io::{BufRead, BufReader};
@@ -246,7 +249,7 @@ fn main() {
         preds.push(head.predict(&hidden.map(&f, 1), 1)[0].clamp(0.0, RUL_CAP));
     }
     // NOTE: features need FD001 normalization — reuse from the λ-selection collect
-    let (feats1, _, _, _) = collect(&format!("{dir}/train_FD001.txt"));
+    let (_feats1, _, _, _) = collect(&format!("{dir}/train_FD001.txt"));
     // recompute with normalization applied in-test: simplest correct approach — refit fused
     // with FD001 normalization for the test pass
     println!("\n# (test normalization: FD001 stats applied below)");

@@ -12,10 +12,12 @@
 //!   rsna_convert --full --endpoint http://127.0.0.1:3900 --out /data/rsna/fold
 //!   rsna_convert --labeled --endpoint https://10.0.63.12:3905 --out /data/rsna/fold
 
+// Exploratory program: constants, helper fns and record fields kept from earlier variants of the experiment are not all exercised. Scoped to this file, not crate-wide.
+#![allow(dead_code)]
+
 use hashtrinity::sync::s3::S3;
 use modelfold::medical::msx::{self, F_SLICE, HW, PLANES};
 use std::collections::HashMap;
-use std::io::Write;
 use std::time::Instant;
 
 impl StudyData {
@@ -226,7 +228,7 @@ fn write_msxs1(path: &str, studies: &[(String, Vec<Vec<u8>>)]) -> std::io::Resul
     let mut out = Vec::new();
     out.extend_from_slice(b"MSXS1");
     out.extend_from_slice(&(studies.len() as u32).to_le_bytes());
-    for (idx, (_, planes)) in studies.iter().enumerate() {
+    for (_idx, (_, planes)) in studies.iter().enumerate() {
         let lens = [
             planes[0].len() / (HW * HW),
             planes[1].len() / (HW * HW),
@@ -381,7 +383,7 @@ fn main() {
     let s3 = std::sync::Arc::new(s3);
     let fetched = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
     let decoded: std::sync::Mutex<Vec<StudyData>> = std::sync::Mutex::new(Vec::new());
-    let t1 = Instant::now();
+    let _t1 = Instant::now();
     std::thread::scope(|scope| {
         let mut handles = Vec::new();
         for chunk in studies.chunks(8) {

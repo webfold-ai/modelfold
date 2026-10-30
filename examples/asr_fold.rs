@@ -135,13 +135,13 @@ fn main() {
     let mut n_rows = 0usize;
     let mut batch: Vec<f32> = Vec::new();
     let mut ys: Vec<f32> = Vec::new();
-    let mut flush = |lift: &modelfold::arch::foldnet::RandomLayer,
-                     trainer: &mut modelfold::foldtrain::FoldTrainer,
-                     batch: &mut Vec<f32>,
-                     ys: &mut Vec<f32>,
-                     sumf: &mut Vec<f64>,
-                     sqf: &mut Vec<f64>,
-                     n_rows: &mut usize| {
+    let flush = |lift: &modelfold::arch::foldnet::RandomLayer,
+                 trainer: &mut modelfold::foldtrain::FoldTrainer,
+                 batch: &mut Vec<f32>,
+                 ys: &mut Vec<f32>,
+                 sumf: &mut Vec<f64>,
+                 sqf: &mut Vec<f64>,
+                 n_rows: &mut usize| {
         if batch.is_empty() {
             return;
         }
@@ -274,8 +274,8 @@ fn main() {
     let n2_max = n - n_tr;
     // greedy decode: argmax per frame → collapse repeats → strip blanks → the transcript
     let mut decoded: Vec<String> = Vec::new();
-    for (i, fr) in frames.iter().enumerate().skip(n_tr) {
-        let codes = codes_of(fr);
+    for (_i, fr) in frames.iter().enumerate().skip(n_tr) {
+        let _codes = codes_of(fr);
         let mut out: Vec<char> = Vec::new();
         let mut prev: usize = n_labels;
         for t in 0..fr.len() / N_MELS - WIN + 1 {

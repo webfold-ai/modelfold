@@ -3,6 +3,9 @@
 //! one Cholesky solve. If degradation structure transfers across operating conditions,
 //! the fused model beats the FD001-only 14.42.
 
+// Exploratory program: constants, helper fns and record fields kept from earlier variants of the experiment are not all exercised. Scoped to this file, not crate-wide.
+#![allow(dead_code)]
+
 use modelfold::FoldTrainer;
 use std::fs::File;
 use std::io::{BufRead, BufReader};

@@ -6,6 +6,9 @@
 //! Published HDD baselines (Backblaze literature): RF/XGB F1 ~0.3-0.5, LSTM F1 ~0.4-0.6
 //! on per-drive prediction with a failure lead time. Extreme class imbalance (0.115% AFR).
 
+// Exploratory program: constants, helper fns and record fields kept from earlier variants of the experiment are not all exercised. Scoped to this file, not crate-wide.
+#![allow(dead_code)]
+
 use modelfold::FoldTrainer;
 use std::collections::HashSet;
 use std::fs;

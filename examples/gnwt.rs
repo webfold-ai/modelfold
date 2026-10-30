@@ -13,6 +13,9 @@
 //! random bindings recalled at range (LTM's job). Each organ alone gets only its half; composed gets both.
 //!   cargo run --release -p modelfold --example gnwt -- [nbind=4] [d=32]
 
+// Exploratory program: constants, helper fns and record fields kept from earlier variants of the experiment are not all exercised. Scoped to this file, not crate-wide.
+#![allow(dead_code)]
+
 const NKEY: usize = 6;
 const NVAL: usize = 6;
 const FILL: usize = NKEY + NVAL; // the single predictable filler token

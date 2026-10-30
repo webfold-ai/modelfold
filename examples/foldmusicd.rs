@@ -30,7 +30,7 @@ use modelfold::audio::music::coupling_chord::ChordTemplate;
 use modelfold::audio::music::musicxml::XmlNote;
 use modelfold::audio::music::{
     best_template, chord_templates, detect_onsets_from_audio, emit_musicxml, next_chord,
-    ChordCouplingConfig, ChromaConfig, OnsetConfig,
+    ChordCouplingConfig, OnsetConfig,
 };
 use modelfold::audio::AudioView;
 use modelfold::audio::CavityConfig;

@@ -1,6 +1,9 @@
 //! C-MAPSS FD001 — linear head on ALL 21 sensors (the "constant" 7 carry engine-health
 //! LEVEL signal a linear read can use, even though they carry no trend signal).
 
+// Exploratory program: constants, helper fns and record fields kept from earlier variants of the experiment are not all exercised. Scoped to this file, not crate-wide.
+#![allow(dead_code)]
+
 use modelfold::FoldTrainer;
 use std::fs::File;
 use std::io::{BufRead, BufReader};

@@ -42,6 +42,9 @@
 //!                                           [--order K] [--sweep D] [--theta T]
 //!                                           [--heldout N] [--real <image>]
 
+// Exploratory program: constants, helper fns and record fields kept from earlier variants of the experiment are not all exercised. Scoped to this file, not crate-wide.
+#![allow(dead_code)]
+
 use modelfold::arch::token_countlm::TokenCountLM;
 use modelfold::quant::veccode::VecCodebook;
 use std::time::Instant;
@@ -87,7 +90,7 @@ fn gen_scene(seed: u64, size: usize) -> Scene {
             (unit(&mut s) - 0.5) * 0.35,
         );
     }
-    let noise = |x: usize, y: usize, s: &mut u64| (unit(s) - 0.5) * 18.0;
+    let noise = |_x: usize, _y: usize, s: &mut u64| (unit(s) - 0.5) * 18.0;
     let mut ns = seed ^ 0xDEAD_BEEF;
     for y in 0..h {
         for x in 0..w {
@@ -217,7 +220,7 @@ fn patch_codes(img: &[u8], w: usize, p: usize, cb: &VecCodebook) -> (Vec<u32>, u
 }
 
 /// Fold a code stream with the 2D context (left, up, up-left) — the seed builder.
-fn fold_codes(codes: &[u32], g: usize, order: usize, k: usize, lm: &mut TokenCountLM) {
+fn fold_codes(codes: &[u32], g: usize, _order: usize, k: usize, lm: &mut TokenCountLM) {
     for py in 0..g {
         for px in 0..g {
             let i = py * g + px;
@@ -849,7 +852,6 @@ fn corpus_run(
     let p = 4usize;
     let g = size / p;
     let mut flat: Vec<f32> = Vec::new();
-    let mut n_imgs = 0usize;
     for (i, tp) in train_paths.iter().enumerate() {
         let img = load_scaled(tp, size);
         for py in 0..g {
@@ -859,7 +861,6 @@ fn corpus_run(
                 }
             }
         }
-        n_imgs += 1;
         if i % 100 == 99 {
             println!("    codebook sample: {}/{} images", i + 1, n_tr);
         }

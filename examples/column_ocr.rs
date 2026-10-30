@@ -20,6 +20,9 @@
 //!
 //!   cargo run --release --example column_ocr -- <image.png> [--gt <ground_truth.txt>]
 
+// Exploratory program: constants, helper fns and record fields kept from earlier variants of the experiment are not all exercised. Scoped to this file, not crate-wide.
+#![allow(dead_code)]
+
 use modelfold::{CountLM, TokenCountLM};
 use std::time::Instant;
 
@@ -206,7 +209,7 @@ fn main() {
 
         // Decode each cell: feed its 4 canonical tokens, ask for the next token.
         let mut predicted: Vec<u8> = Vec::new();
-        for (ci, &toks) in all_tokens.iter().enumerate() {
+        for (_ci, &toks) in all_tokens.iter().enumerate() {
             let ctx: Vec<u32> = toks
                 .iter()
                 .map(|t| dense_visual_id(*t, &mut visual_vocab))

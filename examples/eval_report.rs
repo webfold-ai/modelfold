@@ -87,9 +87,9 @@ impl Meta {
 
 /// Whether `b` scores the same positions of the same data as `a`; the common prefix length if `truncate`.
 fn compatible(a: &Meta, b: &Meta, truncate: bool) -> Result<u64, String> {
-    if a.unit != "byte" || b.unit != "byte" {
+    if a.unit != b.unit || (a.unit != "byte" && a.unit != "token") {
         return Err(format!(
-            "dumps are per {} and per {}: only per-byte dumps can be paired",
+            "dumps are per {} and per {}: only dumps of the same unit (byte or token) can be paired",
             a.unit, b.unit
         ));
     }
@@ -317,6 +317,9 @@ fn main() {
         metas[0].first_scored,
         &metas[0].data_sha256[..16]
     );
+    if metas[0].unit == "token" {
+        println!("  (unit: token: below, every \"byte\" and every \"bits/byte\" means one token and bits per token)");
+    }
     let names: Vec<String> = files.iter().map(|f| short(f)).collect();
     let bv: Vec<Vec<f64>> = ps.iter().map(|p| bits_vec(p)).collect();
     let k = files.len();
@@ -360,7 +363,12 @@ fn main() {
     }
 
     // position-in-context buckets, by the reference model's context length at each position
-    let by = arg::<usize>(&args, "--bucket-by").or_else(|| metas.iter().position(|m| m.block > 0));
+    let token_unit = metas[0].unit == "token";
+    let by = if token_unit {
+        None // the geometry of a token dump is in tokens; the bucket edges are bytes
+    } else {
+        arg::<usize>(&args, "--bucket-by").or_else(|| metas.iter().position(|m| m.block > 0))
+    };
     println!("\nloss by context length (bytes the reference model read at that position)");
     let mut json_buckets = Vec::new();
     match by {
@@ -420,6 +428,9 @@ fn main() {
     let data_path: String = arg(&args, "--data").unwrap_or_else(|| metas[0].data_path.clone());
     let mut json_classes = Vec::new();
     match std::fs::metadata(&data_path) {
+        _ if token_unit => {
+            println!("  skipped: the dumps are per token, so there is no byte under each loss")
+        }
         Ok(_) => {
             let h = eval_common::sha256_file(&data_path)
                 .unwrap_or_else(|e| die(&format!("{data_path}: {e}")));

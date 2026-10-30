@@ -20,7 +20,7 @@
 //! ```
 
 use hashtrinity::Table;
-use modelfold::auto::resolve::{Provenance, Resolver};
+use modelfold::auto::resolve::Resolver;
 use modelfold::auto::transcript::{
     default_roots, read_session, session_files, Event, UNMATCHED_TOOL,
 };

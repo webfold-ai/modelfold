@@ -10,8 +10,8 @@
 //! Fold advantage: O(keyspace) memory (CoordMap grows with structure, not data), O(n)
 //! streaming fold, exact merge/unfold. No gradients, no GPU.
 
-use modelfold::cast::direct::{keyspace, Anchor, Config, DirectFold};
-use modelfold::cast::linear::{Panel, PanelRead, Structure};
+use modelfold::cast::direct::{Anchor, Config, DirectFold};
+use modelfold::cast::linear::{Panel, Structure};
 use modelfold::cast::ltsf::Scaler;
 use modelfold::cast::series::Csv;
 use std::time::Instant;
@@ -164,7 +164,7 @@ fn main() {
     }
 
     // ── Resource: streaming vs in-memory ──
-    let ts = Instant::now();
+    let _ts = Instant::now();
     let _df = DirectFold::new(&scaled, (0, train_end), Config::default());
     let mem_kb = _df.size_bytes() / 1024;
     let data_kb = (rows * chans * 8) / 1024;

@@ -52,6 +52,9 @@
 //!   cargo run -p modelfold --release --example msx_knee -- --data=<dir>
 //! ```
 
+// Exploratory program: constants, helper fns and record fields kept from earlier variants of the experiment are not all exercised. Scoped to this file, not crate-wide.
+#![allow(dead_code)]
+
 use modelfold::arch::rotorlm::RotorLM;
 use modelfold::medical::msx::{
     aggregates, load_features, load_labels, read_slices, F_SLICE, HW, PLANES,

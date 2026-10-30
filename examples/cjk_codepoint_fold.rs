@@ -25,6 +25,9 @@
 //!
 //!   cargo run --release --example cjk_codepoint_fold -- <file> [--order 5] [--holdout 10]
 
+// Exploratory program: constants, helper fns and record fields kept from earlier variants of the experiment are not all exercised. Scoped to this file, not crate-wide.
+#![allow(dead_code)]
+
 use hashtrinity::CoordMap;
 use modelfold::TokenCountLM;
 use std::fs::File;
@@ -140,7 +143,8 @@ fn main() {
     let t = Instant::now();
     let nt = rayon::current_num_threads().max(1);
     let mut lm = TokenCountLM::new(order, vocab_size + 1);
-    let (mut obs, mut folded_bytes) = (0i64, 0usize);
+    let mut folded_bytes = 0usize;
+    let obs: i64;
     {
         let mut f = File::open(&path).expect("open");
         let mut pos = 0usize;

@@ -10,10 +10,10 @@
 //!   cargo run --release --example harness -- forecast data/ett/ETTh1.csv 7 --horizons 96,192,336,720
 //!   cargo run --release --example harness -- anomaly data/ai4i2020/ai4i2020.csv --cols 3,4,5,6,7 --label Machine failure
 
-use modelfold::cast::direct::{Anchor, Config, DirectFold};
+use modelfold::cast::direct::Anchor;
 use modelfold::cast::linear::{Panel, Structure};
 use modelfold::cast::ltsf::Scaler;
-use modelfold::cast::model::{CastFold, Sampling};
+use modelfold::cast::model::CastFold;
 use modelfold::cast::quantize::Quantizer;
 use modelfold::cast::series::Csv;
 use modelfold::cast::Coding;

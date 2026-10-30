@@ -11,6 +11,8 @@
 //! Part 1 is untimed and parallel over (config, seed). Part 3 is single-threaded and wall-clock
 //! budgeted; run it under `flock` so only one measurement runs at a time.
 #![allow(missing_docs)]
+// Exploratory program: constants, helper fns and record fields kept from earlier variants of the experiment are not all exercised. Scoped to this file, not crate-wide.
+#![allow(dead_code)]
 
 use rayon::prelude::*;
 use std::time::Instant;
@@ -471,7 +473,7 @@ fn run_lstsq(
 ) -> RunOut {
     let total_steps = epochs * ((t.n + 31) / 32);
     let mut step_i = 0usize;
-    let mut lr = lr0;
+    let mut lr: f32; // set at the head of every step below
     const BS: usize = 32;
     const BETA: f64 = 0.999;
     let mut w = t.w0.clone();

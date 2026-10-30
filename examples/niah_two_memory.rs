@@ -104,7 +104,7 @@ fn main() {
     let payload = b'z'; // a low-frequency char after the marker => high surprise => LTM writes it
     let query = b"\nThe secret code is ";
     let lam = 1e-2;
-    let tau = (v as f64).ln() * 0.55; // SparseAttentionBudget cut: write only surprising events
+    let _tau = (v as f64).ln() * 0.55; // SparseAttentionBudget cut: write only surprising events
 
     println!(
         "  needle = \"The secret code is {}\"   (retrieve = predict '{}')",

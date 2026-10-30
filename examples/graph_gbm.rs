@@ -8,6 +8,9 @@
 //! no cross-row relationships) to do graph-structured prediction without
 //! a GNN — just by adding ontology graph-traversal features.
 
+// Exploratory program: constants, helper fns and record fields kept from earlier variants of the experiment are not all exercised. Scoped to this file, not crate-wide.
+#![allow(dead_code)]
+
 use std::collections::HashMap;
 use std::time::Instant;
 
@@ -116,7 +119,7 @@ fn main() {
         let entry = license_fails
             .entry(license.clone())
             .or_insert((0.0, 0.0, 0));
-        let (past_fails, severity, count) = *entry;
+        let (past_fails, severity, _count) = *entry;
 
         // Days since this license's last inspection.
         let last_date = *license_last_date.get(&license).unwrap_or(&day_num);
@@ -200,7 +203,6 @@ fn main() {
         onto_cols[oi].push(r.violation_severity);
         oi += 1;
         onto_cols[oi].push(r.days_since_last);
-        oi += 1;
     }
 
     let pos_rate = target.iter().filter(|&&v| v > 0.5).count() as f64 / n as f64;

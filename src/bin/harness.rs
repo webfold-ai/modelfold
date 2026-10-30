@@ -606,7 +606,7 @@ fn score_twohop(
         }
         let tri: Vec<(usize, usize, usize)> = (0..k).map(|j| (oi[j], ii[j], pi[j])).collect();
         let probe = rng() % (k / 2).max(1);
-        let (po, pn, pp) = tri[probe];
+        let (po, _pn, pp) = tri[probe];
         // 2k statements (both edges per triple), shuffled
         let mut stmts: Vec<String> = Vec::new();
         for &(o, nm, pl) in &tri {

@@ -5,7 +5,6 @@
 //! Prints the generated text and tok/s. Sanity-only: no chat template, greedy argmax after a
 //! fixed warm-up prompt.
 
-use modelfold::arch::nht::core;
 use modelfold::arch::nht::run::{argmax, NhtEngine};
 use std::time::Instant;
 

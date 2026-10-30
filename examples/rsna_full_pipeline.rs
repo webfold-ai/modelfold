@@ -23,6 +23,9 @@
 //! Synthetic (default, zero external data):
 //!   cargo run -p modelfold --example rsna_full_pipeline
 
+// Exploratory program: constants, helper fns and record fields kept from earlier variants of the experiment are not all exercised. Scoped to this file, not crate-wide.
+#![allow(dead_code)]
+
 use modelfold::medical::msx;
 use modelfold::medical::report::{extract, State};
 use modelfold::spectral::Coupling;

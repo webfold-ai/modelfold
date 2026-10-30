@@ -17,6 +17,9 @@
 //! on real Chicago food inspection data. The ontology is the food safety
 //! domain model. The model never changes.
 
+// Exploratory program: constants, helper fns and record fields kept from earlier variants of the experiment are not all exercised. Scoped to this file, not crate-wide.
+#![allow(dead_code)]
+
 use std::collections::HashMap;
 use std::time::Instant;
 
@@ -243,7 +246,7 @@ fn main() {
             oi += 1;
         }
         // Ontology features
-        let (fail_rate, avg_viol, max_r, recent, total_i) =
+        let (fail_rate, avg_viol, _max_r, recent, _total_i) =
             lic_agg.map_or((0.0, 0.0, 0.0, false, 0), |a| {
                 (
                     a.past_fail_rate,
@@ -262,7 +265,6 @@ fn main() {
         onto_f[oi].push(tfc.1 as f64 / tfc.0 as f64);
         oi += 1;
         onto_f[oi].push(if recent { 1.0 } else { 0.0 });
-        oi += 1;
 
         target.push(if r.failed { 1.0 } else { 0.0 });
     }
@@ -332,7 +334,7 @@ fn main() {
         let mut best_p = 0.0;
         let mut best_r = 0.0;
         let mut best_acc = 0.0;
-        let mut best_tn = 0;
+        let _best_tn = 0;
         let mut best_tp = 0;
         let mut best_fp = 0;
         let mut tp = 0;

@@ -17,8 +17,11 @@
 //!
 //!   cargo run -p modelfold --release --example msx_mrnet_ledger -- --data=<feats_dir>
 
+// Matrices and projections keep their mathematical names (X, P) so the code reads like the derivation.
+#![allow(non_snake_case)]
+
 use modelfold::medical::msx::{load_labels, read_slices, HW, PLANES};
-use modelfold::{FoldTrainer, RandomLayer};
+use modelfold::RandomLayer;
 use std::time::Instant;
 
 fn auc(scores: &[f64], labels: &[u8]) -> f64 {
@@ -41,7 +44,7 @@ fn auc(scores: &[f64], labels: &[u8]) -> f64 {
 
 /// per-slice spatial encoding: 16x16 patch grid (spatial order preserved) ->
 /// seeded RandomLayer -> feature vector
-fn slice_spatial(px: &[u8], layer: &RandomLayer, d: usize) -> Vec<f32> {
+fn slice_spatial(px: &[u8], layer: &RandomLayer, _d: usize) -> Vec<f32> {
     let mut grid = [0.0f32; 256];
     let patch = HW / 16;
     for gy in 0..16 {
