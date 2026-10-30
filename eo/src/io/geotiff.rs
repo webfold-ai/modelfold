@@ -25,6 +25,9 @@ fn io_err(path: &Path, e: std::io::Error) -> IoError {
 }
 
 /// Write `chip` to `path` as a multi-band Float32 GeoTIFF (one strip, pixel-interleaved).
+///
+/// The georeference is written as ModelPixelScale and ModelTiepoint (origin = top-left corner).
+/// The GeoKeyDirectory with ProjectedCSTypeGeoKey is written only when `chip.georef.epsg` is Some.
 pub fn write_chip(path: &Path, chip: &Chip) -> Result<(), IoError> {
     let (nb, h, w) = (chip.bands, chip.h, chip.w);
     if nb == 0 || h == 0 || w == 0 {
@@ -65,7 +68,11 @@ pub fn write_chip(path: &Path, chip: &Chip) -> Result<(), IoError> {
         dir.write_tag(Tag::ImageLength, h as u32).map_err(tiff_err)?;
         dir.write_tag(Tag::BitsPerSample, &bits[..]).map_err(tiff_err)?;
         dir.write_tag(Tag::Compression, 1u16).map_err(tiff_err)?; // none
-        dir.write_tag(Tag::PhotometricInterpretation, 1u16).map_err(tiff_err)?; // BlackIsZero
+        // tiff 0.9 only decodes multi-sample images as RGB/RGBA (3 or 4 samples); a multi-sample
+        // BlackIsZero file is rejected by its colour-type check. So 3 and 4 bands are tagged RGB
+        // (plain sample storage, readable by GDAL and by this crate); 1 band is BlackIsZero.
+        let photometric: u16 = if nb == 3 || nb == 4 { 2 } else { 1 };
+        dir.write_tag(Tag::PhotometricInterpretation, photometric).map_err(tiff_err)?;
         dir.write_tag(Tag::StripOffsets, offset as u32).map_err(tiff_err)?;
         dir.write_tag(Tag::SamplesPerPixel, nb as u16).map_err(tiff_err)?;
         dir.write_tag(Tag::RowsPerStrip, h as u32).map_err(tiff_err)?;
@@ -140,13 +147,11 @@ mod tests {
         assert_eq!(keys[3] as usize, 3);
         assert_eq!(&keys[keys.len() - 4..], &[GEOKEY_PROJECTED_CS, 0, 1, 32755]);
 
-        // Single strip, so chunk 0 holds the whole pixel-interleaved image. read_image() refuses
-        // multi-sample BlackIsZero in tiff 0.9, while the chunk API (used by the COG reader) does not.
-        let back = match dec.read_chunk(0).unwrap() {
+        let back = match dec.read_image().unwrap() {
             DecodingResult::F32(v) => v,
             other => panic!("expected F32, got {other:?}"),
         };
-        // The chunk is pixel-interleaved HWC; compare against the CHW source.
+        // read_image returns pixel-interleaved HWC; compare against the CHW source.
         assert_eq!(back.len(), data.len());
         for b in 0..nb {
             for y in 0..h {
