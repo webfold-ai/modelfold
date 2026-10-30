@@ -2,3 +2,7 @@
      Running `target/release/examples/eo_probe --mae-secs 900`
 [stac] train split: S2B_55GCP_20240615_0_L2A (datetime 2024-06-15T00:18:37.948000Z, cloud Some(0.099064)) found among 11 results
 [stac] test split: S2A_55GEP_20240707_0_L2A (datetime 2024-07-07T00:08:34.673000Z, cloud Some(1.85223)) found among 9 results
+[s2] train: read 2048x2048 px x 4 bands + SCL in 15.0s (EPSG 32755, origin 344800.0,5355240.0)
+[worldcover] S45E144: window 3078x1557 px at (13444,0), georef verified, 1.22s
+[worldcover] S42E144: window 3078x750 px at (13444,35250), georef verified, 1.36s
+[train] candidates 256, failed S2 QC 1, kept chips 255, patches total 16320, valid 15727 (nodata 0, share<0.6 593); 19.0s
