@@ -1,0 +1,4 @@
+    Finished `release` profile [optimized] target(s) in 0.03s
+     Running `target/release/examples/eo_probe --mae-secs 900`
+[stac] train split: S2B_55GCP_20240615_0_L2A (datetime 2024-06-15T00:18:37.948000Z, cloud Some(0.099064)) found among 11 results
+[stac] test split: S2A_55GEP_20240707_0_L2A (datetime 2024-07-07T00:08:34.673000Z, cloud Some(1.85223)) found among 9 results
