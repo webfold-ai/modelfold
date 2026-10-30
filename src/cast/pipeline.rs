@@ -27,6 +27,9 @@
 //! live in the four-face modules — it does not reimplement any of them.
 
 #![forbid(unsafe_code)]
+// Documentation backlog: this module predates the crate-wide `missing_docs` lint (Cargo.toml
+// [lints.rust]). Scoped to the module rather than silenced crate-wide; document new public items.
+#![allow(missing_docs)]
 
 use crate::cast::entropy::{self, Chart};
 use crate::cast::harness::{self, FoldGenome};

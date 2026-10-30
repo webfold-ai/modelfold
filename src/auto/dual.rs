@@ -20,6 +20,10 @@
 //! * `Collapse.streaming_law` — fold is exact, CountLM accumulate is a monoid.
 //! * `SO2BoostOrderFree` — CountLM face is order-free, GBM is state-dependent.
 
+// Documentation backlog: this module predates the crate-wide `missing_docs` lint (Cargo.toml
+// [lints.rust]). Scoped to the module rather than silenced crate-wide; document new public items.
+#![allow(missing_docs)]
+
 use crate::CountLM;
 
 use crate::auto::{AutoUnit, Decision, DistillConfig, Witness};
@@ -338,6 +342,8 @@ pub struct DualEngine {
     auto_unit: AutoUnit,
     n_classes: usize,
     /// NB face: Lloyd codebook centroids (learned from sampled word patches)
+    #[allow(dead_code)]
+    // the trained codebook; inference reads the pre-built `word_map` instead
     centroids: Vec<Vec<f64>>,
     /// Word → centroid index lookup (pre-built at training, O(1) per word at inference)
     word_map: std::collections::HashMap<String, usize>,

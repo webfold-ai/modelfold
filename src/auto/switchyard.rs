@@ -52,6 +52,10 @@
 //! LFM2.5-8B-A1B at 168.5 tok/s on one 8 GiB card, and it holds 161k because the architecture is
 //! hybrid — only 6 of its 24 layers carry KV, the rest are `l_cache=3` shortconv, O(1) in context.
 
+// Documentation backlog: this module predates the crate-wide `missing_docs` lint (Cargo.toml
+// [lints.rust]). Scoped to the module rather than silenced crate-wide; document new public items.
+#![allow(missing_docs)]
+
 use super::guard::{Guard, Sketch};
 
 /// Model tiers, cheapest first. `Ord` follows cost, so `min` picks the cheapest eligible tier.

@@ -41,6 +41,10 @@
 //! [`Scorecard::baseline_all_frontier`] gives the comparison every claim here needs: what the same
 //! workload would have cost with no routing at all.
 
+// Documentation backlog: this module predates the crate-wide `missing_docs` lint (Cargo.toml
+// [lints.rust]). Scoped to the module rather than silenced crate-wide; document new public items.
+#![allow(missing_docs)]
+
 /// Task accuracy beside the saving — the discipline OpenViking's benchmark enforces and this
 /// scorecard originally lacked.
 ///

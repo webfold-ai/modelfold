@@ -35,6 +35,10 @@
 //! this exact pipeline on real LibriSpeech. v0 ships the recognizer shape so the
 //! agent surface compiles; v1 wires the head the AsrFold example already measures.
 
+// Documentation backlog: this module predates the crate-wide `missing_docs` lint (Cargo.toml
+// [lints.rust]). Scoped to the module rather than silenced crate-wide; document new public items.
+#![allow(missing_docs)]
+
 use super::ctc_greedy_collapse;
 use super::frontend::{MelConfig, MelFrontend};
 use super::media::{AudioBuffer, AudioView, AudioViewError, TimeSpan};

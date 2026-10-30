@@ -622,14 +622,6 @@ impl CountLM {
     }
 }
 
-/// Modified-KN discounts from the count-of-counts (Chen–Goodman) — no tuned constant.
-///
-/// Delegates to [`kn_discounts_cg`] under the process-wide `CASTFOLD_KN_CLAMP_FIX` switch, which
-/// is **off** by default. See that function for the derivation and for what the switch changes.
-fn kn_discounts(n1: u64, n2: u64, n3: u64, n4: u64) -> (f64, f64, f64) {
-    kn_discounts_cg(n1, n2, n3, n4, kn_clamp_fix())
-}
-
 /// `CASTFOLD_KN_CLAMP_FIX=1` ⇒ the lower-order discount fallback of [`kn_discounts_cg`].
 ///
 /// Read once per process. Default **off**: with the variable unset or set to anything other than

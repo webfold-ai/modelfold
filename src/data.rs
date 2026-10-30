@@ -4,6 +4,10 @@
 //! split across separate names. Each is now an inline submodule:
 //! `crate::data::<name>`. Same items, same tests, one file.
 
+// Documentation backlog: this module predates the crate-wide `missing_docs` lint (Cargo.toml
+// [lints.rust]). Scoped to the module rather than silenced crate-wide; document new public items.
+#![allow(missing_docs)]
+
 pub mod corpus {
     //! `corpus` — multi-domain training as a fold-and-merge, not a training run.
     //!
@@ -448,6 +452,7 @@ pub mod column {
         }
 
         /// Nearest column to `key`, as `(index, distance)`.
+        #[allow(dead_code)] // query helper with no caller in this build
         fn nearest(&self, key: &[f32]) -> Option<(usize, f32)> {
             self.cols
                 .iter()
@@ -2955,6 +2960,7 @@ pub mod dna {
     }
 
     impl AaReader {
+        #[allow(dead_code)] // constructor kept beside `AaReader`; current callers build the struct directly
         fn build(f: &AaFold) -> Self {
             AaReader {
                 order: f.order,

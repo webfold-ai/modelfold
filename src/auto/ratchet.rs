@@ -7,6 +7,10 @@
 //! oracle-call ("deopt") rate should decay as the unit incorporates more of the stream — Auto's
 //! own "windowed cost decays 19 -> 3 µ$/item" is this same curve, on their data.
 
+// Documentation backlog: this module predates the crate-wide `missing_docs` lint (Cargo.toml
+// [lints.rust]). Scoped to the module rather than silenced crate-wide; document new public items.
+#![allow(missing_docs)]
+
 use crate::auto::contract::Contract;
 use crate::auto::{AutoUnit, Decision, DistillConfig, Witness};
 

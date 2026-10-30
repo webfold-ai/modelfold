@@ -9,6 +9,10 @@
 //!
 //! Bench: CBSD68 σ=15 denoising. Train: DIV2K (disjoint from CBSD68).
 
+// Documentation backlog: this module predates the crate-wide `missing_docs` lint (Cargo.toml
+// [lints.rust]). Scoped to the module rather than silenced crate-wide; document new public items.
+#![allow(missing_docs)]
+
 use crate::foldtrain::FoldTrainer;
 use crate::quant::veccode::VecCodebook;
 use crate::spectral::Coupling;

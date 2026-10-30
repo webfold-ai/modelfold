@@ -23,6 +23,10 @@
 //! pipeline must never fabricate negation on an unverified lexicon.
 //! ContextD's temporal triggers (`indien`, `als er`) are NOT negation.
 
+// Documentation backlog: this module predates the crate-wide `missing_docs` lint (Cargo.toml
+// [lints.rust]). Scoped to the module rather than silenced crate-wide; document new public items.
+#![allow(missing_docs)]
+
 use super::Lang;
 
 /// Clause-level assertion state.

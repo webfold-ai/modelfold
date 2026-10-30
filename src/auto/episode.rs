@@ -44,6 +44,10 @@
 //! corpus is built from the tagged set.** [`Episode::to_trajectory`] is the last step, and it
 //! copies recorded calls verbatim; it never invents one.
 
+// Documentation backlog: this module predates the crate-wide `missing_docs` lint (Cargo.toml
+// [lints.rust]). Scoped to the module rather than silenced crate-wide; document new public items.
+#![allow(missing_docs)]
+
 use crate::auto::trace::signature;
 use crate::auto::transcript::{read_session, Event, UNMATCHED_TOOL};
 use hashtrinity::Table;

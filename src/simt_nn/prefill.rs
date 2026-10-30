@@ -1,6 +1,10 @@
 //! simt_nn::prefill — the prefill attention kernels: the flat `attn_prefill` pass and the tiled
 //! form with its tile-shape constants. Cut verbatim from `simt_nn.rs`.
 
+// Documentation backlog: this module predates the crate-wide `missing_docs` lint (Cargo.toml
+// [lints.rust]). Scoped to the module rather than silenced crate-wide; document new public items.
+#![allow(missing_docs)]
+
 use super::*;
 
 /// **Batched causal attention over the chunk — one workgroup per (head, position).**

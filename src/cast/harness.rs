@@ -13,6 +13,10 @@
 //! Standing on the framework's own primitives: `parse_surface` (one term tree, any
 //! surface), `seedfold::Gen` (schema = predict, data = residual), castfold.
 
+// Documentation backlog: this module predates the crate-wide `missing_docs` lint (Cargo.toml
+// [lints.rust]). Scoped to the module rather than silenced crate-wide; document new public items.
+#![allow(missing_docs)]
+
 use crate::cast::model::{CastFold, CastReader, Sampling};
 use crate::cast::quantize::Quantizer;
 use crate::cast::series::Window;

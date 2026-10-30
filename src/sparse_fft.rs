@@ -130,11 +130,9 @@ pub fn synthetic_k_sparse(n: usize, k: usize, seed: u64) -> (Vec<f64>, Vec<usize
     }
     for t in 0..n {
         let mut re = 0.0;
-        let mut im = 0.0;
         for (j, &b) in support.iter().enumerate() {
             let theta = 2.0 * std::f64::consts::PI * (b * t) as f64 / (n as f64);
             re += amps[j] * theta.cos();
-            im += amps[j] * theta.sin();
         }
         signal[t] = re; // take real part for a real signal
     }
@@ -209,11 +207,9 @@ mod tests {
         let mut signal = vec![0.0_f64; n];
         for t in 0..n {
             let mut re = 0.0_f64;
-            let mut im = 0.0_f64;
             for (j, &k) in support.iter().enumerate() {
                 let theta = 2.0 * std::f64::consts::PI * (k * t) as f64 / (n as f64);
                 re += amps[j] * theta.cos();
-                im += amps[j] * theta.sin();
             }
             // media::mel::fft is the FORWARD FFT (Cooley–Tukey, sums exp(-2πi k t / n)).
             // So we feed it the conjugate of the IDFT here.

@@ -28,6 +28,10 @@
 //! claimed. Tripping is always the safe direction (one deopt, never a wrong fast-path answer);
 //! alpha only tunes the in-distribution deopt rate.
 
+// Documentation backlog: this module predates the crate-wide `missing_docs` lint (Cargo.toml
+// [lints.rust]). Scoped to the module rather than silenced crate-wide; document new public items.
+#![allow(missing_docs)]
+
 /// A text's fingerprint: the sorted, deduplicated set of its lowercase word-unigram and
 /// word-bigram FNV-1a-32 hashes. A sorted `Vec`, not a `HashSet`: the fold workspace's own rule is
 /// "no std::collections maps/sets directly, use `hashtrinity`" — a merge over two sorted lists

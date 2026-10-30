@@ -4,6 +4,10 @@
 //! split across separate names. Each is now an inline submodule:
 //! `crate::runtime::<name>`. Same items, same tests, one file.
 
+// Documentation backlog: this module predates the crate-wide `missing_docs` lint (Cargo.toml
+// [lints.rust]). Scoped to the module rather than silenced crate-wide; document new public items.
+#![allow(missing_docs)]
+
 pub mod registry {
     //! `registry` — the model lifecycle manager: one config-driven dispatcher over every fold face
     //! this crate has a fold/read-shaped primitive for. Register a model by ID — either imperatively
@@ -63,7 +67,7 @@ pub mod registry {
     use crate::foldtrain::{CpuBackend, FoldTrainer, LinearHead};
     use crate::runtime::action::ActionModel;
     use crate::train::foldjepa::{FoldJepa, FoldJepaReader};
-    use hashtrinity::codec::syntax::{parse_surface, AsTerm, Surface};
+    use hashtrinity::codec::syntax::{parse_surface, Surface};
     use hashtrinity::{Table, Term};
 
     /// A tabular model spec: which ObjectType, which properties are features,
@@ -128,7 +132,7 @@ pub mod registry {
     enum TrainedModel {
         Placeholder(ModelSpec),
         Tabular(ModelSpec, LinearHead),
-        Sequence(usize, CountLM),
+        Sequence(#[allow(dead_code)] usize, CountLM),
         TokenSequencePending(usize, usize), // order, vocab
         TokenSequence(usize, usize, TokenCountLM),
         TimeSeriesPending(usize),
@@ -1747,6 +1751,7 @@ pub mod finder {
         pos: Vec<u32>,    // rows*g: stored end-position+1 of an indexed context (0 = empty lane)
         tag: Vec<u8>,     // rows*g: 7-bit disambiguation tag (0x80 = empty), the RowFinder tag row
         head: Vec<u8>,    // per-row circular write cursor (the FIFO lane)
+        #[allow(dead_code)] // stored at construction; the lookup paths read `rows`/`g` instead
         row_bits: u32,
         rows: usize,
         g: usize,       // lanes per row (RowFinder G=16; the derived recall knob)
@@ -6173,28 +6178,12 @@ pub mod market {
             }
         }
 
-        fn normalized(&self, cols: &[Vec<f64>]) -> Vec<Vec<f64>> {
-            match self {
-                ForecastHead::Cast { window, .. } => window.apply(cols),
-                _ => cols.to_vec(),
-            }
-        }
-
         fn close_idx(&self) -> usize {
             match self {
                 ForecastHead::Cast { close_idx, .. } => *close_idx,
                 ForecastHead::Direct { close_idx, .. } => *close_idx,
                 ForecastHead::Ridge { close_idx, .. } => *close_idx,
             }
-        }
-    }
-
-    /// The normalized columns a cast head reads — a free function so the `&self` borrow ends before
-    /// the mutable pattern borrows `q`/`fold`.
-    fn self_norm(self_: &ForecastHead, cols: &[Vec<f64>]) -> Vec<Vec<f64>> {
-        match self_ {
-            ForecastHead::Cast { window, .. } => window.apply(cols),
-            _ => cols.to_vec(),
         }
     }
 

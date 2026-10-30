@@ -37,6 +37,10 @@
 //! identical text-classification task without inventing a new data shape. A fourth candidate is
 //! real future work (`AGENTS.md`'s `REG-4`: any new challenger must beat what's already here).
 
+// Documentation backlog: this module predates the crate-wide `missing_docs` lint (Cargo.toml
+// [lints.rust]). Scoped to the module rather than silenced crate-wide; document new public items.
+#![allow(missing_docs)]
+
 use crate::auto::label::{majority_baseline, Baseline};
 use crate::auto::tune::tune_distill_config;
 use crate::auto::{featurize, holdout_cut, AutoUnit, DistillError, Witness};

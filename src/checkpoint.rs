@@ -81,13 +81,17 @@ pub trait LorelakeApi {
 /// same TSV — encoding reused, persisted in the `Note::message` field for line-level retrievability).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Note {
+    /// Unix seconds the note was written (0 when unset).
     pub timestamp: i64,
+    /// Who wrote the note (empty when unset).
     pub author: String,
+    /// Free-text message; the annotation payload.
     pub message: String,
 }
 
 impl Note {
     #[must_use]
+    /// A note carrying `message`, with no author and timestamp 0.
     pub fn new(message: impl Into<String>) -> Self {
         Self {
             timestamp: 0,
@@ -96,11 +100,13 @@ impl Note {
         }
     }
     #[must_use]
+    /// Set the author.
     pub fn by(mut self, author: impl Into<String>) -> Self {
         self.author = author.into();
         self
     }
     #[must_use]
+    /// Set the timestamp (unix seconds).
     pub fn at(mut self, ts: i64) -> Self {
         self.timestamp = ts;
         self
@@ -110,9 +116,13 @@ impl Note {
 /// One entry of a ref's history walk.
 #[derive(Clone, Debug, PartialEq)]
 pub struct LogEntry {
+    /// Version hash (hex) of this commit.
     pub version: String,
+    /// Parent version hash, `None` at the root of the history.
     pub parent: Option<String>,
+    /// Total payload bytes of the checkpoint at this version.
     pub total_bytes: usize,
+    /// The annotation attached to this commit, if any.
     pub note: Option<Note>,
 }
 
@@ -123,8 +133,11 @@ pub struct LogEntry {
 /// verbatim, so a checkpoint saved by peregrine's `save_set` can be `migrate_from_dir`'d in
 /// without any per-tensor re-encoding.
 pub struct Tensor {
+    /// Tensor name (the `l{l}.{kind}` convention for per-layer blocks).
     pub name: String,
+    /// Dimensions, outermost first.
     pub shape: Vec<usize>,
+    /// Row-major f32 payload; `data.len()` equals the product of `shape`.
     pub data: Vec<f32>,
 }
 
@@ -134,11 +147,13 @@ pub struct Tensor {
 /// use the `l{l}.{kind}` convention already shared by `run_lm` / `run_ocr` / `run_stt`.
 #[derive(Clone, Default)]
 pub struct ParamSet {
+    /// Declared tensor names, in manifest order.
     pub names: Vec<String>,
 }
 
 impl ParamSet {
     #[must_use]
+    /// An empty manifest.
     pub fn new() -> Self {
         Self { names: Vec::new() }
     }
@@ -169,6 +184,7 @@ impl ParamSet {
     }
 
     #[must_use]
+    /// The declared names, in manifest order.
     pub fn names(&self) -> &[String] {
         &self.names
     }
@@ -182,11 +198,17 @@ impl ParamSet {
 /// EMA-of-loss + the previous minimum tracked held-ppl.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Lineage {
+    /// Run identifier.
     pub run_id: String,
+    /// Global step at save time.
     pub step: usize,
+    /// Static config the model was trained under, as ordered key/value pairs (the resume guard compares these).
     pub config: Vec<(String, String)>,
+    /// Dataset name.
     pub dataset: String,
+    /// Latest tracked metric (held-out perplexity), if any.
     pub metric: Option<f64>,
+    /// Latest EMA-of-loss, if any.
     pub ema: Option<f64>,
 }
 
@@ -298,8 +320,11 @@ pub fn pack(ps: &ParamSet, fetch: impl Fn(&str) -> Vec<f32>, lineage: &Lineage) 
 /// The three sections a packed blob carries back: the manifest text, the (full) data bin, and
 /// the parsed Lineage, plus whether the blob's trailer was verified.
 pub struct Unpacked {
+    /// The manifest text (`manifest.tsv` rows).
     pub manifest: String,
+    /// The full `data.bin` payload.
     pub data: Vec<u8>,
+    /// The parsed run lineage.
     pub meta: Lineage,
     /// [`Integrity::Verified`] for an `FLD2` blob whose trailer matched; [`Integrity::Unchecked`] for an old
     /// `FOLD` blob, which has none (its structure is validated, its payload bytes cannot be).
@@ -402,6 +427,8 @@ pub fn unpack(blob: &[u8]) -> Result<Unpacked, String> {
 /// One row of `manifest.tsv` parsed.
 struct ManifestRow {
     name: String,
+    #[allow(dead_code)]
+    // parsed from the manifest row; the loader takes sizes from `nbytes`, not `dims`
     dims: Vec<usize>,
     off: u64,
     nbytes: usize,
@@ -516,14 +543,22 @@ pub fn resume<L: LorelakeApi>(
 }
 
 #[derive(Debug)]
+/// Why a resume refused or failed.
 pub enum ResumeError {
+    /// The named ref does not exist in the store.
     UnknownRef,
+    /// The saved config disagrees with the one the resume declared.
     ConfigMismatch {
+        /// The config key that differs.
         key: String,
+        /// The value the resume declared.
         expected: String,
+        /// The value found in the checkpoint.
         found: String,
     },
+    /// A tensor named in the manifest has no payload in the checkpoint.
     MissingTensor(String),
+    /// Any other failure, with its message.
     Other(String),
 }
 

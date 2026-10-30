@@ -73,6 +73,10 @@
 //! `Var(psi)/n`; the CI is `estimate ± 1.96·SE` — the same normal-approximation oci-agent's own
 //! hand-rolled AIPW summary uses (not EconML's built-in `.ate_inference()`).
 
+// Documentation backlog: this module predates the crate-wide `missing_docs` lint (Cargo.toml
+// [lints.rust]). Scoped to the module rather than silenced crate-wide; document new public items.
+#![allow(missing_docs)]
+
 use crate::boost::{apply_quantile_edges, fit_quantile_edges, train_gbm, GbmModel, Loss};
 use crate::foldtrain::FoldTrainer;
 

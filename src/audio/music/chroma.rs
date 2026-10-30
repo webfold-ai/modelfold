@@ -15,6 +15,10 @@
 //! preceding `frame_len` samples. A streaming chord recogniser on top of
 //! this is the live-path primitive the design names.
 
+// Documentation backlog: this module predates the crate-wide `missing_docs` lint (Cargo.toml
+// [lints.rust]). Scoped to the module rather than silenced crate-wide; document new public items.
+#![allow(missing_docs)]
+
 use crate::audio::AudioView;
 
 /// Reference pitch for the pitch-class fold (Hz). Standard A4.

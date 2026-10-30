@@ -39,6 +39,7 @@ pub(crate) mod prims {
     }
 }
 
+#[allow(missing_docs)] // Documentation backlog: this module predates the crate-wide `missing_docs` lint. Scoped here, not crate-wide; document new public items as you add them.
 pub mod gemma3 {
     //! `gemma3` — a from-scratch CPU forward pass for the Gemma3 architecture
     //! (`google/functiongemma-270m-it` and its fine-tunes), loaded from a real HF safetensors
@@ -625,6 +626,7 @@ pub mod gemma3 {
     }
 }
 
+#[allow(missing_docs)] // Documentation backlog: this module predates the crate-wide `missing_docs` lint. Scoped here, not crate-wide; document new public items as you add them.
 pub mod lfm2 {
     //! lfm2 — merged module.
     //!
@@ -1968,6 +1970,8 @@ pub mod lfm2 {
     }
 }
 
+
+#[allow(missing_docs)] // Documentation backlog: this module predates the crate-wide `missing_docs` lint. Scoped here, not crate-wide; document new public items as you add them.
 pub mod nht {
     //! nht — merged module.
     //!
@@ -6528,6 +6532,7 @@ pub mod nullseed {
     }
 }
 
+#[allow(missing_docs)] // Documentation backlog: this module predates the crate-wide `missing_docs` lint. Scoped here, not crate-wide; document new public items as you add them.
 pub mod moe {
     //! `moe` — mixture-of-experts routing: pick `k` of `n` experts and weight them.
     //!
@@ -6903,6 +6908,7 @@ pub mod moe {
     }
 }
 
+#[allow(missing_docs)] // Documentation backlog: this module predates the crate-wide `missing_docs` lint. Scoped here, not crate-wide; document new public items as you add them.
 pub mod nautilus {
     //! `nautilus` — the NautilusTrader primitives, imported and re-stood on the fold.
     //!
@@ -7126,11 +7132,13 @@ pub mod nautilus {
     /// without the clock/timer machinery — the bucket transition IS the timer). O(1) per update; the
     /// handler receives each completed bar exactly once.
     pub struct TimeBarAggregator {
+        #[allow(dead_code)] // stored from construction; not read by the handler path today
         bar_type: BarType,
         builder: BarBuilder,
         interval_ns: u64,
         bucket: Option<u64>,
         last_ts: u64,
+        #[allow(dead_code)] // constructed empty and never filled by the handler path today
         partials: Vec<Bar>,
     }
 
@@ -9084,6 +9092,7 @@ pub mod foldnet {
     }
 }
 
+#[allow(missing_docs)] // Documentation backlog: this module predates the crate-wide `missing_docs` lint. Scoped here, not crate-wide; document new public items as you add them.
 pub mod rotorlm {
     //! The trained rotor recurrence — a natively-spinor LM with a FIXED-size state (flat VRAM at any
     //! context), trained by exact backprop-through-scan. The context folds into a per-head SO(2)-rotor
@@ -9671,6 +9680,7 @@ pub mod rotorlm {
     }
 }
 
+#[allow(missing_docs)] // Documentation backlog: this module predates the crate-wide `missing_docs` lint. Scoped here, not crate-wide; document new public items as you add them.
 pub mod ridgelm {
     //! The native ridge-memory student — a flat-state LM whose attention IS the closed-form associative
     //! memory (`ridgeHead_unique`): per head a fixed carry `G=Σk kᵀ, B=Σv kᵀ`, read `att = B·(G+λ)⁻¹·q`.
@@ -10009,17 +10019,6 @@ pub mod tokenlm {
         }
     }
 
-    /// Merge a sparse `(token, count)` list into another (the per-context accumulate).
-    fn bump(mut old: Vec<(u32, i32)>, new: Vec<(u32, i32)>) -> Vec<(u32, i32)> {
-        for (t, c) in new {
-            match old.iter_mut().find(|(tt, _)| *tt == t) {
-                Some(e) => e.1 += c,
-                None => old.push((t, c)),
-            }
-        }
-        old
-    }
-
     /// The mutable training state — token counts, exactly mergeable and unfoldable (a group over ℤ).
     pub struct TokenLM {
         flat: Flat,
@@ -10042,6 +10041,7 @@ pub mod tokenlm {
             }
         }
 
+        #[allow(missing_docs)] // documentation backlog (see module note): one legacy constructor
         pub fn with_capacity(order: usize, vocab: usize, tokens: usize) -> Self {
             assert!((1..=32).contains(&order), "order 1..=32 tokens");
             TokenLM {
@@ -11083,6 +11083,7 @@ pub mod tokenlm {
         /// cannot tell a residue key from a real observation, and the `(t, 0)` entry in `dist`, which
         /// `kn_refine` counts into `nn3` and charges to the backoff γ.
         #[test]
+        #[allow(non_snake_case)] // "READ" is the emphasis the test name makes; renaming would orphan references to it
         fn the_residue_filter_is_what_makes_a_future_unfold_exact_in_the_READ() {
             /// The `unfold` `TokenLM` does not have: the ℤ-group inverse of `merge`, written the way it
             /// would be written. This is a test fixture, not an API — see the module comment above.
@@ -11581,6 +11582,7 @@ pub mod token_countlm {
 
     /// `h(ctx) = Σ ctx[j]·B^(o-1-j)` — the whole context, any length, as one 64-bit coordinate.
     #[inline]
+    #[cfg(test)] // only the tests hash a whole context; the table keys use the rolling hash
     fn hash_ctx(ctx: &[u32]) -> u64 {
         ctx.iter()
             .fold(0u64, |h, &id| h.wrapping_mul(B).wrapping_add(id as u64))
@@ -16272,6 +16274,7 @@ pub mod foldlm {
         }
     }
 
+    #[allow(missing_docs)] // Documentation backlog: this module predates the crate-wide `missing_docs` lint. Scoped here, not crate-wide; document new public items as you add them.
     pub mod tool {
         //! `foldlm_tool` — the function-calling surface for `foldlm`.
         //!

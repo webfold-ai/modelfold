@@ -29,6 +29,10 @@
 //! for CONCEPTS; the static tables in `lexicon`/`assertion` are the
 //! runtime fallback, and the marriage test guarantees they agree.
 
+// Documentation backlog: this module predates the crate-wide `missing_docs` lint (Cargo.toml
+// [lints.rust]). Scoped to the module rather than silenced crate-wide; document new public items.
+#![allow(missing_docs)]
+
 pub mod assertion;
 pub mod lexicon;
 pub mod ontology;

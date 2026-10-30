@@ -37,6 +37,10 @@
 //! calibration set that resets on restart would keep the guard permanently uncalibrated, which is
 //! the exact state this module exists to leave.
 
+// Documentation backlog: this module predates the crate-wide `missing_docs` lint (Cargo.toml
+// [lints.rust]). Scoped to the module rather than silenced crate-wide; document new public items.
+#![allow(missing_docs)]
+
 use crate::auto::interpose::{Call, Facts, Interposition, Tally};
 
 /// The witness corpus: request texts a model demonstrably handled correctly.
