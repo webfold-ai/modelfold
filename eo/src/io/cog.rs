@@ -1,7 +1,16 @@
 //! Streaming Cloud-Optimized GeoTIFF reads. Only the tiles or strips that intersect a window are
 //! fetched, using HTTP `Range` requests through [`RangeReader`].
 
+use std::io::{self, Read, Seek, SeekFrom};
+use std::time::Duration;
+
+use tiff::decoder::{Decoder, DecodingResult};
+use tiff::tags::Tag;
+
 use super::IoError;
+
+/// Read-ahead block size for [`RangeReader`]. Each miss fetches one aligned block.
+const BLOCK: u64 = 256 * 1024;
 
 /// A pixel rectangle in the source raster (0-based, top-left origin).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -30,6 +39,453 @@ pub struct Chip {
     pub w: usize,
     pub data: Vec<f32>,
     pub georef: Georef,
+}
+
+
+fn tiff_err(e: tiff::TiffError) -> IoError {
+    IoError::Tiff(e.to_string())
+}
+
+fn agent() -> ureq::Agent {
+    ureq::AgentBuilder::new().timeout(Duration::from_secs(120)).build()
+}
+
+/// `Read + Seek` over an HTTP(S) resource using `Range` requests, with a single read-ahead block
+/// cache. Counts the requests and bytes it fetches so callers can measure partial reads.
+pub struct RangeReader {
+    url: String,
+    agent: ureq::Agent,
+    len: u64,
+    pos: u64,
+    block_start: u64,
+    block: Vec<u8>,
+    requests: u64,
+    bytes: u64,
+}
+
+impl RangeReader {
+    /// Open `url`. The first block is fetched immediately; its `Content-Range` gives the total length.
+    pub fn new(url: &str) -> Result<Self, IoError> {
+        let mut r = RangeReader {
+            url: url.to_string(),
+            agent: agent(),
+            len: 0,
+            pos: 0,
+            block_start: 0,
+            block: Vec::new(),
+            requests: 0,
+            bytes: 0,
+        };
+        r.fetch(0)?;
+        Ok(r)
+    }
+
+    /// Total length of the resource in bytes.
+    pub fn content_len(&self) -> u64 {
+        self.len
+    }
+
+    /// Number of HTTP range requests issued so far.
+    pub fn requests(&self) -> u64 {
+        self.requests
+    }
+
+    /// Number of body bytes received so far.
+    pub fn bytes_fetched(&self) -> u64 {
+        self.bytes
+    }
+
+    fn fetch(&mut self, start: u64) -> Result<(), IoError> {
+        let end = start + BLOCK - 1;
+        let resp = self
+            .agent
+            .get(&self.url)
+            .set("Range", &format!("bytes={start}-{end}"))
+            .call()
+            .map_err(|e| IoError::Http(format!("GET {}: {e}", self.url)))?;
+        self.requests += 1;
+        if resp.status() != 206 {
+            return Err(IoError::Http(format!(
+                "GET {} bytes={start}-{end}: expected 206 Partial Content, got {}",
+                self.url,
+                resp.status()
+            )));
+        }
+        let cr = resp
+            .header("Content-Range")
+            .ok_or_else(|| IoError::Http(format!("GET {}: no Content-Range", self.url)))?
+            .to_string();
+        let bad = || IoError::Http(format!("GET {}: unparseable Content-Range {cr:?}", self.url));
+        let spec = cr.strip_prefix("bytes ").ok_or_else(bad)?;
+        let (span, total) = spec.split_once('/').ok_or_else(bad)?;
+        let (s, e) = span.split_once('-').ok_or_else(bad)?;
+        let s: u64 = s.trim().parse().map_err(|_| bad())?;
+        let e: u64 = e.trim().parse().map_err(|_| bad())?;
+        let total: u64 = total.trim().parse().map_err(|_| bad())?;
+        if s != start || e < s {
+            return Err(bad());
+        }
+        let expected = e - s + 1;
+        let mut buf = Vec::with_capacity(expected as usize);
+        resp.into_reader()
+            .take(expected)
+            .read_to_end(&mut buf)
+            .map_err(|e| IoError::Http(format!("GET {}: body: {e}", self.url)))?;
+        if buf.len() as u64 != expected {
+            return Err(IoError::Http(format!(
+                "GET {}: short body, got {} of {expected} bytes",
+                self.url,
+                buf.len()
+            )));
+        }
+        self.bytes += buf.len() as u64;
+        self.len = total;
+        self.block_start = start;
+        self.block = buf;
+        Ok(())
+    }
+}
+
+impl Read for RangeReader {
+    fn read(&mut self, out: &mut [u8]) -> io::Result<usize> {
+        if out.is_empty() || self.pos >= self.len {
+            return Ok(0);
+        }
+        let cached = self.pos >= self.block_start
+            && self.pos < self.block_start + self.block.len() as u64;
+        if !cached {
+            let aligned = self.pos / BLOCK * BLOCK;
+            self.fetch(aligned).map_err(|e| io::Error::other(e.to_string()))?;
+        }
+        let off = (self.pos - self.block_start) as usize;
+        let n = out.len().min(self.block.len() - off);
+        out[..n].copy_from_slice(&self.block[off..off + n]);
+        self.pos += n as u64;
+        Ok(n)
+    }
+}
+
+impl Seek for RangeReader {
+    fn seek(&mut self, from: SeekFrom) -> io::Result<u64> {
+        let target = match from {
+            SeekFrom::Start(n) => n as i128,
+            SeekFrom::End(d) => self.len as i128 + d as i128,
+            SeekFrom::Current(d) => self.pos as i128 + d as i128,
+        };
+        if target < 0 {
+            return Err(io::Error::new(io::ErrorKind::InvalidInput, "seek before start"));
+        }
+        self.pos = target as u64;
+        Ok(self.pos)
+    }
+}
+
+/// Parse the EPSG code from GeoKeyDirectory: ProjectedCSTypeGeoKey (3072), else
+/// GeographicTypeGeoKey (2048). Returns None for user-defined (32767) or absent keys.
+fn read_epsg<R: Read + Seek>(dec: &mut Decoder<R>) -> Result<Option<u32>, IoError> {
+    if dec.find_tag(Tag::GeoKeyDirectoryTag).map_err(tiff_err)?.is_none() {
+        return Ok(None);
+    }
+    let keys = dec.get_tag_u16_vec(Tag::GeoKeyDirectoryTag).map_err(tiff_err)?;
+    if keys.len() < 4 {
+        return Err(IoError::Tiff("GeoKeyDirectory header too short".into()));
+    }
+    let n = keys[3] as usize;
+    if keys.len() < 4 + 4 * n {
+        return Err(IoError::Tiff("GeoKeyDirectory truncated".into()));
+    }
+    let mut geographic = None;
+    for i in 0..n {
+        let k = &keys[4 + 4 * i..8 + 4 * i];
+        // TIFFTagLocation == 0 means the value is inline in the key entry.
+        if k[1] != 0 {
+            continue;
+        }
+        let value = if k[3] == 32767 { None } else { Some(k[3] as u32) };
+        match k[0] {
+            3072 => return Ok(value),
+            2048 => geographic = value,
+            _ => {}
+        }
+    }
+    Ok(geographic)
+}
+
+/// Read the north-up georeference (ModelPixelScale + ModelTiepoint) and EPSG from the first IFD.
+pub(crate) fn read_georef<R: Read + Seek>(dec: &mut Decoder<R>) -> Result<Georef, IoError> {
+    if dec.find_tag(Tag::ModelTransformationTag).map_err(tiff_err)?.is_some() {
+        return Err(IoError::Tiff(
+            "ModelTransformationTag present: only north-up ModelPixelScale is supported".into(),
+        ));
+    }
+    let scale = dec.get_tag_f64_vec(Tag::ModelPixelScaleTag).map_err(tiff_err)?;
+    let tie = dec.get_tag_f64_vec(Tag::ModelTiepointTag).map_err(tiff_err)?;
+    if scale.len() < 2 || tie.len() < 6 {
+        return Err(IoError::Tiff("ModelPixelScale or ModelTiepoint too short".into()));
+    }
+    let (pixel_x, pixel_y) = (scale[0], scale[1]);
+    if !(pixel_x > 0.0 && pixel_y > 0.0) {
+        return Err(IoError::Tiff("non-positive pixel size; only north-up rasters are supported".into()));
+    }
+    // Tiepoint (i, j) in raster space maps to (x, y) in CRS space; x grows east, y shrinks south.
+    let origin_x = tie[3] - tie[0] * pixel_x;
+    let origin_y = tie[4] + tie[1] * pixel_y;
+    Ok(Georef {
+        epsg: read_epsg(dec)?,
+        origin_x,
+        origin_y,
+        pixel_x,
+        pixel_y,
+    })
+}
+
+fn to_f32(v: DecodingResult) -> Vec<f32> {
+    match v {
+        DecodingResult::U8(v) => v.into_iter().map(f32::from).collect(),
+        DecodingResult::U16(v) => v.into_iter().map(f32::from).collect(),
+        DecodingResult::U32(v) => v.into_iter().map(|x| x as f32).collect(),
+        DecodingResult::U64(v) => v.into_iter().map(|x| x as f32).collect(),
+        DecodingResult::I8(v) => v.into_iter().map(f32::from).collect(),
+        DecodingResult::I16(v) => v.into_iter().map(f32::from).collect(),
+        DecodingResult::I32(v) => v.into_iter().map(|x| x as f32).collect(),
+        DecodingResult::I64(v) => v.into_iter().map(|x| x as f32).collect(),
+        DecodingResult::F32(v) => v,
+        DecodingResult::F64(v) => v.into_iter().map(|x| x as f32).collect(),
+    }
+}
+
+/// Clipped pixel bounds `[x0, x1) x [y0, y1)` in raster coordinates.
+#[derive(Clone, Copy)]
+struct Bounds {
+    x0: usize,
+    y0: usize,
+    x1: usize,
+    y1: usize,
+}
+
+/// Copy the overlap of one decoded chunk (tile or strip) into one band of the output window.
+/// `src` is `dw x dh` pixels with `spp` interleaved samples; `sample` selects the band in `src`.
+#[allow(clippy::too_many_arguments)]
+fn copy_chunk(
+    src: &[f32],
+    (dw, dh, spp, sample): (usize, usize, usize, usize),
+    (chunk_x, chunk_y): (usize, usize),
+    win: Bounds,
+    out_w: usize,
+    dst: &mut [f32],
+) {
+    let xa = chunk_x.max(win.x0);
+    let xb = (chunk_x + dw).min(win.x1);
+    let ya = chunk_y.max(win.y0);
+    let yb = (chunk_y + dh).min(win.y1);
+    for y in ya..yb {
+        let ly = y - chunk_y;
+        for x in xa..xb {
+            let lx = x - chunk_x;
+            dst[(y - win.y0) * out_w + (x - win.x0)] = src[(ly * dw + lx) * spp + sample];
+        }
+    }
+}
+
+/// Read `window` from one COG, returning the selected 0-based `bands` as CHW f32.
+///
+/// Only the tiles (or strips) intersecting the window are decoded, so only their byte ranges are
+/// fetched. The window is clipped to the raster extent; the returned chip reports the clipped
+/// size, and its georef is the top-left corner of the clipped window.
+pub fn read_window(href: &str, window: PixelWindow, bands: &[usize]) -> Result<Chip, IoError> {
+    read_window_counted(href, window, bands).map(|(chip, _, _)| chip)
+}
+
+/// As [`read_window`], also returning the (requests, bytes) fetched from the network.
+fn read_window_counted(
+    href: &str,
+    window: PixelWindow,
+    bands: &[usize],
+) -> Result<(Chip, u64, u64), IoError> {
+    if bands.is_empty() {
+        return Err(IoError::Shape("no bands requested"));
+    }
+    if window.w == 0 || window.h == 0 {
+        return Err(IoError::Shape("empty window"));
+    }
+    let mut reader = RangeReader::new(href)?;
+    let chip = {
+        let mut dec = Decoder::new(&mut reader).map_err(tiff_err)?;
+        let (width, height) = dec.dimensions().map_err(tiff_err)?;
+        let (width, height) = (width as usize, height as usize);
+        let georef = read_georef(&mut dec)?;
+        let spp = dec
+            .find_tag_unsigned::<u16>(Tag::SamplesPerPixel)
+            .map_err(tiff_err)?
+            .unwrap_or(1) as usize;
+        let planar = dec
+            .find_tag_unsigned::<u16>(Tag::PlanarConfiguration)
+            .map_err(tiff_err)?
+            .unwrap_or(1);
+        if bands.iter().any(|&b| b >= spp) {
+            return Err(IoError::Shape("band index out of range for this raster"));
+        }
+        let (x0, y0) = (window.x0 as usize, window.y0 as usize);
+        if x0 >= width || y0 >= height {
+            return Err(IoError::Shape("window starts outside the raster"));
+        }
+        let win = Bounds {
+            x0,
+            y0,
+            x1: (x0 + window.w as usize).min(width),
+            y1: (y0 + window.h as usize).min(height),
+        };
+        let (w, h) = (win.x1 - win.x0, win.y1 - win.y0);
+
+        let (cw, ch) = dec.chunk_dimensions();
+        let (cw, ch) = (cw as usize, ch as usize);
+        let across = width.div_ceil(cw);
+        let down = height.div_ceil(ch);
+        let per_plane = across * down;
+
+        let nb = bands.len();
+        let mut out = vec![0f32; nb * h * w];
+        for tr in (win.y0 / ch)..=((win.y1 - 1) / ch) {
+            for tc in (win.x0 / cw)..=((win.x1 - 1) / cw) {
+                let tile = tr * across + tc;
+                let origin = (tc * cw, tr * ch);
+                if planar == 2 {
+                    // Separate planes: one chunk per band.
+                    for (bi, &b) in bands.iter().enumerate() {
+                        let idx = (b * per_plane + tile) as u32;
+                        let (dw, dh) = dec.chunk_data_dimensions(idx);
+                        let data = to_f32(dec.read_chunk(idx).map_err(tiff_err)?);
+                        let dst = &mut out[bi * h * w..(bi + 1) * h * w];
+                        copy_chunk(&data, (dw as usize, dh as usize, 1, 0), origin, win, w, dst);
+                    }
+                } else {
+                    // Interleaved: one chunk holds every sample; decode it once.
+                    let (dw, dh) = dec.chunk_data_dimensions(tile as u32);
+                    let data = to_f32(dec.read_chunk(tile as u32).map_err(tiff_err)?);
+                    for (bi, &b) in bands.iter().enumerate() {
+                        let dst = &mut out[bi * h * w..(bi + 1) * h * w];
+                        copy_chunk(
+                            &data,
+                            (dw as usize, dh as usize, spp, b),
+                            origin,
+                            win,
+                            w,
+                            dst,
+                        );
+                    }
+                }
+            }
+        }
+
+        let chip = Chip {
+            bands: nb,
+            h,
+            w,
+            data: out,
+            georef: Georef {
+                origin_x: georef.origin_x + win.x0 as f64 * georef.pixel_x,
+                origin_y: georef.origin_y - win.y0 as f64 * georef.pixel_y,
+                ..georef
+            },
+        };
+        chip
+    };
+    Ok((chip, reader.requests(), reader.bytes_fetched()))
+}
+
+/// Read one window from several single-band COGs (one href per band, e.g. Sentinel-2 B04, B03,
+/// B02, B08) and stack them into one chip, in the order given. Each href contributes its first
+/// band. All bands must share the same shape and georeference.
+pub fn read_bands(hrefs: &[&str], window: PixelWindow) -> Result<Chip, IoError> {
+    read_bands_counted(hrefs, window).map(|(chip, _, _)| chip)
+}
+
+fn read_bands_counted(
+    hrefs: &[&str],
+    window: PixelWindow,
+) -> Result<(Chip, u64, u64), IoError> {
+    if hrefs.is_empty() {
+        return Err(IoError::Shape("no band hrefs given"));
+    }
+    let (mut requests, mut bytes) = (0u64, 0u64);
+    let mut parts = Vec::with_capacity(hrefs.len());
+    for href in hrefs {
+        let (chip, r, b) = read_window_counted(href, window, &[0])?;
+        requests += r;
+        bytes += b;
+        parts.push(chip);
+    }
+    let first = &parts[0];
+    for p in &parts[1..] {
+        if p.h != first.h || p.w != first.w {
+            return Err(IoError::Shape("band windows differ in shape"));
+        }
+        if p.georef != first.georef {
+            return Err(IoError::Shape("band windows differ in georeference"));
+        }
+    }
+    let mut data = Vec::with_capacity(parts.len() * first.h * first.w);
+    for p in &parts {
+        data.extend_from_slice(&p.data);
+    }
+    let chip = Chip {
+        bands: parts.len(),
+        h: first.h,
+        w: first.w,
+        data,
+        georef: first.georef.clone(),
+    };
+    Ok((chip, requests, bytes))
+}
+
+/// Convert a lon/lat bounding box `[min_lon, min_lat, max_lon, max_lat]` to a pixel window in a
+/// raster with georeference `georef` and CRS `epsg` (WGS84 UTM only). The four corners are
+/// projected and the enclosing pixel window is returned, clamped to non-negative indices.
+pub fn bbox_to_window(
+    georef: &Georef,
+    epsg: u32,
+    bbox_lonlat: [f64; 4],
+) -> Result<PixelWindow, IoError> {
+    if utm_zone(epsg).is_none() {
+        return Err(IoError::Shape("bbox_to_window supports only WGS84 UTM EPSG codes"));
+    }
+    if let Some(e) = georef.epsg {
+        if e != epsg {
+            return Err(IoError::Shape("bbox EPSG differs from raster EPSG"));
+        }
+    }
+    if !bbox_lonlat.iter().all(|v| v.is_finite()) {
+        return Err(IoError::Shape("bbox has non-finite coordinates"));
+    }
+    let [min_lon, min_lat, max_lon, max_lat] = bbox_lonlat;
+    let corners = [
+        (min_lon, min_lat),
+        (max_lon, min_lat),
+        (min_lon, max_lat),
+        (max_lon, max_lat),
+    ];
+    let (mut min_x, mut min_y) = (f64::INFINITY, f64::INFINITY);
+    let (mut max_x, mut max_y) = (f64::NEG_INFINITY, f64::NEG_INFINITY);
+    for (lon, lat) in corners {
+        let (x, y) = lonlat_to_utm(epsg, lon, lat);
+        min_x = min_x.min(x);
+        max_x = max_x.max(x);
+        min_y = min_y.min(y);
+        max_y = max_y.max(y);
+    }
+    let col_min = ((min_x - georef.origin_x) / georef.pixel_x).floor().max(0.0);
+    let col_max = ((max_x - georef.origin_x) / georef.pixel_x).ceil().max(0.0);
+    let row_min = ((georef.origin_y - max_y) / georef.pixel_y).floor().max(0.0);
+    let row_max = ((georef.origin_y - min_y) / georef.pixel_y).ceil().max(0.0);
+    if col_max <= col_min || row_max <= row_min {
+        return Err(IoError::Shape("bbox does not intersect the raster"));
+    }
+    Ok(PixelWindow {
+        x0: col_min as u32,
+        y0: row_min as u32,
+        w: (col_max - col_min) as u32,
+        h: (row_max - row_min) as u32,
+    })
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -182,5 +638,31 @@ mod utm_tests {
         // Unsupported CRS yields NaN, not a bogus coordinate.
         let (ex, _) = lonlat_to_utm(4326, lon, lat);
         assert!(ex.is_nan());
+    }
+}
+
+#[cfg(test)]
+mod probe_tests {
+    use super::*;
+
+    #[test]
+    #[ignore]
+    fn probe_live_cog() {
+        let href = "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/55/G/DN/2024/8/S2B_55GDN_20240831_0_L2A/B04.tif";
+        let mut r = RangeReader::new(href).unwrap();
+        println!("len={} req={} bytes={}", r.content_len(), r.requests(), r.bytes_fetched());
+        let mut dec = Decoder::new(&mut r).unwrap();
+        println!("dims={:?} chunk={:?}", dec.dimensions().unwrap(), dec.chunk_dimensions());
+        println!("georef={:?}", read_georef(&mut dec));
+        println!("colortype={:?}", dec.colortype());
+        println!("compression={:?}", dec.find_tag(Tag::Compression));
+        println!("predictor={:?}", dec.find_tag(Tag::Predictor));
+        drop(dec);
+        println!("after header: req={} bytes={}", r.requests(), r.bytes_fetched());
+        let c = read_window(href, PixelWindow { x0: 5000, y0: 5000, w: 128, h: 128 }, &[0]);
+        match c {
+            Ok(c) => println!("chip {}x{}x{} georef={:?} nonzero={}", c.bands, c.h, c.w, c.georef, c.data.iter().filter(|v| **v != 0.0).count()),
+            Err(e) => println!("ERR {e}"),
+        }
     }
 }
