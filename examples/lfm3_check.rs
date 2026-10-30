@@ -6,18 +6,22 @@
 //! lfm3_check verify <model_dir> <text_file>              full vs incremental, finiteness over 2048 tokens, bits/byte
 //! lfm3_check gen    <model_dir> "<user message>" [n]     greedy ChatML generation
 //! lfm3_check tok    <model_dir> <file> [<file> ...]      tokenizer round trip and bytes per token
+//! lfm3_check ignore-merges <model_dir> <file> [...]      does encode agree with the tokenizer.json `ignore_merges` flag
 //! ```
 
 use modelfold::arch::lfm3::core::{Lfm3, BOS, EOS, IM_START, VOCAB};
 use modelfold::data::safetensors::Checkpoint;
-use modelfold::tokenizer::Tokenizer;
 use std::time::Instant;
 
-fn load(dir: &str) -> (Lfm3, Tokenizer) {
+#[path = "lfm3_common/mod.rs"]
+mod lfm3_common;
+use lfm3_common::LfmTok;
+
+fn load(dir: &str) -> (Lfm3, LfmTok) {
     let t0 = Instant::now();
     let ckpt = Checkpoint::open(dir).unwrap_or_else(|e| panic!("open {dir}: {e}"));
     let model = Lfm3::load(&ckpt);
-    let tok = Tokenizer::from_file(&format!("{dir}/tokenizer.json"));
+    let tok = LfmTok::load(dir);
     println!(
         "loaded model ({:.2} GB resident) + tokenizer in {:.1}s",
         model.weight_bytes() as f64 / 1e9,
@@ -27,9 +31,9 @@ fn load(dir: &str) -> (Lfm3, Tokenizer) {
 }
 
 /// `[BOS] + encode(text)`: `encode` is raw BPE and does not read the post-processor, so the bos goes on here.
-fn encode(tok: &Tokenizer, text: &str) -> Vec<u32> {
+fn encode(tok: &LfmTok, text: &str) -> Vec<u32> {
     let mut ids = vec![BOS];
-    ids.extend(tok.encode(text).into_iter().map(|i| i as u32));
+    ids.extend(tok.encode(text));
     ids
 }
 
@@ -62,7 +66,7 @@ fn main() {
                 args[3]
             );
             let mut ids = vec![BOS];
-            ids.extend(tok.encode(&prompt_text).into_iter().map(|i| i as u32));
+            ids.extend(tok.encode(&prompt_text));
             assert_eq!(
                 ids[1], IM_START,
                 "the template did not tokenize to <|im_start|>"
@@ -71,7 +75,7 @@ fn main() {
             let t0 = Instant::now();
             let out = model.generate_greedy(&ids, n);
             let dt = t0.elapsed().as_secs_f64();
-            let text = tok.decode(&out.iter().map(|&i| i as usize).collect::<Vec<_>>());
+            let text = tok.decode(&out);
             println!(
                 "{} tokens in {dt:.1}s (prefill {} + decode), ended with eos: {}",
                 out.len(),
@@ -81,6 +85,7 @@ fn main() {
             println!("--- generated ---\n{text}\n-----------------");
         }
         "tok" => tok_report(&args[2], &args[3..]),
+        "ignore-merges" => ignore_merges_report(&args[2], &args[3..]),
         _ => {
             eprintln!("usage: lfm3_check verify|gen|tok ...");
             std::process::exit(1);
@@ -172,8 +177,7 @@ fn verify(dir: &str, text_path: &str) {
     );
     let _ = VOCAB;
     // bytes of the scored span: decode of tokens 1..2048
-    let span: Vec<usize> = ids[1..2048].iter().map(|&i| i as usize).collect();
-    let span_bytes = tok.decode(&span).len();
+    let span_bytes = tok.decode(&ids[1..2048]).len();
     println!(
         "teacher-forced over the first 2047 targets (one 2048-token context, no stride): {:.4} bits/token, {:.4} bits/byte ({} bytes)",
         bits / count as f64,
@@ -185,8 +189,8 @@ fn verify(dir: &str, text_path: &str) {
 }
 
 fn tok_report(dir: &str, files: &[String]) {
-    let tok = Tokenizer::from_file(&format!("{dir}/tokenizer.json"));
-    println!("vocab_size() = {}", tok.vocab_size());
+    let tok = LfmTok::load(dir);
+    println!("vocab_size() = {}", tok.tok.vocab_size());
     for f in files {
         let raw = std::fs::read(f).unwrap_or_else(|e| panic!("read {f}: {e}"));
         let text = match std::str::from_utf8(&raw) {
@@ -201,14 +205,20 @@ fn tok_report(dir: &str, files: &[String]) {
             }
         };
         let t0 = Instant::now();
+        let merged = tok.encode_merges(&text);
+        let dt_merged = t0.elapsed().as_secs_f64();
+        let t1 = Instant::now();
         let ids = tok.encode(&text);
-        let dt = t0.elapsed().as_secs_f64();
+        let dt = t1.elapsed().as_secs_f64();
+        let ok_merged = tok.decode(&merged) == text;
         let back = tok.decode(&ids);
         let ok = back == text;
         let max_id = ids.iter().copied().max().unwrap_or(0);
         println!(
-            "{f}: {} bytes -> {} tokens = {:.3} bytes/token, round trip {}, max id {max_id}, encode {dt:.1}s",
+            "{f}: {} bytes; Tokenizer::encode (merges only): {} tokens, round trip {} ({dt_merged:.1}s); with ignore_merges: {} tokens = {:.3} bytes/token, round trip {}, max id {max_id} ({dt:.1}s)",
             text.len(),
+            merged.len(),
+            if ok_merged { "EXACT" } else { "MISMATCH" },
             ids.len(),
             text.len() as f64 / ids.len() as f64,
             if ok { "EXACT" } else { "MISMATCH" }
@@ -225,5 +235,57 @@ fn tok_report(dir: &str, files: &[String]) {
                 text.len()
             );
         }
+    }
+}
+
+/// The `tokenizer.json` of LFM3 declares `ignore_merges: true` (a pre-token that is itself a vocabulary entry is
+/// emitted whole, without merging). `Tokenizer::encode` does not read that flag and always merges. Where the two
+/// differ the token stream differs from the reference tokenizer's. For every pre-token of each file that IS a
+/// vocabulary entry, check that `Tokenizer::encode` returns exactly that one token, and count where it does not.
+fn ignore_merges_report(dir: &str, files: &[String]) {
+    let tok = LfmTok::load(dir);
+    for f in files {
+        let raw = std::fs::read(f).unwrap_or_else(|e| panic!("read {f}: {e}"));
+        let text = String::from_utf8_lossy(&raw).into_owned();
+        let mut words: Vec<String> = tok
+            .tok
+            .bench_words(&text)
+            .into_iter()
+            .map(|syms| syms.concat())
+            .collect();
+        let total = words.len();
+        words.sort();
+        // (word, occurrences)
+        let mut distinct: Vec<(String, usize)> = Vec::new();
+        for w in words {
+            match distinct.last_mut() {
+                Some((l, c)) if *l == w => *c += 1,
+                _ => distinct.push((w, 1)),
+            }
+        }
+        let (mut in_vocab, mut bad, mut bad_occ) = (0usize, 0usize, 0usize);
+        let mut examples = Vec::new();
+        for (w, c) in &distinct {
+            if let Some(id) = tok.whole(w) {
+                in_vocab += 1;
+                let enc = tok.encode_merges(&tok.decode_symbols(w));
+                if enc != [id] {
+                    bad += 1;
+                    bad_occ += c;
+                    if examples.len() < 5 {
+                        examples.push(format!(
+                            "{:?}: merges give {enc:?}, whole-token id {id}",
+                            tok.decode_symbols(w)
+                        ));
+                    }
+                }
+            }
+        }
+        println!(
+            "{f}: {total} pre-tokens, {} distinct, {in_vocab} distinct in vocab; merges-only differs from ignore_merges on {bad} distinct ({bad_occ} occurrences = {:.4}% of pre-tokens) {}",
+            distinct.len(),
+            100.0 * bad_occ as f64 / total as f64,
+            examples.join("; ")
+        );
     }
 }

@@ -15,12 +15,15 @@
 //! bytes), state size, fold seconds and read tokens per second.
 
 use modelfold::arch::lfm3::core::VOCAB;
-use modelfold::tokenizer::Tokenizer;
 use modelfold::TokenCountLM;
 use std::time::Instant;
 
 #[path = "eval_common/mod.rs"]
 mod eval_common;
+
+#[path = "lfm3_common/mod.rs"]
+mod lfm3_common;
+use lfm3_common::LfmTok;
 
 fn arg<T: std::str::FromStr>(args: &[String], name: &str) -> Option<T> {
     args.iter()
@@ -70,12 +73,12 @@ fn main() {
         lfm_bits / span_bytes
     );
 
-    let tok = Tokenizer::from_file(&format!("{dir}/tokenizer.json"));
+    let tok = LfmTok::load(dir);
     println!(
         "tokenizer vocab_size() = {}, model VOCAB = {VOCAB}",
-        tok.vocab_size()
+        tok.tok.vocab_size()
     );
-    assert!(tok.vocab_size() <= VOCAB);
+    assert!(tok.tok.vocab_size() <= VOCAB);
 
     for &rung in &rungs {
         let path = format!("{slice}/train_{rung}.bin");
@@ -85,7 +88,7 @@ fn main() {
             Err(e) => (String::from_utf8_lossy(e.as_bytes()).into_owned(), true),
         };
         let t0 = Instant::now();
-        let train: Vec<u32> = tok.encode(&text).into_iter().map(|i| i as u32).collect();
+        let train: Vec<u32> = tok.encode(&text);
         println!(
             "\nrung {rung}: {} bytes{} -> {} tokens ({:.3} bytes/token) in {:.1}s",
             text.len(),

@@ -198,9 +198,72 @@ pub mod core {
         s
     }
 
-    /// An `MR x NR` register tile: `out[r][t] = sum_k w[r][k] * x[t][k]`, eight lanes per (row, token) pair.
+    /// An `MR x NR` register tile: `out[r][t] = sum_k w[r][k] * x[t][k]`. With AVX2 + FMA (the `x86-64-v3` build
+    /// this model needs) it is `MR * NR` ymm accumulators fed by one load per row and per token per eight values of
+    /// `k`; elsewhere it is [`tile_scalar`].
+    #[cfg(all(
+        target_arch = "x86_64",
+        target_feature = "avx2",
+        target_feature = "fma"
+    ))]
     #[inline(always)]
     fn tile<const MR: usize, const NR: usize>(w: [&[f32]; MR], x: [&[f32]; NR]) -> [[f32; NR]; MR] {
+        use std::arch::x86_64::*;
+        let len = w[0].len();
+        assert!(w.iter().all(|r| r.len() == len) && x.iter().all(|r| r.len() == len));
+        let full = len / 8 * 8;
+        // SAFETY: every load reads `k..k + 8` with `k + 8 <= full <= len`, and every slice has `len` elements
+        // (asserted above); the target features are enabled by the cfg.
+        unsafe {
+            let mut acc = [[_mm256_setzero_ps(); NR]; MR];
+            let mut k = 0;
+            while k < full {
+                let mut xv = [_mm256_setzero_ps(); NR];
+                for t in 0..NR {
+                    xv[t] = _mm256_loadu_ps(x[t].as_ptr().add(k));
+                }
+                for r in 0..MR {
+                    let wv = _mm256_loadu_ps(w[r].as_ptr().add(k));
+                    for t in 0..NR {
+                        acc[r][t] = _mm256_fmadd_ps(wv, xv[t], acc[r][t]);
+                    }
+                }
+                k += 8;
+            }
+            let mut out = [[0f32; NR]; MR];
+            for r in 0..MR {
+                for t in 0..NR {
+                    let mut lanes = [0f32; 8];
+                    _mm256_storeu_ps(lanes.as_mut_ptr(), acc[r][t]);
+                    let mut s: f32 = lanes.iter().sum();
+                    for kk in full..len {
+                        s = fma(w[r][kk], x[t][kk], s);
+                    }
+                    out[r][t] = s;
+                }
+            }
+            out
+        }
+    }
+
+    #[cfg(not(all(
+        target_arch = "x86_64",
+        target_feature = "avx2",
+        target_feature = "fma"
+    )))]
+    #[inline(always)]
+    fn tile<const MR: usize, const NR: usize>(w: [&[f32]; MR], x: [&[f32]; NR]) -> [[f32; NR]; MR] {
+        tile_scalar(w, x)
+    }
+
+    /// Portable `MR x NR` tile: eight lanes per (row, token) pair in plain arrays. The AVX2 tile is checked against it
+    /// in the tests; builds without AVX2 + FMA run it.
+    #[allow(dead_code)]
+    #[inline(always)]
+    fn tile_scalar<const MR: usize, const NR: usize>(
+        w: [&[f32]; MR],
+        x: [&[f32]; NR],
+    ) -> [[f32; NR]; MR] {
         let len = w[0].len();
         let full = len / 8 * 8;
         let mut acc = [[[0f32; 8]; NR]; MR];
@@ -271,35 +334,55 @@ pub mod core {
                     for (d, s) in wf.iter_mut().zip(wrows) {
                         *d = bf(*s);
                     }
-                    let mut r0 = 0;
-                    while r0 < rb {
-                        let q = (rb - r0).min(4);
-                        let rows = |r: usize| &wf[(r0 + r) * i..(r0 + r + 1) * i];
-                        let mut t = 0;
-                        while t < n {
-                            let m = (n - t).min(2);
-                            let xs = |u: usize| &x[(t + u) * i..(t + u + 1) * i];
-                            if q == 4 && m == 2 {
-                                let res = tile::<4, 2>(
-                                    [rows(0), rows(1), rows(2), rows(3)],
-                                    [xs(0), xs(1)],
-                                );
-                                for r in 0..4 {
-                                    for u in 0..2 {
-                                        out[(t + u) * rb + r0 + r] = res[r][u];
+                    // token blocks of 63 keep the block's activations (63 * in * 4 bytes) in L2 while every row quad of
+                    // the task sweeps them; a quad's four widened rows stay in L1 across the block's token triples
+                    let mut tb = 0;
+                    while tb < n {
+                        let te = (tb + 63).min(n);
+                        let mut r0 = 0;
+                        while r0 < rb {
+                            let q = (rb - r0).min(4);
+                            let rows = |r: usize| &wf[(r0 + r) * i..(r0 + r + 1) * i];
+                            let mut t = tb;
+                            while t < te {
+                                let m = (te - t).min(3);
+                                let xs = |u: usize| &x[(t + u) * i..(t + u + 1) * i];
+                                macro_rules! go {
+                                    ($mr:literal, $nr:literal) => {{
+                                        let mut wr: [&[f32]; $mr] = [&[]; $mr];
+                                        for (r, slot) in wr.iter_mut().enumerate() {
+                                            *slot = rows(r);
+                                        }
+                                        let mut xr: [&[f32]; $nr] = [&[]; $nr];
+                                        for (u, slot) in xr.iter_mut().enumerate() {
+                                            *slot = xs(u);
+                                        }
+                                        let res = tile::<$mr, $nr>(wr, xr);
+                                        for r in 0..$mr {
+                                            for u in 0..$nr {
+                                                out[(t + u) * rb + r0 + r] = res[r][u];
+                                            }
+                                        }
+                                    }};
+                                }
+                                match (q, m) {
+                                    (4, 3) => go!(4, 3),
+                                    (4, 2) => go!(4, 2),
+                                    (4, 1) => go!(4, 1),
+                                    _ => {
+                                        for r in 0..q {
+                                            for u in 0..m {
+                                                out[(t + u) * rb + r0 + r] =
+                                                    tile::<1, 1>([rows(r)], [xs(u)])[0][0];
+                                            }
+                                        }
                                     }
                                 }
-                            } else {
-                                for r in 0..q {
-                                    for u in 0..m {
-                                        out[(t + u) * rb + r0 + r] =
-                                            tile::<1, 1>([rows(r)], [xs(u)])[0][0];
-                                    }
-                                }
+                                t += m;
                             }
-                            t += m;
+                            r0 += q;
                         }
-                        r0 += q;
+                        tb = te;
                     }
                 });
             let blocks = buf.chunks(n * rb_max).collect::<Vec<_>>();
@@ -1802,6 +1885,67 @@ pub mod core {
                 accepted_total as f64 / rounds as f64 > 0.3,
                 "the drafter should be accepted sometimes"
             );
+        }
+
+        /// `cargo test --release -- --ignored --nocapture bench_gemm`: matrix-product throughput at the model's real
+        /// shapes (not a correctness test).
+        #[test]
+        #[ignore]
+        fn bench_gemm() {
+            let mut g = Rng(5);
+            for &(o, i, n) in &[
+                (7680usize, 2048usize, 256usize),
+                (2048, 7680, 256),
+                (2048, 2048, 256),
+                (7680, 2048, 8),
+                (7680, 2048, 1),
+            ] {
+                let m = Mat {
+                    w: (0..o * i).map(|_| to_bf16(g.unit())).collect(),
+                    out_dim: o,
+                    in_dim: i,
+                };
+                let x: Vec<f32> = (0..n * i).map(|_| g.unit()).collect();
+                let mut y = vec![0f32; n * o];
+                m.apply(&x, n, &mut y);
+                let reps = if n >= 64 { 3 } else { 10 };
+                let t = std::time::Instant::now();
+                for _ in 0..reps {
+                    m.apply(&x, n, &mut y);
+                }
+                let dt = t.elapsed().as_secs_f64() / reps as f64;
+                let flops = 2.0 * o as f64 * i as f64 * n as f64;
+                println!(
+                    "{o}x{i} n={n}: {:.1} ms, {:.1} GFLOP/s, {:.2} GB/s of bf16 weights",
+                    dt * 1e3,
+                    flops / dt / 1e9,
+                    (o * i * 2) as f64 / dt / 1e9
+                );
+            }
+        }
+
+        /// The register tile (AVX2 + FMA when built for it) equals the portable tile, for every shape the GEMM uses
+        /// and for lengths with a tail.
+        #[test]
+        fn simd_tile_matches_scalar_tile() {
+            let mut g = Rng(21);
+            for &len in &[8usize, 13, 64, 2048, 77] {
+                let w: Vec<Vec<f32>> = (0..4)
+                    .map(|_| (0..len).map(|_| g.unit()).collect())
+                    .collect();
+                let x: Vec<Vec<f32>> = (0..3)
+                    .map(|_| (0..len).map(|_| g.unit()).collect())
+                    .collect();
+                let a = tile::<4, 3>([&w[0], &w[1], &w[2], &w[3]], [&x[0], &x[1], &x[2]]);
+                let b = tile_scalar::<4, 3>([&w[0], &w[1], &w[2], &w[3]], [&x[0], &x[1], &x[2]]);
+                let c = tile::<1, 1>([&w[0]], [&x[0]]);
+                for r in 0..4 {
+                    for t in 0..3 {
+                        assert!((a[r][t] - b[r][t]).abs() < 1e-3, "len {len} r {r} t {t}");
+                    }
+                }
+                assert!((c[0][0] - b[0][0]).abs() < 1e-3);
+            }
         }
     }
 }

@@ -18,11 +18,14 @@
 
 use modelfold::arch::lfm3::core::{Lfm3, BOS};
 use modelfold::data::safetensors::Checkpoint;
-use modelfold::tokenizer::Tokenizer;
 use std::time::Instant;
 
 #[path = "eval_common/mod.rs"]
 mod eval_common;
+
+#[path = "lfm3_common/mod.rs"]
+mod lfm3_common;
+use lfm3_common::LfmTok;
 
 fn arg<T: std::str::FromStr>(args: &[String], name: &str) -> Option<T> {
     args.iter()
@@ -77,12 +80,12 @@ fn main() {
     let t_load = Instant::now();
     let ckpt = Checkpoint::open(dir).unwrap_or_else(|e| panic!("open {dir}: {e}"));
     let model = Lfm3::load(&ckpt);
-    let tok = Tokenizer::from_file(&format!("{dir}/tokenizer.json"));
+    let tok = LfmTok::load(dir);
     println!("loaded in {:.1}s", t_load.elapsed().as_secs_f64());
 
     let mut ids = vec![BOS];
-    ids.extend(tok.encode(text).into_iter().map(|i| i as u32));
-    let rt = tok.decode(&ids[1..].iter().map(|&i| i as usize).collect::<Vec<_>>());
+    ids.extend(tok.encode(text));
+    let rt = tok.decode(&ids[1..]);
     assert_eq!(rt, text, "tokenizer round trip failed on the scored span");
     println!(
         "{} tokens (+bos), {:.3} bytes/token, round trip exact",
@@ -128,14 +131,7 @@ fn main() {
     let n_scored = p.len();
     let bits: f64 = p.iter().map(|&x| -f64::from(x).log2()).sum();
     // bytes covered by the scored tokens (all of the span when every window ran)
-    let scored_bytes = tok
-        .decode(
-            &ids[1..=n_scored]
-                .iter()
-                .map(|&i| i as usize)
-                .collect::<Vec<_>>(),
-        )
-        .len();
+    let scored_bytes = tok.decode(&ids[1..=n_scored]).len();
     println!(
         "scored {n_scored} tokens covering {scored_bytes} of {} bytes: {:.4} bits/token, {:.4} bits/byte",
         span.len(),
