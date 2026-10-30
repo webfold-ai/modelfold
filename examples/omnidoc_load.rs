@@ -118,7 +118,7 @@ fn main() {
                 continue;
             }
         };
-        let img = match transcode::decode_image(&bytes) {
+        let img = match transcode::preview::decode_image(&bytes) {
             Ok(i) => i,
             Err(_) => {
                 decode_fail += 1;

@@ -111,7 +111,8 @@ fn demo(n: u32) -> Value {
             let rows:Vec<_>=held().into_iter().map(|(text,gold)| {
                 match u.decide(text) {
                     Decision::FastPath{class,..} => {admitted+=1; correct+=usize::from(class==gold);json!({"text":text,"gold":gold,"predicted":class,"route":"local"})},
-                    Decision::Deopt => json!({"text":text,"gold":gold,"predicted":null,"route":"fallback_required"})
+                    Decision::Deopt => json!({"text":text,"gold":gold,"predicted":null,"route":"fallback_required"}),
+                    Decision::Score { .. } | Decision::Noul { .. } => unreachable!("decide() only"),
                 }
             }).collect();
             json!({"check_passed":correct==admitted && admitted>0,"train_rows":12,"heldout_rows":6,"split":"distinct hand-written phrasings; same author and topic; synthetic","admitted":admitted,"correct_admitted":correct,"admit_rate":admitted as f64/6.,"accuracy_admitted":if admitted>0{Some(correct as f64/admitted as f64)}else{None},"fit_ms":fit_ms,"guard_and_decision":timed(||u.decide(black_box("please refund the duplicate invoice payment charged twice"))),"baseline":{"name":"constant majority class 0","correct":2,"total":6,"timing":timed(||black_box(0usize))},"oracle_calls_measured":0,"rows":rows})
