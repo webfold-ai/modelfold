@@ -3498,6 +3498,7 @@ pub mod nullseed {
         //! run over `hashtrinity::par::Pool` (one dispatch level, contiguous row ranges) with f32 loops
         //! shaped for autovectorization at the x86-64-v3 workspace floor.
 
+        use crate::integrity::Integrity;
         use hashtrinity::par::{Pool, SendPtr};
 
         // ── the modes ───────────────────────────────────────────────────────────────────────────────────
@@ -4849,16 +4850,61 @@ pub mod nullseed {
                 self.forward(w, idx, Some(targets), false)
             }
 
-            /// Serialize the trained model to the `.nsd` artifact: magic `NSD1`, config words, flags
+            /// Serialize the trained model to the `.nsd` artifact: magic `NSD2`, config words, flags
             /// (`2`=ternary, `3`=ternary-a8, `|0x100` when the +B bias arm is present), the vocab chars,
             /// then the tensors in layout order — fp tensors raw f32, each quantized tensor as
-            /// `scale: f32` + trits as `i8` (the stored 1.58-bit body; scale re-derived by absmean).
+            /// `scale: f32` + trits as `i8` (the stored 1.58-bit body; scale re-derived by absmean) — then an
+            /// FNV-1a 64 trailer of every preceding byte ([`crate::integrity`]; the pre-trailer `NSD1` has the
+            /// same layout without it and still loads, as [`Integrity::Unchecked`]).
+            ///
+            /// Only a model whose forward already runs on the ternary body (`Mode::Ternary`, `TernaryA8`) is
+            /// written: that body IS the model, so save then load reproduces it exactly. An `Fp` or `Int4`
+            /// model would be ternarised on the way out and reload as a DIFFERENT model, so it is refused
+            /// with an `InvalidInput` error; use [`NullSeed::save_state`] to keep it exactly, or
+            /// [`NullSeed::save_nsd_ternarised`] to ask for the lossy export by name.
             pub fn save_nsd(&self, chars: &[u8], path: &str) -> std::io::Result<()> {
+                std::fs::write(path, self.nsd_bytes(chars)?)
+            }
+
+            /// The bytes [`NullSeed::save_nsd`] writes (same refusal of non-ternary models), in memory.
+            pub fn nsd_bytes(&self, chars: &[u8]) -> std::io::Result<Vec<u8>> {
+                if !matches!(self.mode, Mode::Ternary | Mode::TernaryA8) {
+                    return Err(std::io::Error::new(
+                        std::io::ErrorKind::InvalidInput,
+                        format!(
+                            "save_nsd: a {:?} model would be ternarised and reload as a different model; \
+                             use save_state, or save_nsd_ternarised to export the lossy ternary body",
+                            self.mode
+                        ),
+                    ));
+                }
+                self.nsd_bytes_ternarised(chars)
+            }
+
+            /// [`NullSeed::save_nsd`] for ANY mode: quantizes the four matvec tensors of each layer to trits
+            /// whatever the model trained in. For a ternary model that is exactly `save_nsd`; for an
+            /// `Fp`/`Int4` model it is a lossy export (the loaded model differs from this one) and is only
+            /// available under this explicit name.
+            pub fn save_nsd_ternarised(&self, chars: &[u8], path: &str) -> std::io::Result<()> {
+                std::fs::write(path, self.nsd_bytes_ternarised(chars)?)
+            }
+
+            /// The bytes [`NullSeed::save_nsd_ternarised`] writes, in memory.
+            pub fn nsd_bytes_ternarised(&self, chars: &[u8]) -> std::io::Result<Vec<u8>> {
                 let cfg = self.cfg;
-                assert_eq!(chars.len(), cfg.vocab);
+                if chars.len() != cfg.vocab {
+                    return Err(std::io::Error::new(
+                        std::io::ErrorKind::InvalidInput,
+                        format!(
+                            "save_nsd: {} vocab chars for a vocab of {}",
+                            chars.len(),
+                            cfg.vocab
+                        ),
+                    ));
+                }
                 let c = cfg.n_embd;
                 let mut out: Vec<u8> = Vec::new();
-                out.extend_from_slice(b"NSD1");
+                out.extend_from_slice(b"NSD2");
                 for v in [cfg.vocab, cfg.n_layer, cfg.n_head, cfg.n_embd, cfg.block] {
                     out.extend_from_slice(&(v as u32).to_le_bytes());
                 }
@@ -4911,7 +4957,8 @@ pub mod nullseed {
                         &self.p[cfg.bias_off()..cfg.bias_off() + cfg.vocab],
                     );
                 }
-                std::fs::write(path, &out)
+                crate::integrity::seal(&mut out);
+                Ok(out)
             }
 
             /// Load a `.nsd` artifact: returns the model with `p = deq =` the EXACT dequantized weights
@@ -4919,105 +4966,151 @@ pub mod nullseed {
             /// loaded model is frozen: do NOT `step`/`refresh` it (plain-ternary artifacts load as
             /// `Mode::Fp`; a8 artifacts keep `Mode::TernaryA8` so the activation fake-quant still runs).
             pub fn load_nsd(path: &str) -> std::io::Result<(NullSeed, Vec<u8>)> {
-                let bytes = std::fs::read(path)?;
-                let bad =
-                    |m: &str| std::io::Error::new(std::io::ErrorKind::InvalidData, m.to_string());
-                if bytes.len() < 28 || &bytes[..4] != b"NSD1" {
-                    return Err(bad("not an NSD1 artifact"));
-                }
-                let word = |i: usize| {
-                    u32::from_le_bytes(bytes[4 + 4 * i..8 + 4 * i].try_into().unwrap()) as usize
-                };
-                let (vocab, n_layer, n_head, n_embd, block, flags) =
-                    (word(0), word(1), word(2), word(3), word(4), word(5));
-                let cfg = NullSeedCfg {
-                    vocab,
-                    n_layer,
-                    n_head,
-                    n_embd,
-                    block,
-                    has_bias: flags & 0x100 != 0,
-                };
-                let mode = if flags & 0xff == 3 {
-                    Mode::TernaryA8
+                NullSeed::load_nsd_checked(path).map(|(m, chars, _)| (m, chars))
+            }
+
+            /// [`NullSeed::load_nsd`] plus the [`Integrity`] verdict: `Verified` for an `NSD2` whose trailer
+            /// matched, `Unchecked` for an old `NSD1` (structure validated, payload bytes not).
+            pub fn load_nsd_checked(path: &str) -> std::io::Result<(NullSeed, Vec<u8>, Integrity)> {
+                NullSeed::nsd_from_bytes_checked(&std::fs::read(path)?)
+            }
+
+            /// Parse an `NSD1`/`NSD2` artifact already in memory. Never panics and never allocates more than
+            /// the input backs: an `NSD2` trailer is checked before any header word is trusted, and in both
+            /// versions the geometry words are turned into the exact byte length they imply (in `u128`, so
+            /// nothing wraps) and that must equal the bytes present before the parameter vector is allocated.
+            pub fn nsd_from_bytes_checked(
+                bytes: &[u8],
+            ) -> std::io::Result<(NullSeed, Vec<u8>, Integrity)> {
+                use crate::integrity::{invalid, unseal, Rd};
+                let (body, how) = if bytes.starts_with(b"NSD2") {
+                    (
+                        unseal(bytes, "NSD2 artifact").map_err(invalid)?,
+                        Integrity::Verified,
+                    )
+                } else if bytes.starts_with(b"NSD1") {
+                    (bytes, Integrity::Unchecked)
                 } else {
-                    Mode::Fp
+                    return Err(invalid("not an NSD1/NSD2 artifact".to_string()));
                 };
-                let mut pos = 28;
-                let chars = bytes
-                    .get(pos..pos + vocab)
-                    .ok_or_else(|| bad("truncated vocab"))?
-                    .to_vec();
-                pos += vocab;
-                let mut p = vec![0f32; cfg.n_params()];
-                let c = n_embd;
-                let mut take_f32 = |p: &mut [f32],
+                let parse = || -> Result<(NullSeed, Vec<u8>), String> {
+                    let mut r = Rd::new(body);
+                    r.skip(4, "magic")?;
+                    let mut word = |f: &str| r.u32(f).map(|w| w as usize);
+                    let (vocab, n_layer, n_head) =
+                        (word("vocab")?, word("n_layer")?, word("n_head")?);
+                    let (n_embd, block, flags) = (word("n_embd")?, word("block")?, word("flags")?);
+                    let cfg = NullSeedCfg {
+                        vocab,
+                        n_layer,
+                        n_head,
+                        n_embd,
+                        block,
+                        has_bias: flags & 0x100 != 0,
+                    };
+                    if !matches!(flags & !0x100, 2 | 3) {
+                        return Err(format!("unknown flags {flags:#x}"));
+                    }
+                    let mode = if flags & 0xff == 3 {
+                        Mode::TernaryA8
+                    } else {
+                        Mode::Fp
+                    };
+                    if vocab == 0
+                        || n_head == 0
+                        || n_embd % n_head != 0
+                        || n_embd > 1 << 16
+                        || vocab > 1 << 24
+                        || block > 1 << 20
+                        || n_layer > 1 << 10
+                    {
+                        return Err(format!(
+                            "implausible geometry: vocab={vocab}, n_layer={n_layer}, n_head={n_head}, n_embd={n_embd}, block={block}"
+                        ));
+                    }
+                    // the bytes the geometry implies (u128: every factor is bounded above, so no wrap)
+                    let (v, c, t, l) = (
+                        vocab as u128,
+                        n_embd as u128,
+                        block as u128,
+                        n_layer as u128,
+                    );
+                    let need = v
+                        + 4 * (v * c + t * c)
+                        + l * (8 * c + 16 + 12 * c * c)
+                        + 4 * c
+                        + 4 * v * c
+                        + if cfg.has_bias { 4 * v } else { 0 };
+                    if need != r.remaining() as u128 {
+                        return Err(format!(
+                            "geometry implies {need} bytes after the header, {} present",
+                            r.remaining()
+                        ));
+                    }
+                    let chars = r.take(vocab, "vocab chars")?.to_vec();
+                    let mut p = vec![0f32; cfg.n_params()];
+                    let c = n_embd;
+                    let take_f32 = |r: &mut Rd,
+                                    p: &mut [f32],
                                     off: usize,
                                     len: usize,
-                                    pos: &mut usize|
-                 -> std::io::Result<()> {
-                    let end = *pos + 4 * len;
-                    let src = bytes
-                        .get(*pos..end)
-                        .ok_or_else(|| bad("truncated f32 tensor"))?;
-                    for (i, ch) in src.chunks_exact(4).enumerate() {
-                        p[off + i] = f32::from_le_bytes(ch.try_into().unwrap());
-                    }
-                    *pos = end;
-                    Ok(())
-                };
-                take_f32(&mut p, cfg.tok_off(), vocab * c, &mut pos)?;
-                take_f32(&mut p, cfg.pos_off(), block * c, &mut pos)?;
-                for l in 0..n_layer {
-                    let (g1, g2, qkv, proj, up, down) = cfg.loff(l);
-                    take_f32(&mut p, g1, c, &mut pos)?;
-                    take_f32(&mut p, g2, c, &mut pos)?;
-                    for (off, len) in [
-                        (qkv, 3 * c * c),
-                        (proj, c * c),
-                        (up, 4 * c * c),
-                        (down, 4 * c * c),
-                    ] {
-                        let scale = f32::from_le_bytes(
-                            bytes
-                                .get(pos..pos + 4)
-                                .ok_or_else(|| bad("truncated scale"))?
-                                .try_into()
-                                .unwrap(),
-                        );
-                        pos += 4;
-                        let src = bytes
-                            .get(pos..pos + len)
-                            .ok_or_else(|| bad("truncated trits"))?;
-                        for (i, &b) in src.iter().enumerate() {
-                            p[off + i] = f32::from(b as i8) * scale;
+                                    f: &str|
+                     -> Result<(), String> {
+                        p[off..off + len].copy_from_slice(&r.f32s(len, f)?);
+                        Ok(())
+                    };
+                    take_f32(&mut r, &mut p, cfg.tok_off(), vocab * c, "token embedding")?;
+                    take_f32(
+                        &mut r,
+                        &mut p,
+                        cfg.pos_off(),
+                        block * c,
+                        "position embedding",
+                    )?;
+                    for l in 0..n_layer {
+                        let (g1, g2, qkv, proj, up, down) = cfg.loff(l);
+                        take_f32(&mut r, &mut p, g1, c, "norm gain 1")?;
+                        take_f32(&mut r, &mut p, g2, c, "norm gain 2")?;
+                        for (off, len) in [
+                            (qkv, 3 * c * c),
+                            (proj, c * c),
+                            (up, 4 * c * c),
+                            (down, 4 * c * c),
+                        ] {
+                            let scale = r.f32("tensor scale")?;
+                            let src = r.take(len, "trits")?;
+                            for (i, &b) in src.iter().enumerate() {
+                                p[off + i] = f32::from(b as i8) * scale;
+                            }
                         }
-                        pos += len;
                     }
-                }
-                take_f32(&mut p, cfg.gf_off(), c, &mut pos)?;
-                take_f32(&mut p, cfg.head_off(), vocab * c, &mut pos)?;
-                if cfg.has_bias {
-                    take_f32(&mut p, cfg.bias_off(), vocab, &mut pos)?;
-                }
-                let np = p.len();
-                let deq = p.clone();
-                Ok((
-                    NullSeed {
-                        cfg,
-                        mode,
-                        p,
-                        deq,
-                        adam_m: vec![0f32; np],
-                        adam_v: vec![0f32; np],
-                        t: 0,
-                        #[cfg(feature = "gpu")]
-                        gpu: None,
-                        #[cfg(feature = "gpu")]
-                        gpu_tried: false,
-                    },
-                    chars,
-                ))
+                    take_f32(&mut r, &mut p, cfg.gf_off(), c, "final norm gain")?;
+                    take_f32(&mut r, &mut p, cfg.head_off(), vocab * c, "head")?;
+                    if cfg.has_bias {
+                        take_f32(&mut r, &mut p, cfg.bias_off(), vocab, "head bias")?;
+                    }
+                    r.finish("NSD artifact")?;
+                    let np = p.len();
+                    let deq = p.clone();
+                    Ok((
+                        NullSeed {
+                            cfg,
+                            mode,
+                            p,
+                            deq,
+                            adam_m: vec![0f32; np],
+                            adam_v: vec![0f32; np],
+                            t: 0,
+                            #[cfg(feature = "gpu")]
+                            gpu: None,
+                            #[cfg(feature = "gpu")]
+                            gpu_tried: false,
+                        },
+                        chars,
+                    ))
+                };
+                let (m, chars) = parse().map_err(invalid)?;
+                Ok((m, chars, how))
             }
 
             /// Serialize EVERYTHING the trainer owns for an exact resume: the float shadow `p`, both AdamW
@@ -5328,6 +5421,140 @@ pub mod nullseed {
                 let mut bad = blob.clone();
                 bad[100] ^= 1;
                 assert!(NullSeed::load_state(&bad).is_err());
+            }
+
+            /// A few steps of the tiny model in `mode`, and its `.nsd` bytes (or the refusal).
+            fn nsd_fixture(mode: Mode) -> (NullSeed, Vec<u8>) {
+                let (cfg, idx, tgt) = tiny();
+                let mut m = NullSeed::new(cfg, mode, 7);
+                let mut w = Work::new(&cfg, 2);
+                for _ in 0..2 {
+                    m.step(&mut w, &idx, &tgt, 1e-2);
+                }
+                let chars: Vec<u8> = (0..cfg.vocab as u8).map(|c| b'a' + c).collect();
+                (m, chars)
+            }
+
+            /// The artifact an old build wrote: `NSD1`, the same layout, no trailer.
+            fn legacy_nsd(new: &[u8]) -> Vec<u8> {
+                let mut v = new[..new.len() - 8].to_vec();
+                v[..4].copy_from_slice(b"NSD1");
+                v
+            }
+
+            /// A new `.nsd` is `Verified` and reloads the exact ternary body; cut at every offset it is an `Err`
+            /// and never a panic; a flipped byte anywhere is an `Err`, never a different model.
+            #[test]
+            fn nsd_truncation_and_flips_are_errors() {
+                for mode in [Mode::Ternary, Mode::TernaryA8] {
+                    let (mut m, chars) = nsd_fixture(mode);
+                    let b = m.nsd_bytes(&chars).unwrap();
+                    let (back, c2, how) = NullSeed::nsd_from_bytes_checked(&b).unwrap();
+                    assert_eq!((how, &c2), (Integrity::Verified, &chars));
+                    m.refresh();
+                    assert!(
+                        back.p.iter().zip(&m.deq).all(|(a, b)| a == b), // == so a -0.0 trit-times-scale equals +0.0
+                        "{mode:?}: the reloaded body must be the trained model's dequantized body, bit for bit"
+                    );
+                    for cut in 0..b.len() {
+                        let r = std::panic::catch_unwind(|| {
+                            NullSeed::nsd_from_bytes_checked(&b[..cut]).is_err()
+                        });
+                        assert_eq!(
+                            r.ok(),
+                            Some(true),
+                            "truncation at {cut} must be an Err, not a panic"
+                        );
+                    }
+                    for i in 0..b.len() {
+                        for bit in [0x01u8, 0x80] {
+                            let mut bad = b.clone();
+                            bad[i] ^= bit;
+                            let r = std::panic::catch_unwind(|| {
+                                NullSeed::nsd_from_bytes_checked(&bad).is_err()
+                            });
+                            assert_eq!(
+                                r.ok(),
+                                Some(true),
+                                "{mode:?}: flip of bit {bit:#x} at {i} must be an Err"
+                            );
+                        }
+                    }
+                }
+            }
+
+            /// An old `NSD1` loads exactly as before and says it is unchecked; every truncation of it is an `Err`
+            /// (the geometry fixes the length), and a corrupt header word, including the three byte flips that
+            /// used to request a huge allocation, is an `Err` or a model, never a panic or an abort.
+            #[test]
+            fn old_nsd_loads_unchecked_and_corrupt_headers_are_errors() {
+                let (m, chars) = nsd_fixture(Mode::Ternary);
+                let new = m.nsd_bytes(&chars).unwrap();
+                let old = legacy_nsd(&new);
+                let (a, _, hn) = NullSeed::nsd_from_bytes_checked(&new).unwrap();
+                let (b, _, ho) = NullSeed::nsd_from_bytes_checked(&old).unwrap();
+                assert_eq!((hn, ho), (Integrity::Verified, Integrity::Unchecked));
+                assert!(a
+                    .p
+                    .iter()
+                    .zip(&b.p)
+                    .all(|(x, y)| x.to_bits() == y.to_bits()));
+                for cut in 0..old.len() {
+                    let r = std::panic::catch_unwind(|| {
+                        NullSeed::nsd_from_bytes_checked(&old[..cut]).is_err()
+                    });
+                    assert_eq!(
+                        r.ok(),
+                        Some(true),
+                        "old artifact cut at {cut} must be an Err, not a panic"
+                    );
+                }
+                for i in 4..28 {
+                    for x in [0x01u8, 0x80, 0xff] {
+                        let mut bad = old.clone();
+                        bad[i] ^= x;
+                        let r = std::panic::catch_unwind(|| {
+                            NullSeed::nsd_from_bytes_checked(&bad).is_ok()
+                        });
+                        assert!(r.is_ok(), "header byte {i} ^ {x:#x} panicked");
+                    }
+                }
+                let mut trailing = old.clone();
+                trailing.push(0x5a);
+                assert!(
+                    NullSeed::nsd_from_bytes_checked(&trailing).is_err(),
+                    "bytes after the body"
+                );
+            }
+
+            /// `save_nsd` writes only a model whose forward already runs on the ternary body, so save then load
+            /// is exact; an `Fp` or `Int4` model is refused (it would reload different), and the lossy export
+            /// exists only under its own name.
+            #[test]
+            fn nsd_refuses_non_ternary_models() {
+                let dir = std::env::temp_dir();
+                let path = dir.join(format!("nsd-refuse-{}.nsd", std::process::id()));
+                let path = path.to_str().unwrap();
+                for mode in [Mode::Fp, Mode::Int4] {
+                    let (m, chars) = nsd_fixture(mode);
+                    let e = m.save_nsd(&chars, path).unwrap_err();
+                    assert_eq!(e.kind(), std::io::ErrorKind::InvalidInput, "{mode:?}");
+                    assert!(
+                        !std::path::Path::new(path).exists(),
+                        "{mode:?}: nothing may be written"
+                    );
+                    let lossy = m.nsd_bytes_ternarised(&chars).unwrap();
+                    assert!(NullSeed::nsd_from_bytes_checked(&lossy).is_ok());
+                }
+                let (m, chars) = nsd_fixture(Mode::Ternary);
+                m.save_nsd(&chars, path).unwrap();
+                let (_, c2, how) = NullSeed::load_nsd_checked(path).unwrap();
+                std::fs::remove_file(path).ok();
+                assert_eq!((how, c2), (Integrity::Verified, chars.clone()));
+                assert!(
+                    m.nsd_bytes(&chars[1..]).is_err(),
+                    "a vocab/chars mismatch is an Err, not an assert"
+                );
             }
 
             /// THE GATE: the analytic gradient through the full stack (embed → norm → attention → residual
@@ -11136,6 +11363,7 @@ pub mod token_countlm {
     //! [`Reader::bits_per_token`] — reads off that, touching only the tokens the context actually
     //! attests. [`Reader::dist`] still materializes the dense vector for callers that want it.
 
+    use crate::integrity::Integrity;
     use hashtrinity::{Coord, CoordMap, Table, PHI};
     use rayon::prelude::*;
 
@@ -11547,9 +11775,11 @@ pub mod token_countlm {
             self.phases
         }
 
-        /// Serialize the trained counts to a `.seed`. Layout: `HTCLM02` magic + order(u8) +
+        /// Serialize the trained counts to a `.seed`. Layout: `HTCLM03` magic + order(u8) +
         /// vocab(u32) + link_conflicts(u64) + shard-entry count + `(key:u64, count:i64)` entries +
-        /// link-entry count + `(ctx:u64, prev:u64)` entries — **raw, not run through
+        /// link-entry count + `(ctx:u64, prev:u64)` entries + an FNV-1a 64 trailer of every preceding byte
+        /// ([`crate::integrity`]; `HTCLM02`, the same layout without the trailer, still loads, as
+        /// [`Integrity::Unchecked`]) — **raw, not run through
         /// [`hashtrinity::codec`]** (unlike [`CountLM::save`]'s `.seed`, which is the same collapse
         /// over its byte-level counts). Measured, not assumed: `codec::compress` on this module's
         /// packed keys ran at 0.1 MB/s with a 1.00x ratio (`hashtrinity/examples/codec_bench.rs` on a
@@ -11586,8 +11816,8 @@ pub mod token_countlm {
 
             let t_write = std::time::Instant::now();
             let mut payload =
-                Vec::with_capacity(20 + (n_shard as usize) * 16 + (n_link as usize) * 16);
-            payload.extend_from_slice(b"HTCLM02");
+                Vec::with_capacity(28 + (n_shard as usize) * 16 + (n_link as usize) * 16);
+            payload.extend_from_slice(b"HTCLM03");
             payload.push(self.order as u8);
             payload.extend_from_slice(&(self.vocab as u32).to_le_bytes());
             payload.extend_from_slice(&self.link_conflicts.to_le_bytes());
@@ -11608,6 +11838,7 @@ pub mod token_countlm {
                 payload.extend_from_slice(&k.to_le_bytes());
                 payload.extend_from_slice(&v.to_le_bytes());
             }
+            crate::integrity::seal(&mut payload);
             eprintln!(
                 "  [seed_bytes] wrote {} bytes in {:.3}s",
                 payload.len(),
@@ -11622,28 +11853,68 @@ pub mod token_countlm {
             TokenCountLM::from_seed_bytes(&std::fs::read(path)?)
         }
 
+        /// [`Self::load`] that also reports whether the bytes were verified against the trailer
+        /// ([`Integrity::Verified`], `HTCLM03`) or came from an old trailer-less file
+        /// ([`Integrity::Unchecked`], `HTCLM02`).
+        pub fn load_checked(path: &str) -> std::io::Result<(TokenCountLM, Integrity)> {
+            TokenCountLM::from_seed_bytes_checked(&std::fs::read(path)?)
+        }
+
         /// The inverse of [`Self::seed_bytes`] — parse a `.seed` already in memory. Peer of
         /// `seed_bytes`, same reason `CountLM::from_seed_bytes` is split from `load`.
         pub fn from_seed_bytes(bytes: &[u8]) -> std::io::Result<TokenCountLM> {
-            let err = |m: &str| std::io::Error::new(std::io::ErrorKind::InvalidData, m.to_string());
-            let payload = bytes;
-            if payload.len() < 20 || &payload[..7] != b"HTCLM02" {
-                return Err(err("bad magic (not a HTCLM02 .seed)"));
-            }
-            let order = payload[7] as usize;
-            let vocab = u32::from_le_bytes(payload[8..12].try_into().unwrap()) as usize;
-            let link_conflicts = u64::from_le_bytes(payload[12..20].try_into().unwrap());
-            let mut i = 20;
-            let read_u64 = |p: &[u8], i: &mut usize| -> std::io::Result<u64> {
-                let v = p
-                    .get(*i..*i + 8)
-                    .ok_or_else(|| err("truncated"))?
-                    .try_into()
-                    .unwrap();
-                *i += 8;
-                Ok(u64::from_le_bytes(v))
+            TokenCountLM::from_seed_bytes_checked(bytes).map(|(lm, _)| lm)
+        }
+
+        /// [`Self::from_seed_bytes`] plus the [`Integrity`] verdict. Never panics and never allocates more
+        /// than the input backs: a new `HTCLM03` seed has its trailer checked before any header word is
+        /// trusted, and in either version every count and the vocab and order fields are validated
+        /// against the bytes present (checked arithmetic) before a table is sized from them.
+        pub fn from_seed_bytes_checked(bytes: &[u8]) -> std::io::Result<(TokenCountLM, Integrity)> {
+            use crate::integrity::{invalid, unseal};
+            let (body, how) = if bytes.starts_with(b"HTCLM03") {
+                (
+                    unseal(bytes, "HTCLM03 .seed").map_err(invalid)?,
+                    Integrity::Verified,
+                )
+            } else if bytes.starts_with(b"HTCLM02") {
+                (bytes, Integrity::Unchecked)
+            } else {
+                return Err(invalid(
+                    "bad magic (not an HTCLM02/HTCLM03 .seed)".to_string(),
+                ));
             };
-            let n_shard = read_u64(&payload, &mut i)? as usize;
+            Ok((TokenCountLM::parse_seed(body).map_err(invalid)?, how))
+        }
+
+        /// Parse the (already checksum-verified, or old) `.seed` body: header, `n_shard` 16-byte shard
+        /// entries, `n_link` 16-byte link entries, and nothing after.
+        fn parse_seed(payload: &[u8]) -> Result<TokenCountLM, String> {
+            use crate::integrity::{span, Rd};
+            let mut r = Rd::new(payload);
+            r.skip(7, "magic")?;
+            let order = r.u8("order")? as usize;
+            let vocab = r.u32("vocab")? as usize;
+            if order == 0 {
+                return Err("order must be >= 1".into());
+            }
+            if vocab == 0 || vocab >= (1 << TOK_BITS) {
+                return Err(format!("vocab {vocab} outside 1..{}", 1u32 << TOK_BITS));
+            }
+            let link_conflicts = r.u64("link_conflicts")?;
+            let n_shard = r.u64("shard entry count")?;
+            // the shard entries and the link-count word that follows them must fit in what is left
+            let shard_bytes = span(n_shard, 16, "shard entry count")?;
+            if shard_bytes
+                .checked_add(8)
+                .is_none_or(|need| need > r.remaining())
+            {
+                return Err(format!(
+                    "shard entry count {n_shard} x 16 bytes does not fit the {} bytes present",
+                    r.remaining()
+                ));
+            }
+            let n_shard = n_shard as usize;
             let mut lm = TokenCountLM::with_capacity(order, vocab, n_shard);
             // Parse sequentially (cheap: fixed 16 bytes/entry, no hashing), but insert in parallel —
             // the same bin-by-shard-then-drain-per-shard split `drain_ranges` already uses for the
@@ -11654,8 +11925,8 @@ pub mod token_countlm {
             let t_parse = std::time::Instant::now();
             let mut entries: Vec<(u64, i64)> = Vec::with_capacity(n_shard);
             for _ in 0..n_shard {
-                let k = read_u64(&payload, &mut i)?;
-                let c = read_u64(&payload, &mut i)? as i64;
+                let k = r.u64("shard key")?;
+                let c = r.u64("shard count")? as i64;
                 entries.push((k, c));
             }
             eprintln!(
@@ -11682,11 +11953,18 @@ pub mod token_countlm {
                 t_insert.elapsed().as_secs_f64()
             );
 
-            let n_link = read_u64(&payload, &mut i)? as usize;
+            let n_link = r.u64("link entry count")?;
+            if span(n_link, 16, "link entry count")? != r.remaining() {
+                return Err(format!(
+                    "link entry count {n_link} x 16 bytes does not match the {} bytes present",
+                    r.remaining()
+                ));
+            }
+            let n_link = n_link as usize;
             let t_link = std::time::Instant::now();
             for _ in 0..n_link {
-                let k = read_u64(&payload, &mut i)?;
-                let v = read_u64(&payload, &mut i)?;
+                let k = r.u64("link context")?;
+                let v = r.u64("link continuation")?;
                 lm.link_join(k, v);
             }
             eprintln!(
@@ -13243,6 +13521,96 @@ pub mod token_countlm {
             );
         }
 
+        /// A small token model (with links) and the trailer-less `HTCLM02` bytes an old build wrote for it.
+        fn seed_fixture() -> (TokenCountLM, Vec<u8>, Vec<u8>) {
+            let train = scaling_text(600, 9);
+            let mut lm = TokenCountLM::with_capacity(4, 256, train.len());
+            lm.fold_ranges_par_bytes(&train, &[(0, train.len())]);
+            let new = lm.seed_bytes();
+            let mut old = new[..new.len() - 8].to_vec();
+            old[..7].copy_from_slice(b"HTCLM02");
+            (lm, new, old)
+        }
+
+        /// A new `HTCLM03` seed is `Verified` and reloads the same counts and links; cut at every offset it is
+        /// an `Err` and never a panic; a flipped byte anywhere is an `Err`, never a different model.
+        #[test]
+        fn seed_truncation_and_flips_are_errors() {
+            let (lm, new, _) = seed_fixture();
+            let (back, how) = TokenCountLM::from_seed_bytes_checked(&new).unwrap();
+            assert_eq!(how, Integrity::Verified);
+            assert_eq!(state(&back), state(&lm));
+            for cut in 0..new.len() {
+                let r = std::panic::catch_unwind(|| {
+                    TokenCountLM::from_seed_bytes(&new[..cut]).is_err()
+                });
+                assert_eq!(
+                    r.ok(),
+                    Some(true),
+                    "truncation at {cut} must be an Err, not a panic"
+                );
+            }
+            for i in 0..new.len() {
+                for bit in [0x01u8, 0x80] {
+                    let mut bad = new.clone();
+                    bad[i] ^= bit;
+                    let r =
+                        std::panic::catch_unwind(|| TokenCountLM::from_seed_bytes(&bad).is_err());
+                    assert_eq!(
+                        r.ok(),
+                        Some(true),
+                        "flip of bit {bit:#x} at {i} must be an Err"
+                    );
+                }
+            }
+        }
+
+        /// An old `HTCLM02` seed loads exactly as before and says it is unchecked; every truncation of it is an
+        /// `Err`, and a corrupt order, vocab or count word (the flips that used to abort on a huge allocation or
+        /// trip an assert) is an `Err` or a model, never a panic.
+        #[test]
+        fn old_seed_loads_unchecked_and_corrupt_header_words_are_errors() {
+            let (lm, new, old) = seed_fixture();
+            let (back, how) = TokenCountLM::from_seed_bytes_checked(&old).unwrap();
+            assert_eq!(how, Integrity::Unchecked);
+            assert_eq!(state(&back), state(&lm));
+            assert_eq!(
+                state(&TokenCountLM::from_seed_bytes(&new).unwrap()),
+                state(&back)
+            );
+            for cut in 0..old.len() {
+                let r = std::panic::catch_unwind(|| {
+                    TokenCountLM::from_seed_bytes(&old[..cut]).is_err()
+                });
+                assert_eq!(
+                    r.ok(),
+                    Some(true),
+                    "old seed cut at {cut} must be an Err, not a panic"
+                );
+            }
+            for i in 7..36 {
+                for x in [0x01u8, 0x80, 0xff] {
+                    let mut bad = old.clone();
+                    bad[i] ^= x;
+                    let r =
+                        std::panic::catch_unwind(|| TokenCountLM::from_seed_bytes(&bad).is_ok());
+                    assert!(r.is_ok(), "header byte {i} ^ {x:#x} panicked");
+                }
+            }
+            let mut zero_vocab = old.clone();
+            zero_vocab[8..12].copy_from_slice(&0u32.to_le_bytes());
+            let e = TokenCountLM::from_seed_bytes(&zero_vocab)
+                .err()
+                .expect("vocab 0");
+            assert!(e.to_string().contains("vocab"), "{e}");
+            let mut huge = old.clone();
+            huge[20..28].copy_from_slice(&u64::MAX.to_le_bytes());
+            let e = TokenCountLM::from_seed_bytes(&huge)
+                .err()
+                .expect("huge entry count");
+            assert!(e.to_string().contains("shard entry count"), "{e}");
+        }
+
         /// The phase clocks only watch: a streamed fold reads exactly as the untimed serial fold, every phase it
         /// ran is recorded, and the phases fit inside the wall time of the call that produced them.
         #[test]
@@ -14670,6 +15038,7 @@ pub mod foldlm {
 
         use crate::arch::nullseed::core::{gemm_nt, gemm_tn_add};
         use crate::foldtrain::solve_spd;
+        use crate::integrity::Integrity;
 
         /// The AttentionSpinor fast-weight carry — the PROVEN recurrence (`AttentionSpinor.lean`
         /// `attn_scan_is_fold`): attention is the fold `S ↦ γ·S + φ(k)⊗v`, read `⟨φ(q),S⟩/⟨φ(q),z⟩`, an
@@ -15178,39 +15547,74 @@ pub mod foldlm {
             pub fn signature(&self) -> f64 {
                 self.u.iter().sum::<f64>() + self.b.iter().sum::<f64>()
             }
-            /// Serialize (`FLL1`).
+            /// Serialize (`FLL2`): the `FLL1` layout under the new magic, then an FNV-1a 64 trailer of every
+            /// preceding byte ([`crate::integrity`]).
             pub fn save(&self, d: usize, v: usize, path: &str) -> std::io::Result<()> {
-                let mut out: Vec<u8> = Vec::with_capacity(24 + 8 * (self.u.len() + self.b.len()));
-                out.extend_from_slice(b"FLL1");
+                std::fs::write(path, self.to_bytes(d, v))
+            }
+            /// The bytes [`Ledger::save`] writes, built in memory.
+            pub fn to_bytes(&self, d: usize, v: usize) -> Vec<u8> {
+                let mut out: Vec<u8> = Vec::with_capacity(32 + 8 * (self.u.len() + self.b.len()));
+                out.extend_from_slice(b"FLL2");
                 for x in [d, v, self.n] {
                     out.extend_from_slice(&(x as u64).to_le_bytes());
                 }
                 for &x in self.u.iter().chain(self.b.iter()) {
                     out.extend_from_slice(&x.to_le_bytes());
                 }
-                std::fs::write(path, &out)
+                crate::integrity::seal(&mut out);
+                out
             }
-            /// Load (`FLL1`) → `(ledger, d, v)`.
+            /// Load (`FLL1`/`FLL2`) → `(ledger, d, v)`.
             pub fn load(path: &str) -> std::io::Result<(Ledger, usize, usize)> {
-                let bytes = std::fs::read(path)?;
-                let bad =
-                    |m: &str| std::io::Error::new(std::io::ErrorKind::InvalidData, m.to_string());
-                if bytes.len() < 28 || &bytes[..4] != b"FLL1" {
-                    return Err(bad("not an FLL1 ledger"));
-                }
-                let word = |i: usize| {
-                    u64::from_le_bytes(bytes[4 + 8 * i..12 + 8 * i].try_into().unwrap()) as usize
+                let (led, d, v, _) = Ledger::load_checked(path)?;
+                Ok((led, d, v))
+            }
+            /// [`Ledger::load`] plus the [`Integrity`] verdict (`FLL2` verified, an old `FLL1` unchecked).
+            pub fn load_checked(path: &str) -> std::io::Result<(Ledger, usize, usize, Integrity)> {
+                Ledger::from_bytes_checked(&std::fs::read(path)?)
+            }
+            /// Parse an `FLL1`/`FLL2` ledger already in memory. Never panics and never allocates more than the
+            /// input backs: an `FLL2` trailer is checked first, and `d`, `v` are checked against the byte
+            /// count with checked arithmetic before either matrix is allocated.
+            pub fn from_bytes_checked(
+                bytes: &[u8],
+            ) -> std::io::Result<(Ledger, usize, usize, Integrity)> {
+                use crate::integrity::{invalid, span, unseal, Rd};
+                let (body, how) = if bytes.starts_with(b"FLL2") {
+                    (
+                        unseal(bytes, "FLL2 ledger").map_err(invalid)?,
+                        Integrity::Verified,
+                    )
+                } else if bytes.starts_with(b"FLL1") {
+                    (bytes, Integrity::Unchecked)
+                } else {
+                    return Err(invalid("not an FLL1/FLL2 ledger".to_string()));
                 };
-                let (d, v, n) = (word(0), word(1), word(2));
-                let mut f = bytes[28..]
-                    .chunks_exact(8)
-                    .map(|c| f64::from_le_bytes(c.try_into().unwrap()));
-                let u: Vec<f64> = f.by_ref().take(d * d).collect();
-                let b: Vec<f64> = f.take(d * v).collect();
-                if u.len() != d * d || b.len() != d * v {
-                    return Err(bad("truncated ledger"));
-                }
-                Ok((Ledger { u, b, n }, d, v))
+                let parse = || -> Result<(Ledger, usize, usize), String> {
+                    let mut r = Rd::new(body);
+                    r.skip(4, "magic")?;
+                    let (d, v, n) = (r.u64("d")?, r.u64("v")?, r.u64("n")?);
+                    let to_usize = |x: u64, f: &str| {
+                        usize::try_from(x).map_err(|_| format!("{f} {x} overflows usize"))
+                    };
+                    let (du, vu, n) = (to_usize(d, "d")?, to_usize(v, "v")?, to_usize(n, "n")?);
+                    let cells = du
+                        .checked_mul(du)
+                        .and_then(|a| du.checked_mul(vu).and_then(|b| a.checked_add(b)))
+                        .ok_or_else(|| format!("d={d}, v={v}: d*d + d*v overflows"))?;
+                    if span(cells as u64, 8, "d*d + d*v")? != r.remaining() {
+                        return Err(format!(
+                            "d={d}, v={v} needs {cells} f64 cells, {} bytes present",
+                            r.remaining()
+                        ));
+                    }
+                    let u = r.f64s(du * du, "u")?;
+                    let b = r.f64s(du * vu, "b")?;
+                    Ok((Ledger { u, b, n }, du, vu))
+                };
+                let (led, d, v) = parse().map_err(invalid)?;
+                Ok((led, d, v, how))
             }
         }
 
@@ -15388,10 +15792,15 @@ pub mod foldlm {
                 }
                 w
             }
-            /// Serialize.
+            /// Serialize (`FLM3`): the `FLM2` layout under the new magic, then an FNV-1a 64 trailer of every
+            /// preceding byte ([`crate::integrity`]).
             pub fn save(&self, path: &str) -> std::io::Result<()> {
+                std::fs::write(path, self.to_bytes())
+            }
+            /// The bytes [`FoldLmArt::save`] writes, built in memory.
+            pub fn to_bytes(&self) -> Vec<u8> {
                 let mut out: Vec<u8> = Vec::new();
-                out.extend_from_slice(b"FLM2");
+                out.extend_from_slice(b"FLM3");
                 for x in [
                     self.v,
                     self.k,
@@ -15421,113 +15830,91 @@ pub mod foldlm {
                     out.extend_from_slice(&s.to_le_bytes());
                 }
                 out.extend(self.codes.iter().map(|&c| c as u8));
-                std::fs::write(path, &out)
+                crate::integrity::seal(&mut out);
+                out
             }
-            /// Load.
+            /// Load (`FLM2`/`FLM3`).
             pub fn load(path: &str) -> std::io::Result<FoldLmArt> {
-                let bytes = std::fs::read(path)?;
-                let bad =
-                    |m: &str| std::io::Error::new(std::io::ErrorKind::InvalidData, m.to_string());
-                if bytes.len() < 28 || &bytes[..4] != b"FLM2" {
-                    return Err(bad("not an FLM2 artifact"));
-                }
-                let word = |i: usize| {
-                    u32::from_le_bytes(bytes[4 + 4 * i..8 + 4 * i].try_into().unwrap()) as usize
+                FoldLmArt::load_checked(path).map(|(a, _)| a)
+            }
+            /// [`FoldLmArt::load`] plus the [`Integrity`] verdict (`FLM3` verified, an old `FLM2` unchecked).
+            pub fn load_checked(path: &str) -> std::io::Result<(FoldLmArt, Integrity)> {
+                FoldLmArt::from_bytes_checked(&std::fs::read(path)?)
+            }
+            /// Parse an `FLM2`/`FLM3` artifact already in memory. Never panics and never allocates more than
+            /// the input backs: an `FLM3` trailer is checked first, every read is bounds-checked, and the
+            /// geometry words are turned into a byte count (in `u128`, so nothing wraps) that must equal the
+            /// bytes present before any vector is allocated from them.
+            pub fn from_bytes_checked(bytes: &[u8]) -> std::io::Result<(FoldLmArt, Integrity)> {
+                use crate::integrity::{invalid, unseal, Rd};
+                let (body, how) = if bytes.starts_with(b"FLM3") {
+                    (
+                        unseal(bytes, "FLM3 artifact").map_err(invalid)?,
+                        Integrity::Verified,
+                    )
+                } else if bytes.starts_with(b"FLM2") {
+                    (bytes, Integrity::Unchecked)
+                } else {
+                    return Err(invalid("not an FLM2/FLM3 artifact".to_string()));
                 };
-                let (v, k, de, dk, h, group) =
-                    (word(0), word(1), word(2), word(3), word(4), word(5));
-                let mut pos = 28;
-                let rho = f32::from_le_bytes(bytes[pos..pos + 4].try_into().unwrap());
-                pos += 4;
-                let t_emb = f32::from_le_bytes(
-                    bytes
-                        .get(pos..pos + 4)
-                        .ok_or_else(|| bad("truncated t_emb"))?
-                        .try_into()
-                        .unwrap(),
-                );
-                pos += 4;
-                let has_kn = u32::from_le_bytes(
-                    bytes
-                        .get(pos..pos + 4)
-                        .ok_or_else(|| bad("truncated has_kn"))?
-                        .try_into()
-                        .unwrap(),
-                ) != 0;
-                pos += 4;
-                let mut gammas = vec![0f32; h];
-                for g in gammas.iter_mut() {
-                    *g = f32::from_le_bytes(
-                        bytes
-                            .get(pos..pos + 4)
-                            .ok_or_else(|| bad("truncated gammas"))?
-                            .try_into()
-                            .unwrap(),
-                    );
-                    pos += 4;
-                }
-                let seed = u64::from_le_bytes(
-                    bytes
-                        .get(pos..pos + 8)
-                        .ok_or_else(|| bad("truncated seed"))?
-                        .try_into()
-                        .unwrap(),
-                );
-                pos += 8;
-                let tau = f32::from_le_bytes(bytes[pos..pos + 4].try_into().unwrap());
-                let beta = f32::from_le_bytes(bytes[pos + 4..pos + 8].try_into().unwrap());
-                let log = u32::from_le_bytes(bytes[pos + 8..pos + 12].try_into().unwrap()) != 0;
-                pos += 12;
-                let d = feat_dim(k, v, h * v, has_kn);
-                let groups = d.div_ceil(group);
-                let chars = bytes
-                    .get(pos..pos + v)
-                    .ok_or_else(|| bad("truncated chars"))?
-                    .to_vec();
-                pos += v;
-                let mut lnp = vec![0f32; v];
-                for x in lnp.iter_mut() {
-                    *x = f32::from_le_bytes(
-                        bytes
-                            .get(pos..pos + 4)
-                            .ok_or_else(|| bad("truncated lnp"))?
-                            .try_into()
-                            .unwrap(),
-                    );
-                    pos += 4;
-                }
-                let mut scales = vec![0f32; v * groups];
-                for x in scales.iter_mut() {
-                    *x = f32::from_le_bytes(
-                        bytes
-                            .get(pos..pos + 4)
-                            .ok_or_else(|| bad("truncated scales"))?
-                            .try_into()
-                            .unwrap(),
-                    );
-                    pos += 4;
-                }
-                let src = bytes
-                    .get(pos..pos + v * d)
-                    .ok_or_else(|| bad("truncated codes"))?;
-                let codes: Vec<i8> = src.iter().map(|&b| b as i8).collect();
-                Ok(FoldLmArt {
-                    v,
-                    k,
-                    de,
-                    dk,
-                    gammas,
-                    rho,
-                    t_emb,
-                    has_kn,
-                    group,
-                    seed,
-                    read: Read { tau, beta, log },
-                    chars,
-                    lnp,
-                    scales,
-                    codes,
-                })
+                let parse = || -> Result<FoldLmArt, String> {
+                    let mut r = Rd::new(body);
+                    r.skip(4, "magic")?;
+                    let mut word = |f: &str| r.u32(f).map(|w| w as usize);
+                    let (v, k, de, dk) = (word("v")?, word("k")?, word("de")?, word("dk")?);
+                    let (h, group) = (word("gammas.len")?, word("group")?);
+                    if v == 0 || group == 0 {
+                        return Err(format!("implausible geometry: v={v}, group={group}"));
+                    }
+                    if de > 1 << 20 || dk > 1 << 20 {
+                        return Err(format!("implausible carry dims: de={de}, dk={dk}"));
+                    }
+                    let rho = r.f32("rho")?;
+                    let t_emb = r.f32("t_emb")?;
+                    let has_kn = r.u32("has_kn")? != 0;
+                    let gammas = r.f32s(h, "gammas")?;
+                    let seed = r.u64("seed")?;
+                    let tau = r.f32("tau")?;
+                    let beta = r.f32("beta")?;
+                    let log = r.u32("log")? != 0;
+                    // the body the geometry implies, in u128: v,k,h,group < 2^32 so none of this can wrap
+                    let (v128, h128) = (v as u128, h as u128);
+                    let d128 = u128::from(has_kn) * v128 + k as u128 * v128 + 2 * h128 * v128;
+                    let groups128 = d128.div_ceil(group as u128);
+                    let need = v128 + 4 * v128 + 4 * v128 * groups128 + v128 * d128;
+                    if need != r.remaining() as u128 {
+                        return Err(format!(
+                            "geometry (v={v}, k={k}, gammas={h}, group={group}) needs {need} body bytes, {} present",
+                            r.remaining()
+                        ));
+                    }
+                    // bounded by the file now: these fit usize
+                    let d = feat_dim(k, v, h * v, has_kn);
+                    let groups = d.div_ceil(group);
+                    let chars = r.take(v, "chars")?.to_vec();
+                    let lnp = r.f32s(v, "lnp")?;
+                    let scales = r.f32s(v * groups, "scales")?;
+                    let codes: Vec<i8> = r.take(v * d, "codes")?.iter().map(|&b| b as i8).collect();
+                    r.finish("FoldLmArt")?;
+                    Ok(FoldLmArt {
+                        v,
+                        k,
+                        de,
+                        dk,
+                        gammas,
+                        rho,
+                        t_emb,
+                        has_kn,
+                        group,
+                        seed,
+                        read: Read { tau, beta, log },
+                        chars,
+                        lnp,
+                        scales,
+                        codes,
+                    })
+                };
+                Ok((parse().map_err(invalid)?, how))
             }
         }
 
@@ -15535,6 +15922,189 @@ pub mod foldlm {
         mod tests {
             use super::*;
             use crate::arch::nullseed::core::Rng;
+
+            /// A small ledger of exact small-integer cells.
+            fn ledger_fixture() -> (Ledger, usize, usize) {
+                let (d, v) = (4usize, 3usize);
+                let led = Ledger {
+                    u: (0..d * d).map(|i| i as f64 * 0.5 - 3.0).collect(),
+                    b: (0..d * v).map(|i| (i * i) as f64).collect(),
+                    n: 77,
+                };
+                (led, d, v)
+            }
+
+            /// A new `FLL2` ledger is `Verified` and reloads bit for bit; cut at every offset it is an `Err` and
+            /// never a panic; a flipped byte anywhere is an `Err`, never a different ledger. An old `FLL1` loads
+            /// as before, unchecked, every truncation of it is an `Err`, and a header word that declares an
+            /// enormous `d` or `v` (the cell count overflows) is an `Err`, not a panic or an allocation.
+            #[test]
+            fn ledger_truncation_flips_and_old_format() {
+                let (led, d, v) = ledger_fixture();
+                let new = led.to_bytes(d, v);
+                let (back, d2, v2, how) = Ledger::from_bytes_checked(&new).unwrap();
+                assert_eq!((how, d2, v2, back.n), (Integrity::Verified, d, v, 77));
+                assert_eq!((&back.u, &back.b), (&led.u, &led.b));
+                for cut in 0..new.len() {
+                    let r = std::panic::catch_unwind(|| {
+                        Ledger::from_bytes_checked(&new[..cut]).is_err()
+                    });
+                    assert_eq!(
+                        r.ok(),
+                        Some(true),
+                        "truncation at {cut} must be an Err, not a panic"
+                    );
+                }
+                for i in 0..new.len() {
+                    for bit in [0x01u8, 0x80] {
+                        let mut bad = new.clone();
+                        bad[i] ^= bit;
+                        let r =
+                            std::panic::catch_unwind(|| Ledger::from_bytes_checked(&bad).is_err());
+                        assert_eq!(
+                            r.ok(),
+                            Some(true),
+                            "flip of bit {bit:#x} at {i} must be an Err"
+                        );
+                    }
+                }
+                let mut old = new[..new.len() - 8].to_vec();
+                old[..4].copy_from_slice(b"FLL1");
+                let (b2, _, _, how) = Ledger::from_bytes_checked(&old).unwrap();
+                assert_eq!(
+                    (how, &b2.u, &b2.b, b2.n),
+                    (Integrity::Unchecked, &led.u, &led.b, 77)
+                );
+                for cut in 0..old.len() {
+                    let r = std::panic::catch_unwind(|| {
+                        Ledger::from_bytes_checked(&old[..cut]).is_err()
+                    });
+                    assert_eq!(
+                        r.ok(),
+                        Some(true),
+                        "old ledger cut at {cut} must be an Err, not a panic"
+                    );
+                }
+                for (i, w) in [
+                    (4usize, u64::MAX),
+                    (4, 1 << 40),
+                    (12, u64::MAX),
+                    (12, 1 << 62),
+                ] {
+                    let mut bad = old.clone();
+                    bad[i..i + 8].copy_from_slice(&w.to_le_bytes());
+                    let r = std::panic::catch_unwind(|| Ledger::from_bytes_checked(&bad).is_err());
+                    assert_eq!(
+                        r.ok(),
+                        Some(true),
+                        "header word at {i} = {w} must be an Err"
+                    );
+                }
+            }
+
+            /// A small synthetic artifact (the shape the qualification suite attacks).
+            fn art_fixture() -> FoldLmArt {
+                let (v, k, de, dk, group) = (7usize, 2usize, 8usize, 12usize, 32usize);
+                let gammas = vec![0.0f32, 0.9];
+                let d = feat_dim(k, v, gammas.len() * v, true);
+                let groups = d.div_ceil(group);
+                let mut rng = Rng(5);
+                FoldLmArt {
+                    v,
+                    k,
+                    de,
+                    dk,
+                    gammas,
+                    rho: 0.6,
+                    t_emb: 1.6,
+                    has_kn: true,
+                    group,
+                    seed: 0xabcd,
+                    read: Read {
+                        tau: 1.5,
+                        beta: 0.5,
+                        log: true,
+                    },
+                    chars: (0..v as u8).collect(),
+                    lnp: (0..v).map(|_| rng.normal() as f32).collect(),
+                    scales: (0..v * groups)
+                        .map(|_| rng.uniform() as f32 + 0.01)
+                        .collect(),
+                    codes: (0..v * d).map(|_| (rng.below(3) as i8) - 1).collect(),
+                }
+            }
+
+            /// A new `FLM3` artifact is `Verified` and reloads exactly; cut at every offset (including 28, 29,
+            /// 62 and 64, where unchecked slice indexing used to panic) it is an `Err`; a flipped byte anywhere
+            /// is an `Err`. An old `FLM2` loads as before, unchecked; every truncation of it is an `Err`, and
+            /// corrupt geometry words (a zero `group`, an enormous `v`) are an `Err`, not a panic or an allocation.
+            #[test]
+            fn flm_truncation_flips_and_old_format() {
+                let a = art_fixture();
+                let new = a.to_bytes();
+                let (back, how) = FoldLmArt::from_bytes_checked(&new).unwrap();
+                assert_eq!(how, Integrity::Verified);
+                assert_eq!(
+                    back.to_bytes(),
+                    new,
+                    "reload must re-serialize to the same bytes"
+                );
+                for cut in 0..new.len() {
+                    let r = std::panic::catch_unwind(|| {
+                        FoldLmArt::from_bytes_checked(&new[..cut]).is_err()
+                    });
+                    assert_eq!(
+                        r.ok(),
+                        Some(true),
+                        "truncation at {cut} must be an Err, not a panic"
+                    );
+                }
+                for i in 0..new.len() {
+                    for bit in [0x01u8, 0x80] {
+                        let mut bad = new.clone();
+                        bad[i] ^= bit;
+                        let r = std::panic::catch_unwind(|| {
+                            FoldLmArt::from_bytes_checked(&bad).is_err()
+                        });
+                        assert_eq!(
+                            r.ok(),
+                            Some(true),
+                            "flip of bit {bit:#x} at {i} must be an Err"
+                        );
+                    }
+                }
+                let mut old = new[..new.len() - 8].to_vec();
+                old[..4].copy_from_slice(b"FLM2");
+                let (b2, how) = FoldLmArt::from_bytes_checked(&old).unwrap();
+                assert_eq!(how, Integrity::Unchecked);
+                assert_eq!(b2.to_bytes(), new);
+                for cut in 0..old.len() {
+                    let r = std::panic::catch_unwind(|| {
+                        FoldLmArt::from_bytes_checked(&old[..cut]).is_err()
+                    });
+                    assert_eq!(
+                        r.ok(),
+                        Some(true),
+                        "old artifact cut at {cut} must be an Err, not a panic"
+                    );
+                }
+                for i in 4..28 {
+                    for x in [0x01u8, 0x80, 0xff] {
+                        let mut bad = old.clone();
+                        bad[i] ^= x;
+                        let r = std::panic::catch_unwind(|| {
+                            FoldLmArt::from_bytes_checked(&bad).is_ok()
+                        });
+                        assert!(r.is_ok(), "header byte {i} ^ {x:#x} panicked");
+                    }
+                }
+                let mut zero_group = old.clone();
+                zero_group[24..28].copy_from_slice(&0u32.to_le_bytes());
+                assert!(FoldLmArt::from_bytes_checked(&zero_group).is_err());
+                let mut huge_v = old.clone();
+                huge_v[4..8].copy_from_slice(&u32::MAX.to_le_bytes());
+                assert!(FoldLmArt::from_bytes_checked(&huge_v).is_err());
+            }
 
             /// TrainingCollapse §2 on the real accumulator: fold two shards, merge either order — equal to
             /// folding the whole (to f64 round-off); unfold shard B recovers shard A exactly.
