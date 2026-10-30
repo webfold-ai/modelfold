@@ -1,1 +1,1 @@
-//! stac. Owned by the io task.
+//! STAC search. Placeholder; full implementation follows.
