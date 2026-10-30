@@ -21,3 +21,4 @@
 [mae] step 1000 mean masked MSE 0.98938 elapsed 30.4s
 [mae] step 2000 mean masked MSE 0.96681 elapsed 61.1s
 [mae] step 3000 mean masked MSE 0.95241 elapsed 91.8s
+[mae] step 4000 mean masked MSE 0.95207 elapsed 122.7s
