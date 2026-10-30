@@ -33,7 +33,13 @@ impl RidgeProbe {
     /// An empty probe over `dim`-wide features and `classes` classes.
     pub fn new(dim: usize, classes: usize) -> Self {
         let d = dim + 1;
-        RidgeProbe { dim, classes, count: 0, gram: vec![0.0; d * d], cross: vec![0.0; d * classes] }
+        RidgeProbe {
+            dim,
+            classes,
+            count: 0,
+            gram: vec![0.0; d * d],
+            cross: vec![0.0; d * classes],
+        }
     }
 
     /// Fold `rows` feature rows (row-major, `rows x dim`) with their integer labels.
@@ -48,7 +54,11 @@ impl RidgeProbe {
 
     /// Merge another probe of the same shape into this one.
     pub fn merge(&mut self, other: &RidgeProbe) {
-        assert_eq!((self.dim, self.classes), (other.dim, other.classes), "probe shape mismatch");
+        assert_eq!(
+            (self.dim, self.classes),
+            (other.dim, other.classes),
+            "probe shape mismatch"
+        );
         for (a, b) in self.gram.iter_mut().zip(&other.gram) {
             *a += b;
         }
@@ -60,7 +70,11 @@ impl RidgeProbe {
 
     fn accumulate(&mut self, x: &[f32], labels: &[usize], sign: f64) {
         let d = self.dim + 1;
-        assert_eq!(x.len(), labels.len() * self.dim, "feature/label length mismatch");
+        assert_eq!(
+            x.len(),
+            labels.len() * self.dim,
+            "feature/label length mismatch"
+        );
         let mut row = vec![0.0f64; d];
         for (r, &label) in labels.iter().enumerate() {
             assert!(label < self.classes, "label {label} out of range");
@@ -94,7 +108,11 @@ impl RidgeProbe {
                 weights[i * self.classes + c] = w[i];
             }
         }
-        Head { dim: self.dim, classes: self.classes, weights }
+        Head {
+            dim: self.dim,
+            classes: self.classes,
+            weights,
+        }
     }
 }
 
@@ -204,7 +222,9 @@ mod tests {
 
     #[test]
     fn merge_matches_single_pass_and_unfold_is_exact() {
-        let x: Vec<f32> = (0..60).map(|i| ((i * 37 % 11) as f32) / 3.0 - 1.0).collect();
+        let x: Vec<f32> = (0..60)
+            .map(|i| ((i * 37 % 11) as f32) / 3.0 - 1.0)
+            .collect();
         let y: Vec<usize> = (0..20).map(|i| (i * 7) % 3).collect();
         let mut whole = RidgeProbe::new(3, 3);
         whole.fold(&x, &y);
