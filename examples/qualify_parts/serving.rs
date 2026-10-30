@@ -2,11 +2,11 @@
 //! serving code uses, and compare logits (or probabilities) on a fixed probe set.
 //!
 //! The serving paths found in the tree:
-//!   NullSeed  : `NullSeed::save_nsd` -> `NullSeed::load_nsd` (the `NSD1` artifact; read by
+//!   NullSeed  : `NullSeed::save_nsd` -> `NullSeed::load_nsd` (the `NSD2` artifact; read by
 //!               `examples/nullseed_finetune.rs` and by servefold's `nullseed_serve`, which lives outside this repo)
 //!   CountLM   : `CountLM::save`/`seed_bytes` -> `CountLM::load`/`from_seed_bytes` (the `.seed`)
-//!   TokenLM   : `TokenCountLM::save`/`seed_bytes` -> `load`/`from_seed_bytes` (the `HTCLM02` `.seed`)
-//!   foldlm    : `FoldLmArt::save` -> `FoldLmArt::load` (the `.flm`), and the `FLL1` ledger
+//!   TokenLM   : `TokenCountLM::save`/`seed_bytes` -> `load`/`from_seed_bytes` (the `HTCLM03` `.seed`)
+//!   foldlm    : `FoldLmArt::save` -> `FoldLmArt::load` (the `.flm`), and the `FLL2` ledger
 //! plus the trainer-state blob (`NSS1`), which is what training resumes from.
 
 use super::artifacts::{
@@ -79,18 +79,31 @@ pub fn serving(s: &mut Suite) {
         });
     }
 
-    // What the .nsd path does to a model that is NOT ternary: it must either refuse or round-trip; it does neither.
+    // What the .nsd path does to a model that is NOT ternary: it must either refuse or round-trip. It refuses; the
+    // explicit lossy export is measured too so the drift it was refused for stays on record.
     s.run("serving", "nsd_export_of_fp_model_is_lossless_or_refused", "max |dlogit|", Tol::AtMost(0.0), || {
         let mut m = trained_tiny(Mode::Fp, 30);
         let before = probe_logits(&mut m, true);
-        let path = tmp("fp.nsd");
         let chars: Vec<u8> = (0..m.cfg.vocab as u8).collect();
-        m.save_nsd(&chars, &path).unwrap();
-        let (mut back, _) = NullSeed::load_nsd(&path).unwrap();
-        std::fs::remove_file(&path).ok();
-        let after = probe_logits(&mut back, false);
-        let d = before.iter().zip(&after).fold(0f32, |a, (x, y)| a.max((x - y).abs()));
-        Out::Measured(f64::from(d), format!("DEFECT: save_nsd writes flag 2 (ternary) and quantises the quantised tensors for ANY mode with no error, so an Fp-trained model reloads as a different model (max logit change {d:.3}). The artifact is documented as ternary-only; nothing enforces it"))
+        let drift = |m: &NullSeed, save: &dyn Fn(&NullSeed, &str) -> std::io::Result<()>, before: &[f32]| {
+            let path = tmp("fp.nsd");
+            let saved = save(m, &path);
+            let d = saved.as_ref().ok().map(|_| {
+                let (mut back, _) = NullSeed::load_nsd(&path).unwrap();
+                let after = probe_logits(&mut back, false);
+                before.iter().zip(&after).fold(0f32, |a, (x, y)| a.max((x - y).abs()))
+            });
+            std::fs::remove_file(&path).ok();
+            (saved, d)
+        };
+        let (saved, d) = drift(&m, &|m, p| m.save_nsd(&chars, p), &before);
+        let (_, lossy) = drift(&m, &|m, p| m.save_nsd_ternarised(&chars, p), &before);
+        let lossy = lossy.unwrap_or(f32::NAN);
+        match (saved, d) {
+            (Err(e), _) if e.kind() == std::io::ErrorKind::InvalidInput => Out::Measured(0.0, format!("save_nsd refused the Fp model ({e}); the explicit save_nsd_ternarised export still changes the logits by {lossy:.3}")),
+            (Err(e), _) => Out::Fail(f64::NAN, format!("save_nsd failed with an unexpected error: {e}")),
+            (Ok(()), d) => Out::Measured(f64::from(d.unwrap_or(f32::NAN)), format!("DEFECT: save_nsd wrote an Fp model and it reloaded different (max logit change {:.3})", d.unwrap_or(f32::NAN))),
+        }
     });
 
     s.run(
@@ -206,7 +219,7 @@ pub fn serving(s: &mut Suite) {
         let w1 = modelfold::arch::foldlm::core::solve(&got, d, v, 1e-3);
         let n = w0.iter().zip(&w1).filter(|(a, b)| a.to_bits() != b.to_bits()).count();
         if ok {
-            Out::Measured(n as f64, "FLL1 save -> load; ridge solve of the loaded ledger compared bitwise with the original's".into())
+            Out::Measured(n as f64, "FLL2 save -> load; ridge solve of the loaded ledger compared bitwise with the original's".into())
         } else {
             Out::Fail(n as f64, "geometry or signature changed".into())
         }

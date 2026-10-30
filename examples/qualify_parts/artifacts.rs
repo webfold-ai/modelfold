@@ -1,6 +1,6 @@
 //! The persisted artifacts the suite builds, loads and fingerprints: one entry per on-disk format the trainers
 //! write (`.nsd`, the `NSS1` trainer state, the CountLM / TokenCountLM `.seed`, the foldlm `.flm` and its
-//! `FLL1` ledger, the `FOLD` packed checkpoint, a sharded safetensors directory). The injection check (7) and
+//! `FLL2` ledger, the `FLD2` packed checkpoint, a sharded safetensors directory). The injection check (7) and
 //! the serving round trip (8) share these builders, so what is attacked is what is served.
 //!
 //! A fingerprint is a canonical FNV-1a of what a loader returned (sorted where the in-memory order is a hash
@@ -15,8 +15,10 @@ use modelfold::data::safetensors::Checkpoint;
 use modelfold::{CountLM, TokenCountLM};
 use std::path::{Path, PathBuf};
 
-/// Every persisted format the injection check attacks.
-pub const FORMATS: [&str; 8] = [
+/// Every persisted format the injection check attacks: the CURRENT version of each (trailer-checked), then the
+/// `_v1`/`_v2` OLD versions (no trailer, derived from the current bytes by [`old_version`]), which the loaders
+/// still accept and can only structure-check.
+pub const FORMATS: [&str; 14] = [
     "nsd",
     "state",
     "countlm_seed",
@@ -25,6 +27,12 @@ pub const FORMATS: [&str; 8] = [
     "ledger",
     "fold_blob",
     "sharded_safetensors",
+    "nsd_v1",
+    "countlm_seed_v1",
+    "token_seed_v2",
+    "flm_v2",
+    "ledger_v1",
+    "fold_blob_v1",
 ];
 
 /// Deterministic structured bytes: a small alphabet with order-1 dependence, so contexts recur and counts exceed 1.
@@ -141,8 +149,46 @@ fn safetensors_file(tensors: &[(&str, &[f32])]) -> Vec<u8> {
     out
 }
 
+/// The format whose loader reads `fmt`: an OLD-version row (`nsd_v1`, ...) is read by the same loader as its current one.
+pub fn base_fmt(fmt: &str) -> &str {
+    match fmt {
+        "nsd_v1" => "nsd",
+        "countlm_seed_v1" => "countlm_seed",
+        "token_seed_v2" => "token_seed",
+        "flm_v2" => "flm",
+        "ledger_v1" => "ledger",
+        "fold_blob_v1" => "fold_blob",
+        other => other,
+    }
+}
+
+/// What an older build wrote for the same model: the current bytes without the trailer under the old magic
+/// (`NSD1`, `HTCLM02`, `FLM2`, `FLL1`, `FOLD`), or for the `.seed` of `CountLM` the bare codec stream.
+fn old_version(fmt: &str, new: &[u8]) -> Vec<u8> {
+    let body = &new[..new.len() - 8];
+    let swap = |magic: &[u8]| {
+        let mut v = body.to_vec();
+        v[..magic.len()].copy_from_slice(magic);
+        v
+    };
+    match fmt {
+        "nsd_v1" => swap(b"NSD1"),
+        "countlm_seed_v1" => body[5..].to_vec(), // drop the `HTCK2` magic: what is left is the codec stream
+        "token_seed_v2" => swap(b"HTCLM02"),
+        "flm_v2" => swap(b"FLM2"),
+        "ledger_v1" => swap(b"FLL1"),
+        "fold_blob_v1" => swap(b"FOLD"),
+        other => panic!("no old version of {other}"),
+    }
+}
+
 /// The pristine files of one format: `(file name, bytes)`; the first is the one a single-file loader opens.
 pub fn pristine(fmt: &str) -> Vec<(String, Vec<u8>)> {
+    if base_fmt(fmt) != fmt {
+        let mut files = pristine(base_fmt(fmt));
+        files[0].1 = old_version(fmt, &files[0].1);
+        return files;
+    }
     let one = |name: &str, b: Vec<u8>| vec![(name.to_string(), b)];
     match fmt {
         "nsd" => {
@@ -249,7 +295,8 @@ fn fp_f32(h: &mut Vec<u8>, v: &[f32]) {
 
 /// Canonical digest of a byte `CountLM`: its `.seed` payload entries, sorted (the table iterates in hash order).
 pub fn countlm_digest(lm: &CountLM) -> u64 {
-    let payload = hashtrinity::codec::decompress(&lm.seed_bytes());
+    let b = lm.seed_bytes();
+    let payload = hashtrinity::codec::decompress(&b[5..b.len() - 8]); // `HTCK2` magic, codec stream, trailer
     let mut ent: Vec<&[u8]> = payload[16..].chunks_exact(19).collect();
     ent.sort_unstable();
     let mut h = payload[..16].to_vec();
@@ -299,6 +346,7 @@ fn ledger_fp(led: &Ledger, d: usize, v: usize) -> u64 {
 
 /// Load `path` with the format's own loader and fingerprint the result; `Err` is the loader's error.
 pub fn load_fp(fmt: &str, path: &Path) -> Result<u64, String> {
+    let fmt = base_fmt(fmt);
     let ps = path.to_str().unwrap();
     let e = |x: std::io::Error| x.to_string();
     match fmt {

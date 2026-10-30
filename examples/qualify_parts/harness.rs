@@ -5,7 +5,7 @@ use std::time::Instant;
 
 /// Bumped when a check is added, removed or its tolerance changes, so a consumer of the evidence file can tell
 /// which suite produced it.
-pub const QUALIFICATION_VERSION: u32 = 1;
+pub const QUALIFICATION_VERSION: u32 = 2;
 
 /// Outcome of one check. `NotRun` is never counted as a pass: it means the property could not be exercised here
 /// (needs hardware we do not have, or the trainer exposes no surface to exercise it through).

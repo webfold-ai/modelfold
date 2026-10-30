@@ -293,7 +293,7 @@ pub fn resume(s: &mut Suite) {
             let src = NullSeed::load_state(&half.0).unwrap();
             let chars: Vec<u8> = (0..src.cfg.vocab as u8).collect();
             let path = tmp.join("half.nsd");
-            src.save_nsd(&chars, path.to_str().unwrap()).unwrap();
+            src.save_nsd_ternarised(&chars, path.to_str().unwrap()).unwrap();
             let (mut m, _) = NullSeed::load_nsd(path.to_str().unwrap()).unwrap();
             let mut lp = half.1.clone();
             train(&mut m, &mut lp, TOTAL_STEPS);
@@ -305,7 +305,7 @@ pub fn resume(s: &mut Suite) {
                 .count();
             Out::Measured(
                 n as f64,
-                "save_nsd then load_nsd then continue: the quantised body replaces the shadow and the moments and t are gone".into(),
+                "save_nsd_ternarised then load_nsd then continue: the quantised body replaces the shadow and the moments and t are gone".into(),
             )
         },
     );

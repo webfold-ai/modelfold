@@ -415,7 +415,7 @@ pub fn fold(s: &mut Suite) {
         "FoldTrainer has no save/load or state setter: its moments are private and `merge` is the only way in, so a serialized fold state cannot be restored into it (only Clone). Order-free merge and unfold are verified above; the serialization round trip and kill-and-resume exist for CountLM, TokenCountLM and the foldlm Ledger, not for this trainer",
     );
 
-    // ── foldlm Ledger (f64 moments, FLL1 serialization) ──────────────────────────────────────────────────────
+    // ── foldlm Ledger (f64 moments, FLL2 serialization) ──────────────────────────────────────────────────────
     let (d, v, m_rows) = (6usize, 5usize, 40usize);
     let ledger_of = |phi: &[f32], tg: &[usize], a: usize, b: usize| {
         let mut l = Ledger::new(d, v);
@@ -484,7 +484,7 @@ pub fn fold(s: &mut Suite) {
                 bad += 1;
             }
         }
-        Out::Measured(bad as f64, "20 random cuts: fold the prefix, save (FLL1), drop, load, fold the rest, merge; signature bitwise equal to the single fold (integer features)".into())
+        Out::Measured(bad as f64, "20 random cuts: fold the prefix, save (FLL2), drop, load, fold the rest, merge; signature bitwise equal to the single fold (integer features)".into())
     });
 
     // Controls: the equivalence checks above must be able to fail. Drop one shard (or fold one twice) and each family's
