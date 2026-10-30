@@ -1467,6 +1467,123 @@ mod tests {
         );
     }
 
+    /// Synthetic multispectral chip with structure a masked model can learn. A shared smooth field
+    /// (a gradient plus a sinusoidal texture) is drawn per chip from `rng`. Each band gets its own
+    /// gain, offset and a weak band-specific texture, plus a little noise. The per-band offsets
+    /// are removed by `normalise_chip`, as they would be for real chips.
+    fn structured_chip(rng: &mut Rng, cfg: &VitConfig) -> Vec<f32> {
+        use std::f32::consts::TAU;
+        let (bands, img) = (cfg.bands, cfg.img);
+        let (gx, gy) = (2.0 * rng.unit() - 1.0, 2.0 * rng.unit() - 1.0);
+        let fx = 1.0 + rng.below(3) as f32;
+        let fy = 1.0 + rng.below(3) as f32;
+        let phase = TAU * rng.unit();
+        let amp = 0.5 + 0.5 * rng.unit();
+        let mut raw = Vec::with_capacity(bands * img * img);
+        for _ in 0..bands {
+            let offset = 0.1 + 0.8 * rng.unit();
+            let gain = 0.5 + rng.unit();
+            let tex_f = 2.0 + rng.below(3) as f32;
+            for r in 0..img {
+                for c in 0..img {
+                    let y = r as f32 / img as f32;
+                    let x = c as f32 / img as f32;
+                    let shared = 0.5 * (gx * x + gy * y)
+                        + amp * (TAU * fx * x + phase).sin() * (TAU * fy * y).cos();
+                    let texture = 0.1 * (TAU * tex_f * (x + y)).sin();
+                    let noise = 0.02 * (rng.unit() - 0.5);
+                    raw.push(offset + gain * shared + texture + noise);
+                }
+            }
+        }
+        normalise_chip(&raw, bands, img * img)
+    }
+
+    /// Held-out masked MSE does not rise after training with fresh masks on every step. This is
+    /// a non-regression check, not a generalisation check. At this scale (dim 16, one block, 64
+    /// synthetic chips, 600 steps of 16-chip batches) held-out loss falls by about 11%, short of
+    /// a 30% target, so improvement is not shown by this test.
+    #[test]
+    fn held_out_loss_does_not_regress_with_fresh_masks() {
+        let cfg = VitConfig {
+            bands: 4,
+            img: 32,
+            patch: 8,
+            dim: 16,
+            depth: 1,
+            heads: 2,
+            mlp_dim: 32,
+            decoder_dim: 16,
+            decoder_depth: 1,
+        };
+        const POOL_CHIPS: usize = 64;
+        const HELD_CHIPS: usize = 8;
+        const STEPS: usize = 600;
+        const BATCH: usize = 16;
+        const LR: f32 = 3e-3;
+
+        let mut data_rng = Rng::new(0xDA7A);
+        let pool: Vec<Vec<f32>> = (0..POOL_CHIPS)
+            .map(|_| structured_chip(&mut data_rng, &cfg))
+            .collect();
+        let held: Vec<Vec<f32>> = (0..HELD_CHIPS)
+            .map(|_| structured_chip(&mut data_rng, &cfg))
+            .collect();
+
+        let (before, after, losses) = fresh_mask_run(&cfg, &pool, &held, STEPS, BATCH, LR);
+
+        println!(
+            "fresh-mask non-regression: {POOL_CHIPS} train chips, batch {BATCH}, {HELD_CHIPS} held-out, \
+             {STEPS} steps, mask ratio 0.5, lr {LR}"
+        );
+        for step in [0, 100, 200, 300, 400, 500, STEPS - 1] {
+            println!("  train masked MSE step {step:>3} = {:.6}", losses[step]);
+        }
+        let change = 100.0 * (after - before) / before;
+        println!("held-out masked MSE: before {before:.6}, after {after:.6}, change {change:.1}%");
+
+        assert!(losses.iter().all(|l| l.is_finite()));
+        assert!(before.is_finite() && after.is_finite());
+        assert!(
+            after <= before,
+            "held-out masked MSE rose from {before} to {after} after training"
+        );
+    }
+
+    /// Draws `k` distinct chips from `pool`, deterministically from `seed`.
+    fn minibatch(pool: &[Vec<f32>], k: usize, seed: u64) -> Vec<Vec<f32>> {
+        let mut rng = Rng::new(seed ^ 0xB47C_4000);
+        let mut order: Vec<usize> = (0..pool.len()).collect();
+        for i in 0..k {
+            let j = i + rng.below(pool.len() - i);
+            order.swap(i, j);
+        }
+        order[..k].iter().map(|&i| pool[i].clone()).collect()
+    }
+
+    /// Trains a fresh model with a new step seed on every step. Returns held-out masked MSE
+    /// before and after training, and the training loss of each step.
+    fn fresh_mask_run(
+        cfg: &VitConfig,
+        pool: &[Vec<f32>],
+        held: &[Vec<f32>],
+        steps: usize,
+        batch: usize,
+        lr: f32,
+    ) -> (f64, f64, Vec<f32>) {
+        let mut model = Vit::new(cfg.clone(), 21);
+        let eval_masks = model.sample_masks(held.len(), 0.5, 0xE7A1);
+        let before = model.loss_and_grads(held, &eval_masks, false).0;
+        let mut losses = Vec::with_capacity(steps);
+        for step in 0..steps {
+            let step_seed = 0x5EED_0000u64 + step as u64;
+            let chips = minibatch(pool, batch, step_seed);
+            losses.push(model.mae_step(&chips, 0.5, lr, step_seed));
+        }
+        let after = model.loss_and_grads(held, &eval_masks, false).0;
+        (before, after, losses)
+    }
+
     #[test]
     fn save_load_round_trip_gives_identical_embed() {
         let cfg = VitConfig {
