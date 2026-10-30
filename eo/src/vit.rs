@@ -105,10 +105,16 @@ impl VitConfig {
             return Err(format!("depth exceeds {MAX_DEPTH}"));
         }
         if self.img % self.patch != 0 {
-            return Err(format!("img {} is not divisible by patch {}", self.img, self.patch));
+            return Err(format!(
+                "img {} is not divisible by patch {}",
+                self.img, self.patch
+            ));
         }
         if self.dim % self.heads != 0 {
-            return Err(format!("dim {} is not divisible by heads {}", self.dim, self.heads));
+            return Err(format!(
+                "dim {} is not divisible by heads {}",
+                self.dim, self.heads
+            ));
         }
         if self.decoder_dim % self.heads != 0 {
             return Err(format!(
@@ -196,12 +202,24 @@ impl Alloc {
     fn take(&mut self, name: String, n: usize, kind: Kind) -> usize {
         let off = self.len;
         self.len += n;
-        self.segs.push(Seg { off, len: n, kind, name });
+        self.segs.push(Seg {
+            off,
+            len: n,
+            kind,
+            name,
+        });
         off
     }
 
     fn lin(&mut self, name: &str, din: usize, dout: usize) -> Lin {
-        let w = self.take(format!("{name}.w"), din * dout, Kind::Weight { fan_in: din, fan_out: dout });
+        let w = self.take(
+            format!("{name}.w"),
+            din * dout,
+            Kind::Weight {
+                fan_in: din,
+                fan_out: dout,
+            },
+        );
         let b = self.take(format!("{name}.b"), dout, Kind::Bias);
         Lin { w, b, din, dout }
     }
@@ -219,7 +237,16 @@ impl Alloc {
         let ln2 = self.norm(&format!("{name}.ln2"), d);
         let fc1 = self.lin(&format!("{name}.fc1"), d, mlp);
         let fc2 = self.lin(&format!("{name}.fc2"), mlp, d);
-        Block { ln1, qkv, proj, ln2, fc1, fc2, heads, d }
+        Block {
+            ln1,
+            qkv,
+            proj,
+            ln2,
+            fc1,
+            fc2,
+            heads,
+            d,
+        }
     }
 }
 
@@ -227,7 +254,10 @@ impl Layout {
     fn new(cfg: &VitConfig) -> Self {
         let n = cfg.n_patches();
         let (d, dd, mlp) = (cfg.dim, cfg.decoder_dim, cfg.mlp_dim);
-        let mut a = Alloc { len: 0, segs: Vec::new() };
+        let mut a = Alloc {
+            len: 0,
+            segs: Vec::new(),
+        };
         let pe = a.lin("patch_embed", cfg.patch_dim(), d);
         let pos_enc = a.take("pos_enc".into(), n * d, Kind::Token);
         let enc_blocks = (0..cfg.depth)
@@ -310,7 +340,11 @@ impl Rng {
 /// A constant band maps to zeros.
 pub fn normalise_chip(chip: &[f32], bands: usize, pixels: usize) -> Vec<f32> {
     assert!(pixels > 0, "normalise_chip: pixels must be positive");
-    assert_eq!(chip.len(), bands * pixels, "normalise_chip: chip length mismatch");
+    assert_eq!(
+        chip.len(),
+        bands * pixels,
+        "normalise_chip: chip length mismatch"
+    );
     let mut out = vec![0.0f32; chip.len()];
     for b in 0..bands {
         let src = &chip[b * pixels..(b + 1) * pixels];
@@ -336,7 +370,11 @@ pub fn normalise_chip(chip: &[f32], bands: usize, pixels: usize) -> Vec<f32> {
 /// ordered (band, row, col).
 pub fn patchify(chip: &[f32], cfg: &VitConfig) -> Vec<f32> {
     let (bands, img, p) = (cfg.bands, cfg.img, cfg.patch);
-    assert_eq!(chip.len(), bands * img * img, "patchify: chip length mismatch");
+    assert_eq!(
+        chip.len(),
+        bands * img * img,
+        "patchify: chip length mismatch"
+    );
     let side = img / p;
     let pd = cfg.patch_dim();
     let mut out = vec![0.0f32; side * side * pd];
@@ -376,10 +414,22 @@ impl Lin {
                 yr[o] = b[o] + dot(xr, &w[o * din..(o + 1) * din]);
             }
         }
-        (y, LinCache { x: x[..rows * din].to_vec() })
+        (
+            y,
+            LinCache {
+                x: x[..rows * din].to_vec(),
+            },
+        )
     }
 
-    fn backward(&self, p: &[f32], g: &mut [f32], dy: &[f32], c: &LinCache, rows: usize) -> Vec<f32> {
+    fn backward(
+        &self,
+        p: &[f32],
+        g: &mut [f32],
+        dy: &[f32],
+        c: &LinCache,
+        rows: usize,
+    ) -> Vec<f32> {
         self.backward_impl(p, g, dy, c, rows, true)
     }
 
@@ -395,7 +445,11 @@ impl Lin {
     ) -> Vec<f32> {
         let (din, dout) = (self.din, self.dout);
         let w = &p[self.w..self.w + din * dout];
-        let mut dx = if want_dx { vec![0.0f32; rows * din] } else { Vec::new() };
+        let mut dx = if want_dx {
+            vec![0.0f32; rows * din]
+        } else {
+            Vec::new()
+        };
         for r in 0..rows {
             let dyr = &dy[r * dout..(r + 1) * dout];
             let xr = &c.x[r * din..(r + 1) * din];
@@ -450,7 +504,14 @@ impl Norm {
         (y, NormCache { xhat, inv })
     }
 
-    fn backward(&self, p: &[f32], g: &mut [f32], dy: &[f32], c: &NormCache, rows: usize) -> Vec<f32> {
+    fn backward(
+        &self,
+        p: &[f32],
+        g: &mut [f32],
+        dy: &[f32],
+        c: &NormCache,
+        rows: usize,
+    ) -> Vec<f32> {
         let d = self.d;
         let gamma = &p[self.g..self.g + d];
         let mut dx = vec![0.0f32; rows * d];
@@ -523,7 +584,14 @@ fn attn_forward(qkv: &[f32], t: usize, d: usize, heads: usize) -> (Vec<f32>, Vec
 }
 
 /// Backward of `attn_forward`. Returns the gradient with respect to the `t x 3d` qkv buffer.
-fn attn_backward(dout: &[f32], qkv: &[f32], probs: &[f32], t: usize, d: usize, heads: usize) -> Vec<f32> {
+fn attn_backward(
+    dout: &[f32],
+    qkv: &[f32],
+    probs: &[f32],
+    t: usize,
+    d: usize,
+    heads: usize,
+) -> Vec<f32> {
     let hd = d / heads;
     let scale = 1.0 / (hd as f32).sqrt();
     let stride = 3 * d;
@@ -579,14 +647,35 @@ impl Block {
         let act: Vec<f32> = pre.iter().map(|&v| gelu(v)).collect();
         let (m, fc2) = self.fc2.forward(p, &act, rows);
         let out: Vec<f32> = x1.iter().zip(&m).map(|(u, v)| u + v).collect();
-        let cache = BlockCache { ln1, qkv, qkv_out, probs, proj, ln2, fc1, pre, fc2 };
+        let cache = BlockCache {
+            ln1,
+            qkv,
+            qkv_out,
+            probs,
+            proj,
+            ln2,
+            fc1,
+            pre,
+            fc2,
+        };
         (out, cache)
     }
 
-    fn backward(&self, p: &[f32], g: &mut [f32], dout: &[f32], c: &BlockCache, rows: usize) -> Vec<f32> {
+    fn backward(
+        &self,
+        p: &[f32],
+        g: &mut [f32],
+        dout: &[f32],
+        c: &BlockCache,
+        rows: usize,
+    ) -> Vec<f32> {
         // MLP branch: out = x1 + fc2(gelu(fc1(ln2(x1)))).
         let dact = self.fc2.backward(p, g, dout, &c.fc2, rows);
-        let dpre: Vec<f32> = dact.iter().zip(&c.pre).map(|(&d, &x)| d * gelu_grad(x)).collect();
+        let dpre: Vec<f32> = dact
+            .iter()
+            .zip(&c.pre)
+            .map(|(&d, &x)| d * gelu_grad(x))
+            .collect();
         let dh2 = self.fc1.backward(p, g, &dpre, &c.fc1, rows);
         let dx1_ln = self.ln2.backward(p, g, &dh2, &c.ln2, rows);
         let dx1: Vec<f32> = dout.iter().zip(&dx1_ln).map(|(a, b)| a + b).collect();
@@ -660,7 +749,14 @@ impl Vit {
             }
         }
         let n = layout.len;
-        Vit { cfg, layout, params, adam_m: vec![0.0; n], adam_v: vec![0.0; n], adam_t: 0 }
+        Vit {
+            cfg,
+            layout,
+            params,
+            adam_m: vec![0.0; n],
+            adam_v: vec![0.0; n],
+            adam_t: 0,
+        }
     }
 
     pub fn config(&self) -> &VitConfig {
@@ -743,11 +839,26 @@ impl Vit {
         }
         let (y, norm) = l.dec_norm.forward(p, &x, n);
         let (pred, pred_c) = l.pred.forward(p, &y, n);
-        (pred, DecCache { enc2dec, blocks, norm, pred: pred_c })
+        (
+            pred,
+            DecCache {
+                enc2dec,
+                blocks,
+                norm,
+                pred: pred_c,
+            },
+        )
     }
 
     /// Backward of `decode`. Returns the gradient with respect to the encoder output (`v x dim`).
-    fn decode_backward(&self, g: &mut [f32], dpred: &[f32], vis: &[usize], masked: &[bool], c: &DecCache) -> Vec<f32> {
+    fn decode_backward(
+        &self,
+        g: &mut [f32],
+        dpred: &[f32],
+        vis: &[usize],
+        masked: &[bool],
+        c: &DecCache,
+    ) -> Vec<f32> {
         let (p, l) = (&self.params[..], &self.layout);
         let dd = self.cfg.decoder_dim;
         let n = masked.len();
@@ -837,13 +948,24 @@ impl Vit {
 
     /// Mean masked MSE over the batch for the given masks. Returns the gradient too when
     /// `want_grads` is set (otherwise the second value is empty).
-    fn loss_and_grads(&self, batch: &[Vec<f32>], masks: &[Vec<bool>], want_grads: bool) -> (f64, Vec<f32>) {
+    fn loss_and_grads(
+        &self,
+        batch: &[Vec<f32>],
+        masks: &[Vec<bool>],
+        want_grads: bool,
+    ) -> (f64, Vec<f32>) {
         assert_eq!(batch.len(), masks.len(), "one mask per chip");
         let n = self.cfg.n_patches();
         let pd = self.cfg.patch_dim();
         let chip_len = self.cfg.bands * self.cfg.img * self.cfg.img;
-        let m = masks.first().map_or(0, |mk| mk.iter().filter(|&&x| x).count());
-        let mut grads = if want_grads { vec![0.0f32; self.layout.len] } else { Vec::new() };
+        let m = masks
+            .first()
+            .map_or(0, |mk| mk.iter().filter(|&&x| x).count());
+        let mut grads = if want_grads {
+            vec![0.0f32; self.layout.len]
+        } else {
+            Vec::new()
+        };
         if batch.is_empty() || m == 0 {
             return (0.0, grads);
         }
@@ -853,10 +975,18 @@ impl Vit {
         for (chip, mask) in batch.iter().zip(masks) {
             assert_eq!(chip.len(), chip_len, "chip length must be bands*img*img");
             assert_eq!(mask.len(), n, "mask length must be n_patches");
-            assert_eq!(mask.iter().filter(|&&x| x).count(), m, "every chip needs the same mask count");
+            assert_eq!(
+                mask.iter().filter(|&&x| x).count(),
+                m,
+                "every chip needs the same mask count"
+            );
             let patches = patchify(chip, &self.cfg);
             let vis: Vec<usize> = (0..n).filter(|&i| !mask[i]).collect();
-            let g = if want_grads { Some(grads.as_mut_slice()) } else { None };
+            let g = if want_grads {
+                Some(grads.as_mut_slice())
+            } else {
+                None
+            };
             total += self.mae_sample(&patches, &vis, mask, g, dscale);
         }
         (total / denom, grads)
@@ -865,7 +995,13 @@ impl Vit {
     /// One AdamW step (decoupled weight decay on weight matrices only), with gradient-norm
     /// clipping over the whole parameter vector. `batch` holds normalised CHW chips. Returns the
     /// mean masked MSE before the update, or 0.0 when no patches are masked.
-    pub fn mae_step(&mut self, batch: &[Vec<f32>], mask_ratio: f32, lr: f32, step_seed: u64) -> f32 {
+    pub fn mae_step(
+        &mut self,
+        batch: &[Vec<f32>],
+        mask_ratio: f32,
+        lr: f32,
+        step_seed: u64,
+    ) -> f32 {
         if batch.is_empty() || self.mask_count(mask_ratio) == 0 {
             return 0.0;
         }
@@ -882,7 +1018,11 @@ impl Vit {
         let bc1 = 1.0 - ADAM_BETA1.powi(t);
         let bc2 = 1.0 - ADAM_BETA2.powi(t);
         for seg in &self.layout.segs {
-            let wd = if matches!(seg.kind, Kind::Weight { .. }) { WEIGHT_DECAY } else { 0.0 };
+            let wd = if matches!(seg.kind, Kind::Weight { .. }) {
+                WEIGHT_DECAY
+            } else {
+                0.0
+            };
             for i in seg.off..seg.off + seg.len {
                 let gi = g[i];
                 let m = ADAM_BETA1 * self.adam_m[i] + (1.0 - ADAM_BETA1) * gi;
@@ -925,13 +1065,17 @@ impl Vit {
         let mut bytes = Vec::new();
         File::open(path)?.read_to_end(&mut bytes)?;
         if bytes.len() < HEADER_BYTES {
-            return Err(bad(format!("checkpoint is {} bytes, shorter than the header", bytes.len())));
+            return Err(bad(format!(
+                "checkpoint is {} bytes, shorter than the header",
+                bytes.len()
+            )));
         }
         let mut f = [0usize; 9];
         for (k, slot) in f.iter_mut().enumerate() {
             let mut b = [0u8; 8];
             b.copy_from_slice(&bytes[k * 8..k * 8 + 8]);
-            *slot = usize::try_from(u64::from_le_bytes(b)).map_err(|_| bad("config field out of range".into()))?;
+            *slot = usize::try_from(u64::from_le_bytes(b))
+                .map_err(|_| bad("config field out of range".into()))?;
         }
         let cfg = VitConfig {
             bands: f[0],
@@ -948,20 +1092,34 @@ impl Vit {
         let layout = Layout::new(&cfg);
         let expected = HEADER_BYTES + 4 * layout.len;
         if bytes.len() != expected {
-            return Err(bad(format!("checkpoint is {} bytes, expected {expected}", bytes.len())));
+            return Err(bad(format!(
+                "checkpoint is {} bytes, expected {expected}",
+                bytes.len()
+            )));
         }
         let params: Vec<f32> = bytes[HEADER_BYTES..]
             .chunks_exact(4)
             .map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]]))
             .collect();
         let n = layout.len;
-        Ok(Vit { cfg, layout, params, adam_m: vec![0.0; n], adam_v: vec![0.0; n], adam_t: 0 })
+        Ok(Vit {
+            cfg,
+            layout,
+            params,
+            adam_m: vec![0.0; n],
+            adam_v: vec![0.0; n],
+            adam_t: 0,
+        })
     }
 }
 
 /// Scales `g` so its L2 norm is at most `max_norm`. Returns the norm before clipping.
 fn clip_grad_norm(g: &mut [f32], max_norm: f32) -> f32 {
-    let norm = g.iter().map(|&x| (x as f64) * (x as f64)).sum::<f64>().sqrt();
+    let norm = g
+        .iter()
+        .map(|&x| (x as f64) * (x as f64))
+        .sum::<f64>()
+        .sqrt();
     if norm > max_norm as f64 {
         let s = (max_norm as f64 / (norm + 1e-6)) as f32;
         for x in g.iter_mut() {
@@ -1038,6 +1196,154 @@ mod tests {
         }
     }
 
+    /// Float64 reference forward of the masked loss. The f32 forward rounds the loss at about
+    /// 1e-7, which swamps central differences for gradients near 1e-4, so the gradient check
+    /// differentiates this copy instead. It reads the same layout and parameters.
+    mod f64ref {
+        use super::super::*;
+
+        fn lin(p: &[f64], l: &Lin, x: &[f64], rows: usize) -> Vec<f64> {
+            let (din, dout) = (l.din, l.dout);
+            let mut y = vec![0.0f64; rows * dout];
+            for r in 0..rows {
+                for o in 0..dout {
+                    let mut s = p[l.b + o];
+                    for i in 0..din {
+                        s += x[r * din + i] * p[l.w + o * din + i];
+                    }
+                    y[r * dout + o] = s;
+                }
+            }
+            y
+        }
+
+        fn norm(p: &[f64], nm: &Norm, x: &[f64], rows: usize) -> Vec<f64> {
+            let d = nm.d;
+            let mut y = vec![0.0f64; rows * d];
+            for r in 0..rows {
+                let xr = &x[r * d..(r + 1) * d];
+                let mean = xr.iter().sum::<f64>() / d as f64;
+                let var = xr.iter().map(|v| (v - mean) * (v - mean)).sum::<f64>() / d as f64;
+                let iv = 1.0 / (var + LN_EPS as f64).sqrt();
+                for i in 0..d {
+                    y[r * d + i] = p[nm.g + i] * (xr[i] - mean) * iv + p[nm.b + i];
+                }
+            }
+            y
+        }
+
+        fn gelu(x: f64) -> f64 {
+            let (c, a) = (GELU_C as f64, GELU_A as f64);
+            0.5 * x * (1.0 + (c * (x + a * x * x * x)).tanh())
+        }
+
+        fn attn(qkv: &[f64], t: usize, d: usize, heads: usize) -> Vec<f64> {
+            let hd = d / heads;
+            let scale = 1.0 / (hd as f64).sqrt();
+            let stride = 3 * d;
+            let mut out = vec![0.0f64; t * d];
+            for h in 0..heads {
+                let (qo, ko, vo) = (h * hd, d + h * hd, 2 * d + h * hd);
+                for i in 0..t {
+                    let mut s = vec![0.0f64; t];
+                    for j in 0..t {
+                        let mut acc = 0.0f64;
+                        for c in 0..hd {
+                            acc += qkv[i * stride + qo + c] * qkv[j * stride + ko + c];
+                        }
+                        s[j] = acc * scale;
+                    }
+                    let mx = s.iter().cloned().fold(f64::NEG_INFINITY, f64::max);
+                    let mut sum = 0.0f64;
+                    for v in s.iter_mut() {
+                        *v = (*v - mx).exp();
+                        sum += *v;
+                    }
+                    for j in 0..t {
+                        let pj = s[j] / sum;
+                        for c in 0..hd {
+                            out[i * d + h * hd + c] += pj * qkv[j * stride + vo + c];
+                        }
+                    }
+                }
+            }
+            out
+        }
+
+        fn block(p: &[f64], b: &Block, x: &[f64], rows: usize) -> Vec<f64> {
+            let h = norm(p, &b.ln1, x, rows);
+            let qkv = lin(p, &b.qkv, &h, rows);
+            let o = attn(&qkv, rows, b.d, b.heads);
+            let a = lin(p, &b.proj, &o, rows);
+            let x1: Vec<f64> = x.iter().zip(&a).map(|(u, v)| u + v).collect();
+            let h2 = norm(p, &b.ln2, &x1, rows);
+            let pre = lin(p, &b.fc1, &h2, rows);
+            let act: Vec<f64> = pre.iter().map(|&v| gelu(v)).collect();
+            let m = lin(p, &b.fc2, &act, rows);
+            x1.iter().zip(&m).map(|(u, v)| u + v).collect()
+        }
+
+        /// Masked MSE, the same quantity `Vit::loss_and_grads` returns, computed in f64.
+        pub fn loss(model: &Vit, p: &[f64], batch: &[Vec<f32>], masks: &[Vec<bool>]) -> f64 {
+            let (cfg, l) = (&model.cfg, &model.layout);
+            let (n, pd, dd, d) = (cfg.n_patches(), cfg.patch_dim(), cfg.decoder_dim, cfg.dim);
+            let m = masks[0].iter().filter(|&&x| x).count();
+            let mut total = 0.0f64;
+            for (chip, mask) in batch.iter().zip(masks) {
+                let patches: Vec<f64> = patchify(chip, cfg).iter().map(|&v| v as f64).collect();
+                let vis: Vec<usize> = (0..n).filter(|&i| !mask[i]).collect();
+                let v = vis.len();
+                let mut gathered = vec![0.0f64; v * pd];
+                for (k, &i) in vis.iter().enumerate() {
+                    gathered[k * pd..(k + 1) * pd].copy_from_slice(&patches[i * pd..(i + 1) * pd]);
+                }
+                let mut x = lin(p, &l.pe, &gathered, v);
+                for (k, &i) in vis.iter().enumerate() {
+                    for j in 0..d {
+                        x[k * d + j] += p[l.pos_enc + i * d + j];
+                    }
+                }
+                for blk in &l.enc_blocks {
+                    x = block(p, blk, &x, v);
+                }
+                let enc = norm(p, &l.enc_norm, &x, v);
+                let proj = lin(p, &l.enc2dec, &enc, v);
+                let mut xd = vec![0.0f64; n * dd];
+                for i in 0..n {
+                    if mask[i] {
+                        for j in 0..dd {
+                            xd[i * dd + j] = p[l.mask_tok + j];
+                        }
+                    }
+                }
+                for (k, &i) in vis.iter().enumerate() {
+                    for j in 0..dd {
+                        xd[i * dd + j] = proj[k * dd + j];
+                    }
+                }
+                for i in 0..n {
+                    for j in 0..dd {
+                        xd[i * dd + j] += p[l.pos_dec + i * dd + j];
+                    }
+                }
+                for blk in &l.dec_blocks {
+                    xd = block(p, blk, &xd, n);
+                }
+                let y = norm(p, &l.dec_norm, &xd, n);
+                let pred = lin(p, &l.pred, &y, n);
+                for i in 0..n {
+                    if mask[i] {
+                        for c in 0..pd {
+                            let e = pred[i * pd + c] - patches[i * pd + c];
+                            total += e * e;
+                        }
+                    }
+                }
+            }
+            total / (batch.len() * m * pd) as f64
+        }
+    }
+
     #[test]
     fn gradient_check_against_central_differences() {
         let cfg = VitConfig {
@@ -1051,61 +1357,74 @@ mod tests {
             decoder_dim: 8,
             decoder_depth: 1,
         };
-        let mut model = Vit::new(cfg.clone(), 7);
+        let model = Vit::new(cfg.clone(), 7);
         let mut rng = Rng::new(99);
         let batch = random_batch(&mut rng, 2, &cfg);
         let masks = model.sample_masks(2, 0.5, 1234);
-        let (_, analytic) = model.loss_and_grads(&batch, &masks, true);
+        let (loss32, analytic) = model.loss_and_grads(&batch, &masks, true);
+
+        let mut p64: Vec<f64> = model.params.iter().map(|&v| v as f64).collect();
+        let loss64 = f64ref::loss(&model, &p64, &batch, &masks);
+        println!("masked MSE: f32 forward {loss32:.9}, f64 reference {loss64:.9}");
+        assert!(
+            (loss32 as f64 - loss64).abs() < 1e-5,
+            "f32 and f64 forwards disagree"
+        );
 
         // Two random coordinates from every parameter segment, so each group is covered.
         let segs = model.layout.segs.clone();
         let mut pick = Rng::new(5);
-        let eps = 1e-3f32;
+        let h = 1e-5f64;
         let mut checked = 0usize;
-        let mut worst_rel = (0.0f32, String::new());
-        let mut worst_abs = (0.0f32, String::new());
+        let mut worst_rel = (0.0f64, String::new());
+        let mut worst_abs = (0.0f64, String::new());
         let mut group_lines = Vec::new();
         for seg in &segs {
-            let mut seg_worst = 0.0f32;
+            let mut seg_worst = 0.0f64;
             for _ in 0..2 {
                 let idx = seg.off + pick.below(seg.len);
-                let orig = model.params[idx];
-                let (hi, lo) = (orig + eps, orig - eps);
-                model.params[idx] = hi;
-                let lp = model.loss_and_grads(&batch, &masks, false).0;
-                model.params[idx] = lo;
-                let lm = model.loss_and_grads(&batch, &masks, false).0;
-                model.params[idx] = orig;
-                let numeric = ((lp - lm) / (hi as f64 - lo as f64)) as f32;
-                let a = analytic[idx];
+                let orig = p64[idx];
+                p64[idx] = orig + h;
+                let lp = f64ref::loss(&model, &p64, &batch, &masks);
+                p64[idx] = orig - h;
+                let lm = f64ref::loss(&model, &p64, &batch, &masks);
+                p64[idx] = orig;
+                let numeric = (lp - lm) / (2.0 * h);
+                let a = analytic[idx] as f64;
                 let abs_err = (a - numeric).abs();
                 let denom = a.abs().max(numeric.abs());
                 let rel = if denom == 0.0 { 0.0 } else { abs_err / denom };
+                let name = format!("{}[{}]", seg.name, idx - seg.off);
                 checked += 1;
-                if rel > seg_worst {
-                    seg_worst = rel;
-                }
+                seg_worst = seg_worst.max(rel);
                 if rel > worst_rel.0 {
-                    worst_rel = (rel, format!("{}[{}] analytic={a:e} numeric={numeric:e}", seg.name, idx - seg.off));
+                    worst_rel = (rel, format!("{name} analytic={a:e} numeric={numeric:e}"));
                 }
                 if abs_err > worst_abs.0 {
-                    worst_abs = (abs_err, format!("{}[{}]", seg.name, idx - seg.off));
+                    worst_abs = (abs_err, name.clone());
                 }
                 assert!(
                     rel < 2e-2,
-                    "{}[{}]: analytic {a:e} vs numeric {numeric:e}, rel {rel:e}",
-                    seg.name,
-                    idx - seg.off
+                    "{name}: analytic {a:e} vs numeric {numeric:e}, rel {rel:e}"
                 );
             }
             group_lines.push(format!("  {:<16} worst rel {:.3e}", seg.name, seg_worst));
         }
-        println!("gradient check: {checked} parameters across {} groups", segs.len());
+        println!(
+            "gradient check: {checked} parameters across {} groups",
+            segs.len()
+        );
         for line in &group_lines {
             println!("{line}");
         }
-        println!("worst relative error {:.3e} at {}", worst_rel.0, worst_rel.1);
-        println!("worst absolute error {:.3e} at {}", worst_abs.0, worst_abs.1);
+        println!(
+            "worst relative error {:.3e} at {}",
+            worst_rel.0, worst_rel.1
+        );
+        println!(
+            "worst absolute error {:.3e} at {}",
+            worst_abs.0, worst_abs.1
+        );
         assert!(checked >= 40);
     }
 
@@ -1171,7 +1490,8 @@ mod tests {
         let before = model.embed(&chip);
         assert_eq!(before.len(), cfg.n_patches() * cfg.dim);
 
-        let path = std::env::temp_dir().join(format!("eofold_vit_roundtrip_{}.bin", std::process::id()));
+        let path =
+            std::env::temp_dir().join(format!("eofold_vit_roundtrip_{}.bin", std::process::id()));
         model.save(&path).unwrap();
         let loaded = Vit::load(&path).unwrap();
         let file_len = std::fs::metadata(&path).unwrap().len() as usize;
@@ -1183,7 +1503,8 @@ mod tests {
         assert_eq!(loaded.embed(&chip), before);
 
         // A file with a valid header but a short parameter block must be rejected.
-        let short = std::env::temp_dir().join(format!("eofold_vit_short_{}.bin", std::process::id()));
+        let short =
+            std::env::temp_dir().join(format!("eofold_vit_short_{}.bin", std::process::id()));
         {
             let mut w = BufWriter::new(File::create(&short).unwrap());
             for v in cfg.fields() {
@@ -1227,51 +1548,5 @@ mod tests {
         }
         let embed_mean = embed_ms[1..].iter().sum::<f64>() / 5.0;
         println!("embed one chip: mean {embed_mean:.2} ms (5 timed after warm-up)");
-    }
-}
-
-#[cfg(test)]
-mod diag {
-    use super::*;
-
-    #[test]
-    fn diag_eps_sweep() {
-        let cfg = VitConfig { bands: 2, img: 16, patch: 4, dim: 8, depth: 1, heads: 2, mlp_dim: 16, decoder_dim: 8, decoder_depth: 1 };
-        let mut model = Vit::new(cfg.clone(), 7);
-        let mut rng = Rng::new(99);
-        let batch: Vec<Vec<f32>> = (0..2).map(|_| {
-            let raw: Vec<f32> = (0..2*16*16).map(|_| 0.02 + 0.5 * rng.unit()).collect();
-            normalise_chip(&raw, 2, 256)
-        }).collect();
-        let masks = model.sample_masks(2, 0.5, 1234);
-        let (l0, analytic) = model.loss_and_grads(&batch, &masks, true);
-        println!("loss = {l0:.6}");
-        let segs = model.layout.segs.clone();
-        let mut pick = Rng::new(5);
-        let mut idxs = Vec::new();
-        for seg in &segs { for _ in 0..2 { idxs.push((seg.off + pick.below(seg.len), seg.name.clone())); } }
-        for &eps in &[1e-4f32, 1e-3, 3e-3, 1e-2, 3e-2] {
-            let mut worst = (0.0f32, String::new(), 0.0f32, 0.0f32);
-            let mut worst_big = 0.0f32;
-            for (idx, name) in &idxs {
-                let orig = model.params[*idx];
-                let (hi, lo) = (orig + eps, orig - eps);
-                model.params[*idx] = hi;
-                let lp = model.loss_and_grads(&batch, &masks, false).0;
-                model.params[*idx] = lo;
-                let lm = model.loss_and_grads(&batch, &masks, false).0;
-                model.params[*idx] = orig;
-                let num = ((lp - lm) / (hi as f64 - lo as f64)) as f32;
-                let a = analytic[*idx];
-                let denom = a.abs().max(num.abs());
-                let rel = if denom == 0.0 { 0.0 } else { (a - num).abs() / denom };
-                if rel > worst.0 { worst = (rel, name.clone(), a, num); }
-                if denom > 1e-2 && rel > worst_big { worst_big = rel; }
-            }
-            println!("eps {eps:e}: worst rel {:.3e} at {} (a={:e}, n={:e}); worst rel among |grad|>1e-2: {:.3e}", worst.0, worst.1, worst.2, worst.3, worst_big);
-        }
-        let mut mags: Vec<f32> = idxs.iter().map(|(i, _)| analytic[*i].abs()).collect();
-        mags.sort_by(|a, b| a.partial_cmp(b).unwrap());
-        println!("analytic |grad| over checked params: min {:e}, median {:e}, max {:e}", mags[0], mags[mags.len()/2], mags[mags.len()-1]);
     }
 }

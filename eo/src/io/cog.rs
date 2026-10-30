@@ -642,27 +642,239 @@ mod utm_tests {
 }
 
 #[cfg(test)]
-mod probe_tests {
+mod net_tests {
     use super::*;
+    use crate::io::stac::StacSearch;
+
+    /// Live check: Element84 Earth Search -> first Sentinel-2 L2A item -> stream a 128x128 window of
+    /// B04, B03, B02, B08 from sentinel-cogs. Needs network access and TLS trust for both hosts.
+    #[test]
+    #[ignore = "network: earth-search.aws.element84.com and sentinel-cogs S3"]
+    fn sentinel2_stac_then_read_bands() {
+        let search = StacSearch {
+            api: "https://earth-search.aws.element84.com/v1".into(),
+            collections: vec!["sentinel-2-l2a".into()],
+            bbox: [147.2, -43.0, 147.4, -42.8],
+            datetime: "2024-06-01T00:00:00Z/2024-08-31T23:59:59Z".into(),
+            limit: 3,
+        };
+        let items = search.search().expect("STAC search");
+        assert!(!items.is_empty(), "STAC search returned no items");
+        let item = &items[0];
+
+        // Earth Search v1 keys bands by common name (blue, green, red, nir); accept B0x keys too.
+        let pick = |b: &str, common: &str| -> String {
+            item.assets
+                .get(b)
+                .or_else(|| item.assets.get(common))
+                .unwrap_or_else(|| panic!("item {} has no {b}/{common} asset", item.id))
+                .clone()
+        };
+        let hrefs = [
+            pick("B04", "red"),
+            pick("B03", "green"),
+            pick("B02", "blue"),
+            pick("B08", "nir"),
+        ];
+        let refs: Vec<&str> = hrefs.iter().map(|s| s.as_str()).collect();
+
+        // Window: top-left of the bbox in the first band's CRS, 128 x 128 pixels.
+        let (georef, epsg) = {
+            let mut r = RangeReader::new(&hrefs[0]).expect("open B04");
+            let mut dec = Decoder::new(&mut r).expect("tiff header");
+            let g = read_georef(&mut dec).expect("georef");
+            let epsg = g.epsg.expect("EPSG in GeoKeyDirectory");
+            (g, epsg)
+        };
+        let bbox_win = bbox_to_window(&georef, epsg, search.bbox).expect("bbox_to_window");
+        let window = PixelWindow { x0: bbox_win.x0, y0: bbox_win.y0, w: 128, h: 128 };
+
+        let (chip, requests, bytes) = read_bands_counted(&refs, window).expect("read_bands");
+        println!("item {} window {:?} requests={} bytes={}", item.id, window, requests, bytes);
+        assert_eq!((chip.bands, chip.h, chip.w), (4, 128, 128));
+        assert_eq!(chip.data.len(), 4 * 128 * 128);
+        assert!(chip.data.iter().any(|v| *v != 0.0), "all values are zero");
+    }
+}
+
+#[cfg(test)]
+mod local_tests {
+    use super::*;
+    use crate::io::geotiff::write_chip;
+    use std::collections::HashMap;
+    use std::io::{BufRead, BufReader, Write};
+    use std::net::TcpListener;
+    use std::path::PathBuf;
+
+    /// Serve `files` over HTTP on 127.0.0.1 with `Range` support. Returns the base URL.
+    fn serve(files: HashMap<String, Vec<u8>>) -> String {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let Ok(mut sock) = stream else { continue };
+                let mut reader = BufReader::new(sock.try_clone().unwrap());
+                let mut request_line = String::new();
+                reader.read_line(&mut request_line).unwrap();
+                let path = request_line.split_whitespace().nth(1).unwrap_or("/").trim_start_matches('/').to_string();
+                let mut range = None;
+                loop {
+                    let mut line = String::new();
+                    if reader.read_line(&mut line).unwrap() == 0 || line == "\r\n" {
+                        break;
+                    }
+                    if let Some(v) = line.to_ascii_lowercase().strip_prefix("range: bytes=") {
+                        let (a, b) = v.trim().split_once('-').unwrap();
+                        range = Some((a.parse::<usize>().unwrap(), b.parse::<usize>().unwrap()));
+                    }
+                }
+                let Some(data) = files.get(&path) else {
+                    let _ = sock.write_all(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+                    continue;
+                };
+                let total = data.len();
+                let resp = match range {
+                    Some((a, b)) => {
+                        let b = b.min(total - 1);
+                        let body = &data[a..=b];
+                        let mut r = format!(
+                            "HTTP/1.1 206 Partial Content\r\nContent-Range: bytes {a}-{b}/{total}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                            body.len()
+                        )
+                        .into_bytes();
+                        r.extend_from_slice(body);
+                        r
+                    }
+                    None => {
+                        let mut r = format!("HTTP/1.1 200 OK\r\nContent-Length: {total}\r\nConnection: close\r\n\r\n").into_bytes();
+                        r.extend_from_slice(data);
+                        r
+                    }
+                };
+                let _ = sock.write_all(&resp);
+            }
+        });
+        base
+    }
+
+    fn temp_dir(tag: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("eofold-cog-{tag}-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    fn sample_georef() -> Georef {
+        Georef { epsg: Some(32755), origin_x: 399_960.0, origin_y: 5_300_020.0, pixel_x: 10.0, pixel_y: 10.0 }
+    }
 
     #[test]
-    #[ignore]
-    fn probe_live_cog() {
-        let href = "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/55/G/DN/2024/8/S2B_55GDN_20240831_0_L2A/B04.tif";
-        let mut r = RangeReader::new(href).unwrap();
-        println!("len={} req={} bytes={}", r.content_len(), r.requests(), r.bytes_fetched());
-        let mut dec = Decoder::new(&mut r).unwrap();
-        println!("dims={:?} chunk={:?}", dec.dimensions().unwrap(), dec.chunk_dimensions());
-        println!("georef={:?}", read_georef(&mut dec));
-        println!("colortype={:?}", dec.colortype());
-        println!("compression={:?}", dec.find_tag(Tag::Compression));
-        println!("predictor={:?}", dec.find_tag(Tag::Predictor));
-        drop(dec);
-        println!("after header: req={} bytes={}", r.requests(), r.bytes_fetched());
-        let c = read_window(href, PixelWindow { x0: 5000, y0: 5000, w: 128, h: 128 }, &[0]);
-        match c {
-            Ok(c) => println!("chip {}x{}x{} georef={:?} nonzero={}", c.bands, c.h, c.w, c.georef, c.data.iter().filter(|v| **v != 0.0).count()),
-            Err(e) => println!("ERR {e}"),
+    fn range_reader_counts_and_seeks() {
+        let data: Vec<u8> = (0..1000u32).map(|i| (i % 251) as u8).collect();
+        let base = serve(HashMap::from([("blob".to_string(), data.clone())]));
+        let mut r = RangeReader::new(&format!("{base}/blob")).unwrap();
+        assert_eq!(r.content_len(), 1000);
+        assert_eq!(r.requests(), 1);
+        r.seek(SeekFrom::Start(990)).unwrap();
+        let mut tail = Vec::new();
+        r.read_to_end(&mut tail).unwrap();
+        assert_eq!(tail, &data[990..]);
+        // Still inside the one cached 256 KiB block: no new requests.
+        assert_eq!(r.requests(), 1);
+        assert_eq!(r.bytes_fetched(), 1000);
+    }
+
+    #[test]
+    fn read_window_and_read_bands_match_source() {
+        let dir = temp_dir("window");
+        let (nb, h, w) = (4usize, 40usize, 50usize);
+        let data: Vec<f32> = (0..nb * h * w).map(|i| (i as f32) * 0.25 + 1.0).collect();
+        let chip = Chip { bands: nb, h, w, data: data.clone(), georef: sample_georef() };
+        let path = dir.join("multi.tif");
+        write_chip(&path, &chip).unwrap();
+        let base = serve(HashMap::from([("multi.tif".to_string(), std::fs::read(&path).unwrap())]));
+        let url = format!("{base}/multi.tif");
+
+        // Interleaved multi-band file: select bands 3 and 0 out of order.
+        let win = PixelWindow { x0: 10, y0: 7, w: 20, h: 12 };
+        let out = read_window(&url, win, &[3, 0]).unwrap();
+        assert_eq!((out.bands, out.h, out.w), (2, 12, 20));
+        for (bi, &b) in [3usize, 0].iter().enumerate() {
+            for y in 0..12 {
+                for x in 0..20 {
+                    assert_eq!(out.data[(bi * 12 + y) * 20 + x], data[(b * h + 7 + y) * w + 10 + x]);
+                }
+            }
         }
+        assert_eq!(out.georef.origin_x, 399_960.0 + 10.0 * 10.0);
+        assert_eq!(out.georef.origin_y, 5_300_020.0 - 7.0 * 10.0);
+
+        // Window past the raster edge is clipped to the raster extent.
+        let clip = read_window(&url, PixelWindow { x0: 45, y0: 35, w: 128, h: 128 }, &[0]).unwrap();
+        assert_eq!((clip.h, clip.w), (5, 5));
+
+        // Band index out of range is a shape error, not a panic.
+        assert!(matches!(read_window(&url, win, &[4]), Err(IoError::Shape(_))));
+
+        // Stacking single-band files: each href contributes its first band.
+        let mut hrefs = Vec::new();
+        let mut files = HashMap::new();
+        for b in 0..3usize {
+            let one = Chip {
+                bands: 1,
+                h,
+                w,
+                data: data[b * h * w..(b + 1) * h * w].to_vec(),
+                georef: sample_georef(),
+            };
+            let p = dir.join(format!("band{b}.tif"));
+            write_chip(&p, &one).unwrap();
+            files.insert(format!("band{b}.tif"), std::fs::read(&p).unwrap());
+            hrefs.push(format!("band{b}.tif"));
+        }
+        let file_bytes: u64 = files.values().map(|v| v.len() as u64).sum();
+        let base = serve(files);
+        let urls: Vec<String> = hrefs.iter().map(|h| format!("{base}/{h}")).collect();
+        let refs: Vec<&str> = urls.iter().map(|s| s.as_str()).collect();
+        let (stacked, requests, bytes) = read_bands_counted(&refs, win).unwrap();
+        assert_eq!((stacked.bands, stacked.h, stacked.w), (3, 12, 20));
+        for b in 0..3usize {
+            for y in 0..12 {
+                for x in 0..20 {
+                    assert_eq!(stacked.data[(b * 12 + y) * 20 + x], data[(b * h + 7 + y) * w + 10 + x]);
+                }
+            }
+        }
+        // Each small file fits in one block, so one request per band.
+        assert_eq!(requests, 3);
+        assert_eq!(bytes, file_bytes);
+
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn bbox_to_window_covers_projected_corners() {
+        let g = sample_georef();
+        let bbox = [147.25, -42.95, 147.35, -42.85];
+        let win = bbox_to_window(&g, 32755, bbox).unwrap();
+        let (mut minx, mut maxx, mut miny, mut maxy) = (f64::MAX, f64::MIN, f64::MAX, f64::MIN);
+        for (lon, lat) in [(bbox[0], bbox[1]), (bbox[2], bbox[1]), (bbox[0], bbox[3]), (bbox[2], bbox[3])] {
+            let (x, y) = lonlat_to_utm(32755, lon, lat);
+            minx = minx.min(x);
+            maxx = maxx.max(x);
+            miny = miny.min(y);
+            maxy = maxy.max(y);
+        }
+        let left = g.origin_x + win.x0 as f64 * g.pixel_x;
+        let right = g.origin_x + (win.x0 + win.w) as f64 * g.pixel_x;
+        let top = g.origin_y - win.y0 as f64 * g.pixel_y;
+        let bottom = g.origin_y - (win.y0 + win.h) as f64 * g.pixel_y;
+        assert!(left <= minx && right >= maxx && bottom <= miny && top >= maxy);
+        // Tight: within two pixels on each side.
+        assert!(minx - left < 20.0 && right - maxx < 20.0 && top - maxy < 20.0 && miny - bottom < 20.0);
+
+        // A bbox entirely off the raster to the west is an error.
+        assert!(bbox_to_window(&g, 32755, [100.0, -43.0, 100.1, -42.9]).is_err());
+        // Non-UTM CRS is rejected.
+        assert!(matches!(bbox_to_window(&g, 4326, bbox), Err(IoError::Shape(_))));
     }
 }
