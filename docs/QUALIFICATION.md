@@ -164,9 +164,21 @@ turn. Every case runs in a child process under a 3 GiB address-space cap with a 
 that asks for terabytes, an abort or a hang is a recorded outcome. Two checks per format:
 `never_panics_aborts_or_hangs` (panic, abort or hang count must be 0) and `never_loads_a_different_model` (a load
 that returns `Ok` with a model different from the saved one must be 0: the loader must return an error, never a
-partially or wrongly loaded model). Tolerance 0 for both. Formats: `nsd`, `state` (`NSS1`), `countlm_seed`,
-`token_seed`, `flm`, `ledger` (`FLL1`), `fold_blob` (`checkpoint::pack`), `sharded_safetensors`
-(`data::safetensors::Checkpoint` over an index and two shards, the only sharded reader in the crate).
+partially or wrongly loaded model). Tolerance 0 for both. Formats: `nsd` (`NSD2`), `state` (`NSS1`),
+`countlm_seed` (`HTCK2`), `token_seed` (`HTCLM03`), `flm` (`FLM3`), `ledger` (`FLL2`), `fold_blob` (`FLD2`,
+`checkpoint::pack`), `sharded_safetensors` (`data::safetensors::Checkpoint` over an index and two shards, the only
+sharded reader in the crate).
+
+The loaders also still read the versions written before they carried a checksum trailer, so the same cases are run
+against those: `nsd_v1` (`NSD1`), `countlm_seed_v1` (the bare codec stream), `token_seed_v2` (`HTCLM02`), `flm_v2`
+(`FLM2`), `ledger_v1` (`FLL1`), `fold_blob_v1` (`FOLD`), each derived from the current file's bytes. For those rows
+`never_panics_aborts_or_hangs` is still 0, but the second check is `silent_different_model_cases_without_a_checksum`
+with a pinned CEILING (the measured count) instead of 0: with no trailer, a flipped weight, scale, count or tensor
+byte that leaves the structure valid is indistinguishable from valid data, and no loader can detect it. Measured:
+`nsd_v1` 49 of 103, `token_seed_v2` 51, `flm_v2` 50, `ledger_v1` 56, `fold_blob_v1` 59 (57 flips, the one cut inside the last lineage value, and the appended byte, which
+lands in it too), `countlm_seed_v1` 0 (the codec stream and the entry count constrain the payload
+enough that every flip was an error or a no-op byte). A caller that must not serve a silently different model has to
+re-save old files, which writes the trailer.
 
 What it found is in "What the run found" below. Does not cover: loaders in other repositories (servefold), a
 partially written file after a crash mid-write (there is no atomic-rename writer in the crate to test), disk
@@ -182,7 +194,7 @@ outside this repository), `CountLM::save`/`seed_bytes` -> `load`/`from_seed_byte
 | check | tolerance |
 |---|---|
 | `nsd_ternary_logits_after_reload`, `nsd_ternary_a8_logits_after_reload`: train 30 steps, save, load, 4 probe windows, every logit bitwise (the stored body is exactly what the forward reads) | 0 ulp |
-| `nsd_export_of_fp_model_is_lossless_or_refused` | 0 (see findings: FAIL) |
+| `nsd_export_of_fp_model_is_lossless_or_refused` | 0: `save_nsd` of an `Fp` model must refuse (`InvalidInput`) or round-trip exactly; the explicit `save_nsd_ternarised` export is measured alongside (logit change 2.1) so the drift stays on record |
 | `trainer_state_roundtrip_logits` | 0 ulp |
 | `countlm_seed_probabilities_after_reload`: 65 contexts x 256 probabilities via the file loader and the bytes loader; counts equal by exact cancellation | 0 |
 | `token_seed_probabilities_after_reload`: full next-token distributions, count and link digests, signature, link_signature | 0 |
@@ -229,7 +241,9 @@ Two cursors exist and are judged separately.
 ## What the run found
 
 Run at commit `e303190` plus this suite, rustc 1.97.0, 4 vCPU. Results are identical (same verdicts, check
-by check) on the target-cpu build and on the default-flags build. 58 PASS, 13 FAIL, 5 NOT RUN.
+by check) on the target-cpu build and on the default-flags build. 58 PASS, 13 FAIL, 5 NOT RUN. After the loader
+hardening described below, the optimised build gives 81 PASS, 2 FAIL, 5 NOT RUN (12 of the new PASSes are the
+old-format injection rows); the default-flags build was not re-run after it.
 
 **The gradient trainer's arithmetic is sound.** Causality is exact to 0 ulp; the target is the next token; every one
 of the 6 715 parameters' analytic gradients agrees with f64 central differences to 3e-7 (norm-relative) with a
@@ -240,38 +254,49 @@ default-flags build to ~2e-7. The checks designed to find a bug found none here.
 **It had one real gap, fixed:** no resumable checkpoint (see check 6). The fixed trainer resumes bit-exactly in a
 fresh process.
 
+**Real defects found in the loaders, then FIXED (each was a FAIL; none was in the trainer's arithmetic).** Counts
+are injection cases out of 103 (76 flips, 26 cuts, 1 append), `crashes / different-model` before then after, on the
+current file version:
+
+| loader | before | after | what was wrong, what changed |
+|---|---|---|---|
+| `NullSeed::load_nsd` | 3 / 55 | 0 / 0 | a corrupt `n_layer` or `n_embd` byte made `vec![0f32; n_params()]` ask for terabytes (abort); no checksum. Now `NSD2` = same layout + FNV-1a 64 trailer verified first; the geometry words are turned into the exact byte length they imply (`u128`) and must equal the bytes present before anything is allocated |
+| `CountLM::load` / `from_seed_bytes` | 56 / 30 | 0 / 0 | indexed the decompressed payload without length checks (25 of 26 cuts panicked). Now `HTCK2` = magic + codec stream + trailer, verified BEFORE the codec runs; the entry count x 19 must equal the payload bytes present; order and every entry range-checked |
+| `TokenCountLM::load` / `from_seed_bytes` | 6 / 52 | 0 / 0 | a corrupt entry count aborted in `with_capacity`, a corrupt vocab tripped an assert. Now `HTCLM03` (trailer); order, vocab and both counts are validated against the bytes present with checked arithmetic |
+| `FoldLmArt::load` | 4 / 57 | 0 / 0 | unchecked slice indexing for `rho`, `tau`, `beta` (cuts at 28, 29, 62, 64 panicked). Now `FLM3` (trailer), every read bounds-checked, geometry to exact byte length |
+| `Ledger::load` | 0 / 57 | 0 / 0 | no checksum, and `d*d` could overflow. Now `FLL2` (trailer), `d*d + d*v` checked against the bytes present |
+| `checkpoint::unpack` | 0 / 65 | 0 / 0 | no checksum, `off + nbytes` unchecked, and a blob cut inside the lineage tail was accepted (5 cases). Now `FLD2` (trailer), checked arithmetic, and the tail must hold every line `to_tsv` writes |
+| `NullSeed::save_nsd` on an `Fp` / `Int4` model | n/a | refused | silently ternarised (reload differed, max logit change 2.1). Now an `InvalidInput` error; the lossy export exists only as `save_nsd_ternarised`; use `save_state` to keep a non-ternary model exactly |
+
+The hash is the crate's own FNV-1a 64 (the `NSS1` pattern, `src/integrity.rs`), not `hashtrinity`'s sha256: it is
+already the crate's integrity hash, costs nothing on a multi-GB `.seed`, and needs no extra `hashtrinity` feature
+in the manifest. The threat is damage, not an adversary (anyone who can write the file can recompute any hash), and
+a damaged body passes a 64-bit hash with probability 2^-64. Every new magic differs from the old one, so the loaders
+still read the old versions (`NSD1`, bare-codec `.seed`, `HTCLM02`, `FLM2`, `FLL1`, `FOLD`); they now also check the
+old files' lengths and counts, report them as `Integrity::Unchecked` (`load_checked`, `from_seed_bytes_checked`,
+`Unpacked.integrity`, ...), and cannot be made to panic or allocate on them, but a payload flip there goes
+undetected (the old-format injection rows, above: 49-59 of 103 for `nsd_v1`, `token_seed_v2`, `flm_v2`, `ledger_v1`,
+`fold_blob_v1`; 0 for the bare-codec `countlm_seed_v1`). A downgraded new file (a flip that turns `FLM3` into
+`FLM2`) still fails: the old versions require the exact length, and the trailer is then eight extra bytes.
+
 **Real defects found and NOT fixed (each a FAIL; none is in the trainer's arithmetic):**
 
-1. `NullSeed::load_nsd` aborts the process on a corrupt header. Flipping a high byte of `n_layer` (offset 11) or
-   `n_embd` (offsets 18, 19) makes it allocate `vec![0f32; cfg.n_params()]` with no sanity check; under the 3 GiB cap
-   that is an abort (uncapped it would try to allocate terabytes). 3 of 76 flips. A server loading an `.nsd` from
-   disk dies instead of returning an error.
-2. `NullSeed::load_nsd` returns `Ok` with a different model for 55 of the 76 flips: the `NSD1` format has no
-   checksum, so a flipped bit in any weight, scale or trit is served. (The new `NSS1` state has one and passes
-   103 of 103 cases.)
-3. `CountLM::load` / `from_seed_bytes` panics on 25 of 26 truncations and on flips (56 crash cases of 103), and
-   returns a different model for 30 flips. It indexes the decompressed payload without length checks.
-4. `TokenCountLM::load` / `from_seed_bytes` crashes on flips of the entry-count field (offsets 24..27, an abort in
-   `with_capacity(n_shard)`) and the vocab field (offsets 9, 11, a panic), 6 cases; returns a different model for
-   52. Truncation is handled correctly (26 of 26 errors).
-5. `FoldLmArt::load` panics on truncation at offsets 28, 29, 62 and 64 (unchecked slice indexing for `rho`, `tau`,
-   `beta`), and returns a different model for 57 flips (no checksum).
-6. `Ledger::load` (`FLL1`): never crashes, but 57 flips load a different ledger (no checksum).
-7. `checkpoint::unpack` (`FOLD` blob): never crashes, but accepts a blob truncated inside the lineage tail (5 cases,
-   offsets 456 and later) and 65 flips load different data (the header carries lengths but no checksum).
-8. Sharded safetensors (`data::safetensors::Checkpoint`): deleting a shard or the index, and every truncation, is an
+1. Sharded safetensors (`data::safetensors::Checkpoint`): deleting a shard or the index, and every truncation, is an
    error (3 of 3 deletions, 78 of 78 truncations): that loader is carefully written. But safetensors has no checksum, so 45 payload
-   flips load different tensors; that is a property of the format, not a loader bug.
-9. `NullSeed::save_nsd` on a non-ternary model writes flag 2 and quantises with no error: an `Fp`-trained model
-   reloads as a different model (max logit change 2.1). The artifact is documented as ternary-only; nothing
-   enforces it.
-10. `examples/gradient_bytes.rs` has no resumable cursor: no checkpoint flag, the data RNG state is never written,
-    with `--budget-seconds` the lr schedule is a function of wall-clock time, and windows are sampled with
-    replacement so there is no consumed-id ledger. A killed run restarts from step 0. This is a gap in the example,
-    not in the trainer: with `save_state` and the RNG `u64` carried, resume is exact (checks 6 and 10).
+   flips load different tensors; that is a property of the format, not a loader bug. Still FAIL, by design.
+2. `examples/gradient_bytes.rs` has no resumable cursor: no checkpoint flag, the data RNG state is never written,
+   with `--budget-seconds` the lr schedule is a function of wall-clock time, and windows are sampled with
+   replacement so there is no consumed-id ledger. A killed run restarts from step 0. This is a gap in the example,
+   not in the trainer: with `save_state` and the RNG `u64` carried, resume is exact (checks 6 and 10).
 
-The common remedy for 1-7 is a length and magic check before allocation, bounds-checked reads, and a checksum
-trailer (`NSS1`'s FNV-1a trailer is the template).
+Residual risks in the hardened loaders, stated plainly: (a) an OLD `CountLM` `.seed` is the bare `hashtrinity` codec
+stream, which cannot be verified; its declared length is bounded, a decoder panic is caught, and 0 of 103 injected
+cases crashed, but the codec's own inner allocations (in `hashtrinity`, not here) are not bounded, so a stream
+damaged in a way these cases did not hit could still ask the decoder for a lot of memory. New seeds never reach the
+codec unless the trailer matched. (b) `CountLM::seed_bytes` does not store the resonance canonicalizer `g`: a model
+built with `with_canon` saves and reloads as an identity-`g` model. Not touched here (it is the payload layout).
+(c) Writes are not atomic (no rename), so a crash mid-save leaves a truncated file; the trailer now makes that an
+error on load instead of a silently shorter model.
 
 **Footgun recorded, not a verdict.** `NullSeed::load_nsd` returns a model whose `deq` is the exact stored body and
 its doc says not to `refresh()` it, but `hidden`'s doc says the caller must have called `refresh()`. For an a8
@@ -306,30 +331,31 @@ the probe set). The serving check follows `load_nsd`'s doc; a serving path that 
 ## Output
 
 `qualify all` from the optimised build (`RUSTFLAGS='-C target-cpu=x86-64-v3'`), `--parity-ref` from the
-default-flags build, stderr progress lines from the count models' `seed_bytes` / `load` filtered out. The
-default-flags run gives the same 58/13/5 with the same verdict on every line.
+default-flags build, stderr progress lines from the count models' `seed_bytes` / `load` filtered out. This is the
+run after the loader hardening (81 PASS, 2 FAIL, 5 NOT RUN); the default-flags build was not re-run after it (the
+before-hardening default-flags run matched the optimised one verdict for verdict).
 
 ```
 == causal
-PASS    causal.future_token_invariance  measured 0 ulp tolerance <= 0 ulp (0.00s)  42 perturbations (single future token and whole suffix, every sequence, every cut), states and logits of all earlier positions compared; 0 perturbations left the changed position itself unmoved
+PASS    causal.future_token_invariance  measured 0 ulp tolerance <= 0 ulp (0.01s)  42 perturbations (single future token and whole suffix, every sequence, every cut), states and logits of all earlier positions compared; 0 perturbations left the changed position itself unmoved
 PASS    causal.batch_row_independence  measured 0 ulp tolerance <= 0 ulp (0.00s)  each sequence rewritten in turn; the other sequences' states compared
-PASS    causal.target_is_next_token  measured 5.326e-9 nats tolerance <= 1.000e-6 nats (0.00s)  trainer 2.4005430 vs reference 2.4005430; misaligned-target control gaps 0.020 (y=x) and 0.070 (y shifted by 2), required >= 0.001
+PASS    causal.target_is_next_token  measured 5.326e-9 nats tolerance <= 1.000e-6 nats (0.01s)  trainer 2.4005430 vs reference 2.4005430; misaligned-target control gaps 0.020 (y=x) and 0.070 (y shifted by 2), required >= 0.001
 PASS    causal.gradient_bytes_batch_builders_shift_by_one  measured 0 missing patterns tolerance <= 0 missing patterns (0.00s)  train and score builders both pair x = w[i..i+B] with y = w[i+1..i+1+B]; the start bound keeps i+1+B inside the slice (source-text assertion on examples/gradient_bytes.rs)
-PASS    causal.no_leak_on_unpredictable_data  measured 0 nats below ln V tolerance <= 0.050000 nats below ln V (1.99s)  held-out loss 2.4014 on iid uniform tokens after 500 steps; entropy floor ln 11 = 2.3979
-PASS    causal.leak_probe_positive_control  measured 9.771e-4 nats tolerance <= 1.397895 nats (2.40s)  target = the visible input token (an injected leak): held-out loss 0.0010, must fall more than 1.0 nat below ln V = 2.3979 for the probe to be able to see a leak
+PASS    causal.no_leak_on_unpredictable_data  measured 0 nats below ln V tolerance <= 0.050000 nats below ln V (1.43s)  held-out loss 2.4014 on iid uniform tokens after 500 steps; entropy floor ln 11 = 2.3979
+PASS    causal.leak_probe_positive_control  measured 9.771e-4 nats tolerance <= 1.397895 nats (1.78s)  target = the visible input token (an injected leak): held-out loss 0.0010, must fall more than 1.0 nat below ln V = 2.3979 for the probe to be able to see a leak
 NOT RUN causal.masked_positions_zero_loss  NullSeed has no loss mask or ignore-index: every one of the m rows enters the mean. Measured: changing ONE target token moved the loss by 5.575e-2 and the gradient by 3.887e-1 (norm-relative), so a padded position WOULD be trained on. gradient_bytes never pads (fixed windows, trailing partial window dropped), so nothing wrong happens today; any caller that pads needs a mask added to ce_fwd_bwd first
 == grad
 PASS    grad.reference_loss_matches_trainer_loss  measured 1.636e-8 nats tolerance <= 1.000e-6 nats (0.00s)  the f64 function being differentiated is the function the trainer minimises
 PASS    grad.all_params_l2_vs_f64_central_difference  measured 2.825e-7 rel L2 tolerance <= 1.000e-4 rel L2 (0.00s)  6715 parameters in 17 tensors (embedding tok/pos, rmsnorm g1/g2/gf, attention qkv/proj, MLP up/down incl. silu, head, bias), eps 1e-5 f64; worst three: l0.g1 2.83e-7, l1.g2 2.55e-7, l0.proj 2.40e-7
 PASS    grad.all_params_elementwise_vs_f64_central_difference  measured 4.759e-7 rel to tensor max tolerance <= 0.001000 rel to tensor max (0.00s)  worst coordinate l0.proj[159]; scale is each tensor's largest |gradient|
 PASS    grad.detects_a_0p2_percent_error_in_every_tensor  measured 0.001996 min rel L2 of mutant tolerance >= 2.000e-4 min rel L2 of mutant (0.00s)  scaling one tensor's analytic gradient by 1.002 and re-judging; weakest detection is l0.g1
-PASS    grad.f32_forward_finite_difference_sample  measured 0.010988 rel tolerance <= 0.050000 rel (0.02s)  68 sampled parameters (4 per tensor), f32 forward, eps 1e-2, failure = relative error above the bound
+PASS    grad.f32_forward_finite_difference_sample  measured 0.010988 rel tolerance <= 0.050000 rel (0.01s)  68 sampled parameters (4 per tensor), f32 forward, eps 1e-2, failure = relative error above the bound
 PASS    grad.ternary_ste_gradient_is_fp_gradient_at_dequant  measured 0 ulp tolerance <= 0 ulp (0.00s)  ternary-mode gradient at p vs fp-mode gradient at p := dequant(p); loss and every gradient coordinate compared. Not covered: int4/a8 (no derivative to difference; same routing code)
 == overfit
-PASS    overfit.memorise_four_sequences  measured 30.000000 steps to loss <= 0.05 tolerance <= 600.000000 steps to loss <= 0.05 (0.31s)  32 target tokens, AdamW lr 1e-2, clip 1.0 (the trainer default): loss 2.473 at step 1, 0.0002 at step 600
-PASS    overfit.learns_deterministic_successor_pattern  measured 9.367e-4 held-out nats tolerance <= 0.050000 held-out nats (0.27s)  s[t+1] = s[t]+3 mod 11 from random starts, 300 steps; scored on fresh starts (ln 11 = 2.398 at chance)
+PASS    overfit.memorise_four_sequences  measured 30.000000 steps to loss <= 0.05 tolerance <= 600.000000 steps to loss <= 0.05 (0.19s)  32 target tokens, AdamW lr 1e-2, clip 1.0 (the trainer default): loss 2.473 at step 1, 0.0002 at step 600
+PASS    overfit.learns_deterministic_successor_pattern  measured 9.367e-4 held-out nats tolerance <= 0.050000 held-out nats (0.25s)  s[t+1] = s[t]+3 mod 11 from random starts, 300 steps; scored on fresh starts (ln 11 = 2.398 at chance)
 == accum
-PASS    accum.token_weighted_microbatches_equal_one_batch  measured 1.437e-7 rel L2 / rel loss tolerance <= 1.000e-5 rel L2 / rel loss (0.01s)  weights n_k/N over microbatch gradients of splits [2,2], [1,3], [1,1,2] of a 4-sequence batch (each call's loss is the mean over its own tokens); equal split microbatch-weighted gap 9.4e-8 (equal sizes: both weightings agree)
+PASS    accum.token_weighted_microbatches_equal_one_batch  measured 1.437e-7 rel L2 / rel loss tolerance <= 1.000e-5 rel L2 / rel loss (0.00s)  weights n_k/N over microbatch gradients of splits [2,2], [1,3], [1,1,2] of a 4-sequence batch (each call's loss is the mean over its own tokens); equal split microbatch-weighted gap 9.4e-8 (equal sizes: both weightings agree)
 PASS    accum.microbatch_mean_differs_on_unequal_split  measured 0.439543 rel L2 tolerance >= 0.010000 rel L2 (0.00s)  control: weighting [1,3] microbatches 1/2 each (the common accumulation bug) is off by 4.40e-1 in gradient and 1.18e-2 in loss, so the case separates token from microbatch weighting
 NOT RUN accum.trainer_accumulation_entry_point  NullSeed::step zeroes the gradient, clips and applies AdamW in one call; there is no accumulate-then-apply API, so the implementation can be neither token- nor microbatch-weighted: K-microbatch training does not exist in this trainer. What was verified is the math a future implementation must follow (n_k/N weights, per-call mean reduction); the update equivalence (AdamW applied to an accumulated gradient) cannot be exercised without such an entry point. Variable-length sequences within a batch are also unsupported (fixed block, no mask)
 == parity
@@ -337,58 +363,70 @@ PASS    parity.forward_logits_vs_f64_reference  measured 1.560e-7 max|d| / max(|
 PASS    parity.loss_vs_f64_reference  measured 4.037e-8 nats tolerance <= 1.000e-6 nats (0.00s)  same cases
 PASS    parity.optimised_build_vs_default_build  measured 1.532e-7 max rel L2 (logits, grad) / loss rel tolerance <= 1.000e-5 max rel L2 (logits, grad) / loss rel (0.00s)  this build (avx2+fma kernels (target-cpu build)) against the dump at /tmp/claude-0/-home-user/c6108ccd-8ce0-5334-a965-7df057175be9/scratchpad/work/parity-default.dump: logits, loss and raw gradient of every case
 == resume
-PASS    resume.uninterrupted_run_is_deterministic  measured 0 differing state bytes tolerance <= 0 differing state bytes (0.02s)  two uninterrupted runs from the same seed compared byte for byte (the precondition for any resume comparison)
-PASS    resume.kill_and_resume_in_fresh_process_is_bit_exact  measured 0 differing state bytes tolerance <= 0 differing state bytes (0.04s)  40 steps vs 20 + serialise (weights, both AdamW moments, t, lr step, RNG state, draw count) + fresh process + 20 more: the whole final state is byte-identical
-PASS    resume.state_needed.adam_moments  measured 64725.000000 differing state bytes tolerance >= 1.000000 differing state bytes (0.01s)  weights, t, RNG, schedule restored; AdamW m and v left at zero
-PASS    resume.state_needed.nsd_export_is_not_a_checkpoint  measured 71868.000000 differing state bytes tolerance >= 1.000000 differing state bytes (0.02s)  save_nsd then load_nsd then continue: the quantised body replaces the shadow and the moments and t are gone
+PASS    resume.uninterrupted_run_is_deterministic  measured 0 differing state bytes tolerance <= 0 differing state bytes (0.01s)  two uninterrupted runs from the same seed compared byte for byte (the precondition for any resume comparison)
+PASS    resume.kill_and_resume_in_fresh_process_is_bit_exact  measured 0 differing state bytes tolerance <= 0 differing state bytes (0.02s)  40 steps vs 20 + serialise (weights, both AdamW moments, t, lr step, RNG state, draw count) + fresh process + 20 more: the whole final state is byte-identical
+PASS    resume.state_needed.adam_moments  measured 64725.000000 differing state bytes tolerance >= 1.000000 differing state bytes (0.02s)  weights, t, RNG, schedule restored; AdamW m and v left at zero
+PASS    resume.state_needed.nsd_export_is_not_a_checkpoint  measured 71868.000000 differing state bytes tolerance >= 1.000000 differing state bytes (0.01s)  save_nsd_ternarised then load_nsd then continue: the quantised body replaces the shadow and the moments and t are gone
 PASS    resume.state_needed.step_counter  measured 57239.000000 differing state bytes tolerance >= 1.000000 differing state bytes (0.01s)  t reset to 0 (AdamW bias correction restarts) with everything else restored
 PASS    resume.state_needed.lr_schedule_position  measured 68245.000000 differing state bytes tolerance >= 1.000000 differing state bytes (0.02s)  the loop's step index (lr schedule) restarted with everything else restored
 PASS    resume.state_needed.data_rng  measured 64326.000000 differing state bytes tolerance >= 1.000000 differing state bytes (0.02s)  the data RNG re-seeded (the cursor restarts, early windows repeat) with everything else restored
 == inject
-FAIL    inject.nsd.never_panics_aborts_or_hangs  measured 3.000000 cases tolerance <= 0 cases (0.00s)  103 cases (1.0s) over 1 file(s): truncate 26 (err 26), flip 76 (err 16, same 2), append 1 (err 0, same 1); crashes (panic/abort/hang, incl. a huge allocation under the 3 GiB cap): Flip@file0:11=Crash Flip@file0:18=Crash Flip@file0:19=Crash
-FAIL    inject.nsd.never_loads_a_different_model  measured 55.000000 cases tolerance <= 0 cases (0.00s)  103 cases; loader returned Ok with a model that differs from the saved one: Flip@file0:4=Diff Flip@file0:12=Diff Flip@file0:13=Diff Flip@file0:14=Diff Flip@file0:15=Diff Flip@file0:24=Diff ...
-PASS    inject.state.never_panics_aborts_or_hangs  measured 0 cases tolerance <= 0 cases (0.00s)  103 cases (0.7s) over 1 file(s): truncate 26 (err 26), flip 76 (err 76, same 0), append 1 (err 1, same 0); crashes (panic/abort/hang, incl. a huge allocation under the 3 GiB cap): 
+PASS    inject.nsd.never_panics_aborts_or_hangs  measured 0 cases tolerance <= 0 cases (0.00s)  103 cases (0.7s) over 1 file(s): truncate 26 (err 26), flip 76 (err 76, same 0), append 1 (err 1, same 0); crashes (panic/abort/hang, incl. a huge allocation under the 3 GiB cap): 
+PASS    inject.nsd.never_loads_a_different_model  measured 0 cases tolerance <= 0 cases (0.00s)  103 cases; loader returned Ok with a model that differs from the saved one: 
+PASS    inject.state.never_panics_aborts_or_hangs  measured 0 cases tolerance <= 0 cases (0.00s)  103 cases (0.6s) over 1 file(s): truncate 26 (err 26), flip 76 (err 76, same 0), append 1 (err 1, same 0); crashes (panic/abort/hang, incl. a huge allocation under the 3 GiB cap): 
 PASS    inject.state.never_loads_a_different_model  measured 0 cases tolerance <= 0 cases (0.00s)  103 cases; loader returned Ok with a model that differs from the saved one: 
-FAIL    inject.countlm_seed.never_panics_aborts_or_hangs  measured 56.000000 cases tolerance <= 0 cases (0.00s)  103 cases (5.1s) over 1 file(s): truncate 26 (err 1), flip 76 (err 13, same 2), append 1 (err 0, same 1); crashes (panic/abort/hang, incl. a huge allocation under the 3 GiB cap): Truncate@file0:1=Panic Truncate@file0:3=Panic Truncate@file0:4=Panic Truncate@file0:7=Panic Truncate@file0:8=Panic Truncate@file0:11=Panic ...
-FAIL    inject.countlm_seed.never_loads_a_different_model  measured 30.000000 cases tolerance <= 0 cases (0.00s)  103 cases; loader returned Ok with a model that differs from the saved one: Flip@file0:23=Diff Flip@file0:24=Diff Flip@file0:25=Diff Flip@file0:26=Diff Flip@file0:27=Diff Flip@file0:28=Diff ...
-FAIL    inject.token_seed.never_panics_aborts_or_hangs  measured 6.000000 cases tolerance <= 0 cases (0.00s)  103 cases (2.4s) over 1 file(s): truncate 26 (err 26), flip 76 (err 10, same 8), append 1 (err 0, same 1); crashes (panic/abort/hang, incl. a huge allocation under the 3 GiB cap): Flip@file0:9=Panic Flip@file0:11=Panic Flip@file0:24=Crash Flip@file0:25=Crash Flip@file0:26=Crash Flip@file0:27=Crash ...
-FAIL    inject.token_seed.never_loads_a_different_model  measured 52.000000 cases tolerance <= 0 cases (0.00s)  103 cases; loader returned Ok with a model that differs from the saved one: Flip@file0:7=Diff Flip@file0:8=Diff Flip@file0:10=Diff Flip@file0:21=Diff Flip@file0:28=Diff Flip@file0:29=Diff ...
-FAIL    inject.flm.never_panics_aborts_or_hangs  measured 4.000000 cases tolerance <= 0 cases (0.00s)  103 cases (0.6s) over 1 file(s): truncate 26 (err 22), flip 76 (err 15, same 4), append 1 (err 0, same 1); crashes (panic/abort/hang, incl. a huge allocation under the 3 GiB cap): Truncate@file0:28=Panic Truncate@file0:29=Panic Truncate@file0:62=Panic Truncate@file0:64=Panic
-FAIL    inject.flm.never_loads_a_different_model  measured 57.000000 cases tolerance <= 0 cases (0.00s)  103 cases; loader returned Ok with a model that differs from the saved one: Flip@file0:4=Diff Flip@file0:12=Diff Flip@file0:13=Diff Flip@file0:14=Diff Flip@file0:15=Diff Flip@file0:16=Diff ...
-PASS    inject.ledger.never_panics_aborts_or_hangs  measured 0 cases tolerance <= 0 cases (0.00s)  103 cases (0.7s) over 1 file(s): truncate 26 (err 26), flip 76 (err 19, same 0), append 1 (err 0, same 1); crashes (panic/abort/hang, incl. a huge allocation under the 3 GiB cap): 
-FAIL    inject.ledger.never_loads_a_different_model  measured 57.000000 cases tolerance <= 0 cases (0.00s)  103 cases; loader returned Ok with a model that differs from the saved one: Flip@file0:12=Diff Flip@file0:20=Diff Flip@file0:21=Diff Flip@file0:22=Diff Flip@file0:23=Diff Flip@file0:24=Diff ...
-PASS    inject.fold_blob.never_panics_aborts_or_hangs  measured 0 cases tolerance <= 0 cases (0.00s)  103 cases (0.6s) over 1 file(s): truncate 26 (err 21), flip 76 (err 17, same 0), append 1 (err 0, same 0); crashes (panic/abort/hang, incl. a huge allocation under the 3 GiB cap): 
-FAIL    inject.fold_blob.never_loads_a_different_model  measured 65.000000 cases tolerance <= 0 cases (0.00s)  103 cases; loader returned Ok with a model that differs from the saved one: Truncate@file0:456=Diff Truncate@file0:513=Diff Truncate@file0:514=Diff Truncate@file0:517=Diff Truncate@file0:521=Diff Flip@file0:8=Diff ...
+PASS    inject.countlm_seed.never_panics_aborts_or_hangs  measured 0 cases tolerance <= 0 cases (0.00s)  103 cases (0.7s) over 1 file(s): truncate 26 (err 26), flip 76 (err 76, same 0), append 1 (err 1, same 0); crashes (panic/abort/hang, incl. a huge allocation under the 3 GiB cap): 
+PASS    inject.countlm_seed.never_loads_a_different_model  measured 0 cases tolerance <= 0 cases (0.00s)  103 cases; loader returned Ok with a model that differs from the saved one: 
+PASS    inject.token_seed.never_panics_aborts_or_hangs  measured 0 cases tolerance <= 0 cases (0.00s)  103 cases (0.7s) over 1 file(s): truncate 26 (err 26), flip 76 (err 76, same 0), append 1 (err 1, same 0); crashes (panic/abort/hang, incl. a huge allocation under the 3 GiB cap): 
+PASS    inject.token_seed.never_loads_a_different_model  measured 0 cases tolerance <= 0 cases (0.00s)  103 cases; loader returned Ok with a model that differs from the saved one: 
+PASS    inject.flm.never_panics_aborts_or_hangs  measured 0 cases tolerance <= 0 cases (0.00s)  103 cases (0.8s) over 1 file(s): truncate 26 (err 26), flip 76 (err 76, same 0), append 1 (err 1, same 0); crashes (panic/abort/hang, incl. a huge allocation under the 3 GiB cap): 
+PASS    inject.flm.never_loads_a_different_model  measured 0 cases tolerance <= 0 cases (0.00s)  103 cases; loader returned Ok with a model that differs from the saved one: 
+PASS    inject.ledger.never_panics_aborts_or_hangs  measured 0 cases tolerance <= 0 cases (0.00s)  103 cases (0.7s) over 1 file(s): truncate 26 (err 26), flip 76 (err 76, same 0), append 1 (err 1, same 0); crashes (panic/abort/hang, incl. a huge allocation under the 3 GiB cap): 
+PASS    inject.ledger.never_loads_a_different_model  measured 0 cases tolerance <= 0 cases (0.00s)  103 cases; loader returned Ok with a model that differs from the saved one: 
+PASS    inject.fold_blob.never_panics_aborts_or_hangs  measured 0 cases tolerance <= 0 cases (0.00s)  103 cases (0.7s) over 1 file(s): truncate 26 (err 26), flip 76 (err 76, same 0), append 1 (err 1, same 0); crashes (panic/abort/hang, incl. a huge allocation under the 3 GiB cap): 
+PASS    inject.fold_blob.never_loads_a_different_model  measured 0 cases tolerance <= 0 cases (0.00s)  103 cases; loader returned Ok with a model that differs from the saved one: 
 PASS    inject.sharded_safetensors.never_panics_aborts_or_hangs  measured 0 cases tolerance <= 0 cases (0.00s)  312 cases (2.1s) over 3 file(s): truncate 78 (err 78), flip 228 (err 175, same 8), append 3 (err 1, same 2), delete-a-file 3 (err 3); crashes (panic/abort/hang, incl. a huge allocation under the 3 GiB cap): 
 FAIL    inject.sharded_safetensors.never_loads_a_different_model  measured 45.000000 cases tolerance <= 0 cases (0.00s)  312 cases; loader returned Ok with a model that differs from the saved one: Flip@file1:145=Diff Flip@file1:161=Diff Flip@file1:177=Diff Flip@file1:193=Diff Flip@file1:210=Diff Flip@file1:226=Diff ...
+PASS    inject.nsd_v1.never_panics_aborts_or_hangs  measured 0 cases tolerance <= 0 cases (0.00s)  103 cases (0.7s) over 1 file(s): truncate 26 (err 26), flip 76 (err 27, same 0), append 1 (err 1, same 0); crashes (panic/abort/hang, incl. a huge allocation under the 3 GiB cap): 
+PASS    inject.nsd_v1.silent_different_model_cases_without_a_checksum  measured 49.000000 cases tolerance <= 49.000000 cases (0.00s)  103 cases; loader returned Ok with a model that differs from the saved one: Flip@file0:24=Diff Flip@file0:28=Diff Flip@file0:29=Diff Flip@file0:30=Diff Flip@file0:31=Diff Flip@file0:32=Diff ...
+PASS    inject.countlm_seed_v1.never_panics_aborts_or_hangs  measured 0 cases tolerance <= 0 cases (0.00s)  103 cases (4.4s) over 1 file(s): truncate 26 (err 26), flip 76 (err 74, same 2), append 1 (err 0, same 1); crashes (panic/abort/hang, incl. a huge allocation under the 3 GiB cap): 
+PASS    inject.countlm_seed_v1.silent_different_model_cases_without_a_checksum  measured 0 cases tolerance <= 0 cases (0.00s)  103 cases; loader returned Ok with a model that differs from the saved one: 
+PASS    inject.token_seed_v2.never_panics_aborts_or_hangs  measured 0 cases tolerance <= 0 cases (0.00s)  103 cases (0.9s) over 1 file(s): truncate 26 (err 26), flip 76 (err 17, same 8), append 1 (err 1, same 0); crashes (panic/abort/hang, incl. a huge allocation under the 3 GiB cap): 
+PASS    inject.token_seed_v2.silent_different_model_cases_without_a_checksum  measured 51.000000 cases tolerance <= 51.000000 cases (0.00s)  103 cases; loader returned Ok with a model that differs from the saved one: Flip@file0:7=Diff Flip@file0:8=Diff Flip@file0:10=Diff Flip@file0:28=Diff Flip@file0:29=Diff Flip@file0:30=Diff ...
+PASS    inject.flm_v2.never_panics_aborts_or_hangs  measured 0 cases tolerance <= 0 cases (0.00s)  103 cases (0.8s) over 1 file(s): truncate 26 (err 26), flip 76 (err 22, same 4), append 1 (err 1, same 0); crashes (panic/abort/hang, incl. a huge allocation under the 3 GiB cap): 
+PASS    inject.flm_v2.silent_different_model_cases_without_a_checksum  measured 50.000000 cases tolerance <= 50.000000 cases (0.00s)  103 cases; loader returned Ok with a model that differs from the saved one: Flip@file0:12=Diff Flip@file0:13=Diff Flip@file0:14=Diff Flip@file0:16=Diff Flip@file0:17=Diff Flip@file0:18=Diff ...
+PASS    inject.ledger_v1.never_panics_aborts_or_hangs  measured 0 cases tolerance <= 0 cases (0.00s)  103 cases (0.7s) over 1 file(s): truncate 26 (err 26), flip 76 (err 20, same 0), append 1 (err 1, same 0); crashes (panic/abort/hang, incl. a huge allocation under the 3 GiB cap): 
+PASS    inject.ledger_v1.silent_different_model_cases_without_a_checksum  measured 56.000000 cases tolerance <= 56.000000 cases (0.00s)  103 cases; loader returned Ok with a model that differs from the saved one: Flip@file0:20=Diff Flip@file0:21=Diff Flip@file0:22=Diff Flip@file0:23=Diff Flip@file0:24=Diff Flip@file0:25=Diff ...
+PASS    inject.fold_blob_v1.never_panics_aborts_or_hangs  measured 0 cases tolerance <= 0 cases (0.00s)  103 cases (0.7s) over 1 file(s): truncate 26 (err 25), flip 76 (err 19, same 0), append 1 (err 0, same 0); crashes (panic/abort/hang, incl. a huge allocation under the 3 GiB cap): 
+PASS    inject.fold_blob_v1.silent_different_model_cases_without_a_checksum  measured 59.000000 cases tolerance <= 59.000000 cases (0.00s)  103 cases; loader returned Ok with a model that differs from the saved one: Truncate@file0:521=Diff Flip@file0:8=Diff Flip@file0:9=Diff Flip@file0:10=Diff Flip@file0:11=Diff Flip@file0:12=Diff ...
 == serving
 PASS    serving.nsd_ternary_logits_after_reload  measured 0 ulp tolerance <= 0 ulp (0.01s)  train 30 steps in Ternary, save_nsd, load_nsd (the nullseed_finetune/servefold path), 4 probe windows, every logit compared bitwise; vocab chars round-trip too
-PASS    serving.nsd_ternary_a8_logits_after_reload  measured 0 ulp tolerance <= 0 ulp (0.03s)  train 30 steps in TernaryA8, save_nsd, load_nsd (the nullseed_finetune/servefold path), 4 probe windows, every logit compared bitwise; vocab chars round-trip too
-FAIL    serving.nsd_export_of_fp_model_is_lossless_or_refused  measured 2.104226 max |dlogit| tolerance <= 0 max |dlogit| (0.02s)  DEFECT: save_nsd writes flag 2 (ternary) and quantises the quantised tensors for ANY mode with no error, so an Fp-trained model reloads as a different model (max logit change 2.104). The artifact is documented as ternary-only; nothing enforces it
-PASS    serving.trainer_state_roundtrip_logits  measured 0 ulp tolerance <= 0 ulp (0.02s)  NSS1 save_state -> load_state, same probe set
-PASS    serving.countlm_seed_probabilities_after_reload  measured 0 max |dp| tolerance <= 0 max |dp| (2.93s)  65 probe contexts x 256 next-byte probabilities, via file (load) and via bytes (from_seed_bytes); counts equal by exact cancellation
-PASS    serving.token_seed_probabilities_after_reload  measured 0 max |dp| tolerance <= 0 max |dp| (0.00s)  42 probe contexts, full next-token distributions; count and link digests, signature and link_signature equal
+PASS    serving.nsd_ternary_a8_logits_after_reload  measured 0 ulp tolerance <= 0 ulp (0.01s)  train 30 steps in TernaryA8, save_nsd, load_nsd (the nullseed_finetune/servefold path), 4 probe windows, every logit compared bitwise; vocab chars round-trip too
+PASS    serving.nsd_export_of_fp_model_is_lossless_or_refused  measured 0 max |dlogit| tolerance <= 0 max |dlogit| (0.01s)  save_nsd refused the Fp model (save_nsd: a Fp model would be ternarised and reload as a different model; use save_state, or save_nsd_ternarised to export the lossy ternary body); the explicit save_nsd_ternarised export still changes the logits by 2.104
+PASS    serving.trainer_state_roundtrip_logits  measured 0 ulp tolerance <= 0 ulp (0.01s)  NSS1 save_state -> load_state, same probe set
+PASS    serving.countlm_seed_probabilities_after_reload  measured 0 max |dp| tolerance <= 0 max |dp| (3.15s)  65 probe contexts x 256 next-byte probabilities, via file (load) and via bytes (from_seed_bytes); counts equal by exact cancellation
+PASS    serving.token_seed_probabilities_after_reload  measured 0 max |dp| tolerance <= 0 max |dp| (0.01s)  42 probe contexts, full next-token distributions; count and link digests, signature and link_signature equal
 PASS    serving.flm_artifact_roundtrip  measured 0 differing fields tolerance <= 0 differing fields (0.00s)  every field and the dequantised head wq() (the served matrix) compared bitwise after save -> load
-PASS    serving.foldlm_ledger_roundtrip  measured 0 differing f64 words tolerance <= 0 differing f64 words (0.00s)  FLL1 save -> load; ridge solve of the loaded ledger compared bitwise with the original's
+PASS    serving.foldlm_ledger_roundtrip  measured 0 differing f64 words tolerance <= 0 differing f64 words (0.00s)  FLL2 save -> load; ridge solve of the loaded ledger compared bitwise with the original's
 == fold
-PASS    fold.countlm_random_partition_merge_equivalence  measured 0 mismatching trials tolerance <= 0 mismatching trials (7.37s)  200 random partitions into 2..9 ranges (cut points random, 1 empty shards among them), shards folded with fold_range over the whole buffer, merged in random tree order; every trial's signature and exact cancellation (merged ⊖ single leaves no nonzero entry) compared with the single pass, the sorted-entry digest cross-checking the first two
+PASS    fold.countlm_random_partition_merge_equivalence  measured 0 mismatching trials tolerance <= 0 mismatching trials (7.58s)  200 random partitions into 2..9 ranges (cut points random, 1 empty shards among them), shards folded with fold_range over the whole buffer, merged in random tree order; every trial's signature and exact cancellation (merged ⊖ single leaves no nonzero entry) compared with the single pass, the sorted-entry digest cross-checking the first two
 PASS    fold.countlm_signature_merged_equals_single_pass  measured 0 mismatches tolerance <= 0 mismatches (0.00s)  4 shards, reverse order, via the Sum impl: signature (23990, 5855) vs single pass (23990, 5855)
 PASS    fold.countlm_exact_unfold  measured 0 mismatches tolerance <= 0 mismatches (0.08s)  40 random cuts: fold A, merge B, unfold B; exact count cancellation and the frozen reader's distributions on 100+ probe contexts equal to A alone
-PASS    fold.countlm_kill_and_resume_from_serialized_state  measured 0 mismatches tolerance <= 0 mismatches (4.90s)  6 runs over a 900-byte corpus (order 3) with two random kill points: fold_range, seed_bytes, drop, reload (bytes or file), continue from the byte cursor; final counts vs the single pass by exact cancellation
-PASS    fold.token_random_partition_merge_equivalence  measured 0 mismatching trials tolerance <= 0 mismatching trials (0.34s)  60 random partitions (2..8 ranges incl. empty), random merge tree; signature and link_signature every trial, sorted-entry digests and frozen-reader distributions on 29 probe contexts for the first 6
+PASS    fold.countlm_kill_and_resume_from_serialized_state  measured 0 mismatches tolerance <= 0 mismatches (5.68s)  6 runs over a 900-byte corpus (order 3) with two random kill points: fold_range, seed_bytes, drop, reload (bytes or file), continue from the byte cursor; final counts vs the single pass by exact cancellation
+PASS    fold.token_random_partition_merge_equivalence  measured 0 mismatching trials tolerance <= 0 mismatching trials (0.32s)  60 random partitions (2..8 ranges incl. empty), random merge tree; signature and link_signature every trial, sorted-entry digests and frozen-reader distributions on 29 probe contexts for the first 6
 PASS    fold.token_signature_merged_equals_single_pass  measured 0 mismatches tolerance <= 0 mismatches (0.00s)  4 shards merged in reverse order: signature (23990, 5855), link_signature (2024, 6688282709058876130) vs single pass (23990, 5855), (2024, 6688282709058876130)
 PASS    fold.token_exact_unfold  measured 0 mismatches tolerance <= 0 mismatches (0.07s)  12 random cuts: fold A, merge B, unfold B; nonzero-count digest, signature and frozen-reader distributions equal to A alone (links are not unfolded by design: the read is what must match)
-PASS    fold.token_kill_and_resume_streamed_fold  measured 0 mismatches tolerance <= 0 mismatches (0.18s)  12 streamed folds (chunk 97/997/1500 bytes) killed at two random byte offsets: seed_bytes, drop, from_seed_bytes, resume fold_stream at the byte cursor with the `order`-byte prefix; digests and signatures vs one uninterrupted stream and vs the in-memory single pass
+PASS    fold.token_kill_and_resume_streamed_fold  measured 0 mismatches tolerance <= 0 mismatches (0.17s)  12 streamed folds (chunk 97/997/1500 bytes) killed at two random byte offsets: seed_bytes, drop, from_seed_bytes, resume fold_stream at the byte cursor with the `order`-byte prefix; digests and signatures vs one uninterrupted stream and vs the in-memory single pass
 PASS    fold.foldtrainer_merge_order_free_exact_on_integer_data  measured 0 non-bit-exact trials tolerance <= 0 non-bit-exact trials (0.00s)  100 random partitions and merge trees of a 60-row small-integer problem; drag XᵀX, cross term XᵀY and count compared bit for bit with the single fold
 PASS    fold.foldtrainer_merge_order_on_real_data_within_f64_roundoff  measured 3.653e-16 max rel deviation tolerance <= 1.000e-14 max rel deviation (0.00s)  same 100 partitions on Gaussian data: f64 addition is not associative, so the merged moments differ from the single fold by round-off; max |dev| / max|entry|
 PASS    fold.foldtrainer_exact_unfold  measured 0 max rel deviation tolerance <= 0 max rel deviation (0.00s)  merge(A,B) then unfold(B rows) vs A alone on integer data: moments, count and the solved head's predictions bitwise
 NOT RUN fold.foldtrainer_serialization_and_kill_resume  FoldTrainer has no save/load or state setter: its moments are private and `merge` is the only way in, so a serialized fold state cannot be restored into it (only Clone). Order-free merge and unfold are verified above; the serialization round trip and kill-and-resume exist for CountLM, TokenCountLM and the foldlm Ledger, not for this trainer
-PASS    fold.foldlm_ledger_merge_order_free_exact_on_integer_features  measured 0 non-bit-exact trials tolerance <= 0 non-bit-exact trials (0.01s)  60 random partitions/merge trees of small-integer features (f32 gemm exact); ledger signature bitwise vs the single fold
-PASS    fold.foldlm_ledger_merge_order_on_real_features_solved_head  measured 2.364e-7 max rel deviation of W tolerance <= 1.000e-5 max rel deviation of W (0.01s)  60 random partitions of Gaussian features: ridge head W from the merged ledger vs from the single fold
-PASS    fold.foldlm_ledger_save_load_and_kill_resume  measured 0 non-bit-exact trials tolerance <= 0 non-bit-exact trials (0.00s)  20 random cuts: fold the prefix, save (FLL1), drop, load, fold the rest, merge; signature bitwise equal to the single fold (integer features)
-PASS    fold.controls_detect_a_dropped_or_doubled_shard  measured 4.000000 mutations detected (of 4) tolerance >= 4.000000 mutations detected (of 4) (0.00s)  CountLM shard dropped: detected; TokenCountLM shard dropped: detected; FoldTrainer rows doubled: detected; Ledger rows doubled: detected
+PASS    fold.foldlm_ledger_merge_order_free_exact_on_integer_features  measured 0 non-bit-exact trials tolerance <= 0 non-bit-exact trials (0.13s)  60 random partitions/merge trees of small-integer features (f32 gemm exact); ledger signature bitwise vs the single fold
+PASS    fold.foldlm_ledger_merge_order_on_real_features_solved_head  measured 2.364e-7 max rel deviation of W tolerance <= 1.000e-5 max rel deviation of W (0.08s)  60 random partitions of Gaussian features: ridge head W from the merged ledger vs from the single fold
+PASS    fold.foldlm_ledger_save_load_and_kill_resume  measured 0 non-bit-exact trials tolerance <= 0 non-bit-exact trials (0.00s)  20 random cuts: fold the prefix, save (FLL2), drop, load, fold the rest, merge; signature bitwise equal to the single fold (integer features)
+PASS    fold.controls_detect_a_dropped_or_doubled_shard  measured 4.000000 mutations detected (of 4) tolerance >= 4.000000 mutations detected (of 4) (0.01s)  CountLM shard dropped: detected; TokenCountLM shard dropped: detected; FoldTrainer rows doubled: detected; Ledger rows doubled: detected
 == samples
-PASS    samples.stream_resume_cursor_tiles_the_byte_range  measured 0 bytes repeated or skipped tolerance <= 0 bytes repeated or skipped (0.01s)  3 segments killed and reloaded at byte 5003 and 13001, chunk 997: 23 source reads logged, fold_stream reported 20000 bytes folded of 20000; reads tile [0, 20000) with no gap or overlap when the defect is 0
+PASS    samples.stream_resume_cursor_tiles_the_byte_range  measured 0 bytes repeated or skipped tolerance <= 0 bytes repeated or skipped (0.02s)  3 segments killed and reloaded at byte 5003 and 13001, chunk 997: 23 source reads logged, fold_stream reported 20000 bytes folded of 20000; reads tile [0, 20000) with no gap or overlap when the defect is 0
 PASS    samples.stream_resume_folds_every_position_exactly_once  measured 0 counts off tolerance <= 0 counts off (0.01s)  total count 79990 vs sum_i min(order, i) = 79990 over 20000 positions: an independent per-position count, not read from the reads log
 PASS    samples.accounting_detects_a_repeated_or_skipped_sample  measured 2.000000 controls detected (of 2) tolerance >= 2.000000 controls detected (of 2) (0.02s)  control: both instruments must flag a deliberately wrong cursor; resume cursor one byte early (a repeat): reads log flags it, total count flags it; resume cursor one byte late (a skip): reads log flags it, total count flags it
 PASS    samples.gradient_sampler_resumes_exactly_from_its_rng_state  measured 0 window ids that differ tolerance <= 0 window ids that differ (0.00s)  4000 window starts drawn straight vs 2000 + restore Rng.0 + 2000: identical iff the RNG state is carried
@@ -397,6 +435,6 @@ FAIL    samples.gradient_bytes_persists_a_resumable_cursor  measured 4.000000 ga
 == distributed
 NOT RUN distributed.multi_device_gradient_equivalence  needs more than one accelerator and an all-reduce path; this host has neither, and the crate has no distributed trainer to exercise
 NOT RUN distributed.allreduce_determinism_and_sharded_optimizer_state  same: no multi-device hardware here
-qualify: 58 PASS, 13 FAIL, 5 NOT RUN in 40.0s
+qualify: 81 PASS, 2 FAIL, 5 NOT RUN in 42.5s
 
 ```
