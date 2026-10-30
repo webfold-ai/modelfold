@@ -246,6 +246,9 @@ pub mod checkpoint;
 /// kernel builders — the device-side parallel of the hashtrinity Table. Sovereign dlopen Vulkan FFI.
 #[cfg(feature = "gpu")]
 pub mod gpu;
+/// The shared defence of the persisted formats against truncated and corrupted input: the trailing
+/// checksum the new format versions end in, and a bounds-checked reader for untrusted bytes.
+pub mod integrity;
 pub mod tracker;
 pub use crate::data::column::{Column, ColumnField};
 
