@@ -19,3 +19,4 @@
 [patches] train kept 15727 / test kept 6076 (test excluded for non-kept class: 36)
 [features] raw and untrained-ViT features computed (ViT params 187488)
 [mae] step 1000 mean masked MSE 0.98938 elapsed 30.4s
+[mae] step 2000 mean masked MSE 0.96681 elapsed 61.1s
