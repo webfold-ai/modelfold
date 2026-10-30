@@ -3,9 +3,9 @@
 
 use std::fmt;
 
-pub mod stac;
 pub mod cog;
 pub mod geotiff;
+pub mod stac;
 
 /// Error type shared by the io submodules.
 #[derive(Debug, Clone, PartialEq)]

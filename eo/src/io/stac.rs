@@ -193,7 +193,13 @@ mod tests {
         assert_eq!(sent["collections"][0], "sentinel-2-l2a");
         assert_eq!(sent["bbox"][0], 147.0);
         assert_eq!(sent["limit"], 3);
-        assert_eq!(sent["datetime"], "2024-06-01T00:00:00Z/2024-08-31T23:59:59Z");
-        assert_eq!(items.iter().map(|i| i.id.as_str()).collect::<Vec<_>>(), ["a", "b", "c"]);
+        assert_eq!(
+            sent["datetime"],
+            "2024-06-01T00:00:00Z/2024-08-31T23:59:59Z"
+        );
+        assert_eq!(
+            items.iter().map(|i| i.id.as_str()).collect::<Vec<_>>(),
+            ["a", "b", "c"]
+        );
     }
 }

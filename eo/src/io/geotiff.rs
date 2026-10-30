@@ -59,32 +59,45 @@ pub fn write_chip(path: &Path, chip: &Chip) -> Result<(), IoError> {
         let offset = dir.write_data(&hwc[..]).map_err(tiff_err)?;
         let byte_count = (hwc.len() * 4) as u64;
         if offset + byte_count > u32::MAX as u64 {
-            return Err(IoError::Shape("chip exceeds classic (32-bit offset) TIFF size"));
+            return Err(IoError::Shape(
+                "chip exceeds classic (32-bit offset) TIFF size",
+            ));
         }
 
         let bits = vec![32u16; nb];
         let sample_format = vec![3u16; nb]; // IEEEFP
         dir.write_tag(Tag::ImageWidth, w as u32).map_err(tiff_err)?;
-        dir.write_tag(Tag::ImageLength, h as u32).map_err(tiff_err)?;
-        dir.write_tag(Tag::BitsPerSample, &bits[..]).map_err(tiff_err)?;
+        dir.write_tag(Tag::ImageLength, h as u32)
+            .map_err(tiff_err)?;
+        dir.write_tag(Tag::BitsPerSample, &bits[..])
+            .map_err(tiff_err)?;
         dir.write_tag(Tag::Compression, 1u16).map_err(tiff_err)?; // none
-        // tiff 0.9 only decodes multi-sample images as RGB/RGBA (3 or 4 samples); a multi-sample
-        // BlackIsZero file is rejected by its colour-type check. So 3 and 4 bands are tagged RGB
-        // (plain sample storage, readable by GDAL and by this crate); 1 band is BlackIsZero.
+                                                                  // tiff 0.9 only decodes multi-sample images as RGB/RGBA (3 or 4 samples); a multi-sample
+                                                                  // BlackIsZero file is rejected by its colour-type check. So 3 and 4 bands are tagged RGB
+                                                                  // (plain sample storage, readable by GDAL and by this crate); 1 band is BlackIsZero.
         let photometric: u16 = if nb == 3 || nb == 4 { 2 } else { 1 };
-        dir.write_tag(Tag::PhotometricInterpretation, photometric).map_err(tiff_err)?;
-        dir.write_tag(Tag::StripOffsets, offset as u32).map_err(tiff_err)?;
-        dir.write_tag(Tag::SamplesPerPixel, nb as u16).map_err(tiff_err)?;
-        dir.write_tag(Tag::RowsPerStrip, h as u32).map_err(tiff_err)?;
-        dir.write_tag(Tag::StripByteCounts, byte_count as u32).map_err(tiff_err)?;
-        dir.write_tag(Tag::PlanarConfiguration, 1u16).map_err(tiff_err)?; // chunky
-        dir.write_tag(Tag::SampleFormat, &sample_format[..]).map_err(tiff_err)?;
+        dir.write_tag(Tag::PhotometricInterpretation, photometric)
+            .map_err(tiff_err)?;
+        dir.write_tag(Tag::StripOffsets, offset as u32)
+            .map_err(tiff_err)?;
+        dir.write_tag(Tag::SamplesPerPixel, nb as u16)
+            .map_err(tiff_err)?;
+        dir.write_tag(Tag::RowsPerStrip, h as u32)
+            .map_err(tiff_err)?;
+        dir.write_tag(Tag::StripByteCounts, byte_count as u32)
+            .map_err(tiff_err)?;
+        dir.write_tag(Tag::PlanarConfiguration, 1u16)
+            .map_err(tiff_err)?; // chunky
+        dir.write_tag(Tag::SampleFormat, &sample_format[..])
+            .map_err(tiff_err)?;
 
         let g = &chip.georef;
         let pixel_scale = [g.pixel_x, g.pixel_y, 0.0f64];
         let tiepoint = [0.0f64, 0.0, 0.0, g.origin_x, g.origin_y, 0.0];
-        dir.write_tag(Tag::ModelPixelScaleTag, &pixel_scale[..]).map_err(tiff_err)?;
-        dir.write_tag(Tag::ModelTiepointTag, &tiepoint[..]).map_err(tiff_err)?;
+        dir.write_tag(Tag::ModelPixelScaleTag, &pixel_scale[..])
+            .map_err(tiff_err)?;
+        dir.write_tag(Tag::ModelTiepointTag, &tiepoint[..])
+            .map_err(tiff_err)?;
 
         if let Some(epsg) = g.epsg {
             if epsg > u16::MAX as u32 {
@@ -92,12 +105,25 @@ pub fn write_chip(path: &Path, chip: &Chip) -> Result<(), IoError> {
             }
             // Header: version 1, key revision 1.0, 3 keys. Each key: id, location(0=inline), count, value.
             let keys: [u16; 16] = [
-                1, 1, 0, 3, //
-                GEOKEY_MODEL_TYPE, 0, 1, 1, // ModelTypeProjected
-                GEOKEY_RASTER_TYPE, 0, 1, 1, // RasterPixelIsArea
-                GEOKEY_PROJECTED_CS, 0, 1, epsg as u16,
+                1,
+                1,
+                0,
+                3, //
+                GEOKEY_MODEL_TYPE,
+                0,
+                1,
+                1, // ModelTypeProjected
+                GEOKEY_RASTER_TYPE,
+                0,
+                1,
+                1, // RasterPixelIsArea
+                GEOKEY_PROJECTED_CS,
+                0,
+                1,
+                epsg as u16,
             ];
-            dir.write_tag(Tag::GeoKeyDirectoryTag, &keys[..]).map_err(tiff_err)?;
+            dir.write_tag(Tag::GeoKeyDirectoryTag, &keys[..])
+                .map_err(tiff_err)?;
         }
 
         dir.finish().map_err(tiff_err)?;
@@ -138,7 +164,10 @@ mod tests {
         let file = File::open(&path).unwrap();
         let mut dec = Decoder::new(file).unwrap();
         assert_eq!(dec.dimensions().unwrap(), (w as u32, h as u32));
-        assert_eq!(dec.find_tag_unsigned::<u16>(Tag::SamplesPerPixel).unwrap(), Some(nb as u16));
+        assert_eq!(
+            dec.find_tag_unsigned::<u16>(Tag::SamplesPerPixel).unwrap(),
+            Some(nb as u16)
+        );
         let scale = dec.get_tag_f64_vec(Tag::ModelPixelScaleTag).unwrap();
         assert_eq!(&scale[..2], &[10.0, 10.0]);
         let tie = dec.get_tag_f64_vec(Tag::ModelTiepointTag).unwrap();
