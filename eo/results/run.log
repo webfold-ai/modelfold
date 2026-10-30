@@ -6,3 +6,15 @@
 [worldcover] S45E144: window 3078x1557 px at (13444,0), georef verified, 1.22s
 [worldcover] S42E144: window 3078x750 px at (13444,35250), georef verified, 1.36s
 [train] candidates 256, failed S2 QC 1, kept chips 255, patches total 16320, valid 15727 (nodata 0, share<0.6 593); 19.0s
+[s2] test: read 1280x1280 px x 4 bands + SCL in 10.8s (EPSG 32755, origin 544780.0,5355240.0)
+[worldcover] S45E147: window 1918x850 px at (6459,0), georef verified, 1.23s
+[worldcover] S42E147: window 1918x592 px at (6459,35408), georef verified, 1.10s
+[test] candidates 100, failed S2 QC 0, kept chips 100, patches total 6400, valid 6112 (nodata 0, share<0.6 288); 13.7s
+[classes] kept 5: [10, 30, 60, 80, 90]
+[classes]   10 Tree cover         train 7263 test 3778 mean red    68.6 nir  1716.0
+[classes]   30 Grassland          train 992 test 2280 mean red   135.5 nir  1688.4
+[classes]   60 Bare / sparse      train 147 test 0 mean red  3017.1 nir  3897.2
+[classes]   80 Permanent water    train 7270 test 18 mean red    59.1 nir    51.2
+[classes]   90 Herbaceous wetland train 55 test 0 mean red    97.4 nir  1791.6
+[patches] train kept 15727 / test kept 6076 (test excluded for non-kept class: 36)
+[features] raw and untrained-ViT features computed (ViT params 187488)
