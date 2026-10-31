@@ -17,6 +17,10 @@
 //! All six read the same tally differently. The [`PlantSurface`] struct holds the shared state;
 //! each capability is a method on it.
 
+// Documentation backlog: this module predates the crate-wide `missing_docs` lint (Cargo.toml
+// [lints.rust]). Scoped to the module rather than silenced crate-wide; document new public items.
+#![allow(missing_docs)]
+
 use crate::cast::model::CastFold;
 use crate::cast::quantize::Quantizer;
 use crate::cast::series::Window;

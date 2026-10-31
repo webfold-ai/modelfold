@@ -23,13 +23,11 @@
 //!      expectedly poor under Coding::Delta (error accumulates over rollout — a known,
 //!      disclosed property cast/mod.rs already warns about).
 
-use std::time::Instant;
-
 use modelfold::cast::model::{CastFold, Sampling};
 use modelfold::cast::quantize::Quantizer;
 use modelfold::cast::series::{read_column_strings, Csv, Window};
 use modelfold::cast::Coding;
-use modelfold::plant::sensor::{self, PlantMixture, PlantSeed};
+use modelfold::plant::sensor::{self, PlantMixture};
 
 const SENSOR_COLS: [&str; 5] = [
     "Air temperature [K]",
@@ -263,10 +261,10 @@ fn main() {
         mean: true,
     };
 
-    for &(name, c, lb) in &types_data {
+    for &(name, c, _lb) in &types_data {
         let tl = (c[0].len() as f64 * train_frac) as usize;
         let train: Vec<Vec<f64>> = c.iter().map(|col| col[..tl].to_vec()).collect();
-        let test: Vec<Vec<f64>> = c.iter().map(|col| col[tl..].to_vec()).collect();
+        let _test: Vec<Vec<f64>> = c.iter().map(|col| col[tl..].to_vec()).collect();
         let tn = train[0].len();
         let norm_train = w.apply(&train);
 

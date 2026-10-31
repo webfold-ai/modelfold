@@ -27,6 +27,10 @@
 //! crate previously left open (sealing was unconditional; `contract.rs`'s own doc already declares
 //! "there is no force flag," but nothing enforced that at the actual emit boundary until now).
 
+// Documentation backlog: this module predates the crate-wide `missing_docs` lint (Cargo.toml
+// [lints.rust]). Scoped to the module rather than silenced crate-wide; document new public items.
+#![allow(missing_docs)]
+
 use crate::auto::contract::Verdict;
 use crate::auto::{AutoUnit, DistillError};
 use hashtrinity::crypto::to_hex;

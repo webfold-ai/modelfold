@@ -48,6 +48,10 @@
 //!   - id: house_price
 //! ```
 
+// Documentation backlog: this module predates the crate-wide `missing_docs` lint (Cargo.toml
+// [lints.rust]). Scoped to the module rather than silenced crate-wide; document new public items.
+#![allow(missing_docs)]
+
 use crate::boost::{
     apply_quantile_edges, bin_dataset_parallel, fit_quantile_edges, train_gbm, GbmModel, Loss,
 };

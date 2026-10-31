@@ -40,7 +40,7 @@ impl Service {
         let n_rows = stamps.len();
         add_context_stamps(&mut stamps, &cols, target_idx, n_rows);
         let genome = FoldGenome::seed();
-        let action_ids: Vec<String> = Vec::new(); // full action system lives in bedrock
+        let _action_ids: Vec<String> = Vec::new(); // full action system lives in bedrock
         Service {
             task,
             header,

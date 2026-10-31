@@ -3,6 +3,9 @@
 //! the model sees degradation SHAPE, not absolute sensor LEVEL (engine 1 vs engine 90
 //! sit at different levels; only the shape transfers). RevIN on the sensor window.
 
+// Exploratory program: constants, helper fns and record fields kept from earlier variants of the experiment are not all exercised. Scoped to this file, not crate-wide.
+#![allow(dead_code)]
+
 use modelfold::FoldTrainer;
 use std::fs::File;
 use std::io::{BufRead, BufReader};

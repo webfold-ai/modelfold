@@ -7,7 +7,6 @@
 //! row-padded blocks (2.125 bits/weight), writes the fixed-order `.nht`. Big matrices q2_0; tiny
 //! params raw BF16.
 
-use modelfold::arch::nht::core;
 use modelfold::data::safetensors::Checkpoint;
 use std::io::Write;
 use std::time::Instant;

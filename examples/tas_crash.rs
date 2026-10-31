@@ -47,7 +47,7 @@ fn main() {
     };
 
     let phases: Vec<usize> = (0..n).map(|t| t % period).collect();
-    let train_phases = &phases[..train_n];
+    let _train_phases = &phases[..train_n];
 
     let mut best_hl = 14.0_f64;
     let mut best_mae = f64::INFINITY;

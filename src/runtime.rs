@@ -4,6 +4,10 @@
 //! split across separate names. Each is now an inline submodule:
 //! `crate::runtime::<name>`. Same items, same tests, one file.
 
+// Documentation backlog: this module predates the crate-wide `missing_docs` lint (Cargo.toml
+// [lints.rust]). Scoped to the module rather than silenced crate-wide; document new public items.
+#![allow(missing_docs)]
+
 pub mod registry {
     //! `registry` — the model lifecycle manager: one config-driven dispatcher over every fold face
     //! this crate has a fold/read-shaped primitive for. Register a model by ID — either imperatively
@@ -63,7 +67,7 @@ pub mod registry {
     use crate::foldtrain::{CpuBackend, FoldTrainer, LinearHead};
     use crate::runtime::action::ActionModel;
     use crate::train::foldjepa::{FoldJepa, FoldJepaReader};
-    use hashtrinity::codec::syntax::{parse_surface, AsTerm, Surface};
+    use hashtrinity::codec::syntax::{parse_surface, Surface};
     use hashtrinity::{Table, Term};
 
     /// A tabular model spec: which ObjectType, which properties are features,
@@ -128,7 +132,7 @@ pub mod registry {
     enum TrainedModel {
         Placeholder(ModelSpec),
         Tabular(ModelSpec, LinearHead),
-        Sequence(usize, CountLM),
+        Sequence(#[allow(dead_code)] usize, CountLM),
         TokenSequencePending(usize, usize), // order, vocab
         TokenSequence(usize, usize, TokenCountLM),
         TimeSeriesPending(usize),
@@ -1747,6 +1751,7 @@ pub mod finder {
         pos: Vec<u32>,    // rows*g: stored end-position+1 of an indexed context (0 = empty lane)
         tag: Vec<u8>,     // rows*g: 7-bit disambiguation tag (0x80 = empty), the RowFinder tag row
         head: Vec<u8>,    // per-row circular write cursor (the FIFO lane)
+        #[allow(dead_code)] // stored at construction; the lookup paths read `rows`/`g` instead
         row_bits: u32,
         rows: usize,
         g: usize,       // lanes per row (RowFinder G=16; the derived recall knob)
@@ -4857,7 +4862,7 @@ pub mod semantic {
                 flat.bind(&flat.key_of(&hs), pos);
             }
             let q = flat.key_of(&h(11, dim));
-            let mut order = |s: &mut SemStore, r: Route| -> Vec<u32> {
+            let order = |s: &mut SemStore, r: Route| -> Vec<u32> {
                 s.route = r;
                 s.top_k(&q, 3).into_iter().map(|(_, p)| p).collect()
             };
@@ -5060,7 +5065,7 @@ pub mod semantic {
         #[test]
         fn the_cross_pairing_beats_a_content_only_distractor_where_no_single_frame_arm_can() {
             let dim = 48;
-            let mut v = |i: usize, w: f64, j: usize, u: f64| -> Vec<f64> {
+            let v = |i: usize, w: f64, j: usize, u: f64| -> Vec<f64> {
                 let mut x = vec![0.0f64; dim];
                 x[i] = w;
                 x[j] = u;
@@ -6007,7 +6012,7 @@ pub mod market {
         pub fn fold_range(&mut self, cols: &[Vec<f64>], lo: usize, hi: usize) {
             match self {
                 ForecastHead::Cast {
-                    q,
+                    q: _,
                     fold,
                     cache,
                     reader,
@@ -6144,7 +6149,7 @@ pub mod market {
                 }
                 ForecastHead::Ridge {
                     fold,
-                    close_idx,
+                    close_idx: _,
                     horizon,
                     nglob,
                     read,
@@ -6173,28 +6178,12 @@ pub mod market {
             }
         }
 
-        fn normalized(&self, cols: &[Vec<f64>]) -> Vec<Vec<f64>> {
-            match self {
-                ForecastHead::Cast { window, .. } => window.apply(cols),
-                _ => cols.to_vec(),
-            }
-        }
-
         fn close_idx(&self) -> usize {
             match self {
                 ForecastHead::Cast { close_idx, .. } => *close_idx,
                 ForecastHead::Direct { close_idx, .. } => *close_idx,
                 ForecastHead::Ridge { close_idx, .. } => *close_idx,
             }
-        }
-    }
-
-    /// The normalized columns a cast head reads — a free function so the `&self` borrow ends before
-    /// the mutable pattern borrows `q`/`fold`.
-    fn self_norm(self_: &ForecastHead, cols: &[Vec<f64>]) -> Vec<Vec<f64>> {
-        match self_ {
-            ForecastHead::Cast { window, .. } => window.apply(cols),
-            _ => cols.to_vec(),
         }
     }
 
@@ -6752,7 +6741,7 @@ pub mod market {
         }
 
         /// Whether the ρ² gate licenses this strategy right now (returns true for `Gate::None`).
-        pub fn gate_active(&self, f: &FeatureFold) -> bool {
+        pub fn gate_active(&self, _f: &FeatureFold) -> bool {
             match self.gate {
                 Gate::None => true,
                 Gate::Rho2 { .. } => true, // evaluated over the series once, outside the fold
@@ -7669,7 +7658,7 @@ pub mod market {
         pub fn run_all(bars: &[Bar]) -> usize {
             let rets = log_returns(bars);
             let mut fails = 0;
-            let mut report = |name: &str, ok: bool, detail: String, fails: &mut usize| {
+            let report = |name: &str, ok: bool, detail: String, fails: &mut usize| {
                 if ok {
                     println!("  [ok] {name}");
                 } else {

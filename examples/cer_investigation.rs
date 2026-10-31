@@ -8,8 +8,10 @@
 //!
 //!   cargo run --release --example cer_investigation
 
+// Exploratory program: constants, helper fns and record fields kept from earlier variants of the experiment are not all exercised. Scoped to this file, not crate-wide.
+#![allow(dead_code)]
+
 use modelfold::{CountLM, FoldAdapter};
-use std::time::Instant;
 
 const VOCAB_CHARS: &str = " a-z0-9'\\-.,?!:";
 
@@ -230,7 +232,7 @@ fn main() {
     for transcript in english.chunks(50) {
         fa.fold(&transcript.iter().map(|&b| b as u32).collect::<Vec<u32>>());
     }
-    let d = fa.discounts();
+    let _d = fa.discounts();
 
     // Simulate vision noise: for each char, the vision system gets it right 60% of the time
     let mut base_correct = 0;

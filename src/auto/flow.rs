@@ -33,6 +33,10 @@
 //! first of the next would manufacture structure across a boundary where none exists — the human
 //! spoke in between, which is precisely where the agent's context resets.
 
+// Documentation backlog: this module predates the crate-wide `missing_docs` lint (Cargo.toml
+// [lints.rust]). Scoped to the module rather than silenced crate-wide; document new public items.
+#![allow(missing_docs)]
+
 use hashtrinity::Table;
 
 /// The `n` in n-gram, as a conditioning depth.

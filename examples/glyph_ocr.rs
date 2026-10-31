@@ -16,6 +16,9 @@
 //! codepoint per cell, `O(order)` per glyph. This is the codebook-select (NB) face: the glyph is a
 //! coordinate, the table maps it to a symbol.
 
+// Exploratory program: constants, helper fns and record fields kept from earlier variants of the experiment are not all exercised. Scoped to this file, not crate-wide.
+#![allow(dead_code)]
+
 use modelfold::{FoldNet, TokenCountLM};
 use rayon::prelude::*;
 use std::time::Instant;
@@ -130,7 +133,7 @@ struct Gray {
 }
 fn load_gray(path: &str) -> Result<Gray, String> {
     let b = std::fs::read(path).map_err(|e| format!("{path}: {e}"))?;
-    let img = transcode::decode_image(&b)?;
+    let img = transcode::preview::decode_image(&b)?;
     let (w, h) = (img.width as usize, img.height as usize);
     let px = (0..w * h)
         .map(|i| {

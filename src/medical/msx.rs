@@ -251,7 +251,7 @@ pub fn hand_features_10(px: &[u8]) -> [f32; F_SLICE] {
     let variance = (sum2 / n - mean * mean).max(1e-18);
     let sd = variance.sqrt().max(1e-9);
     let skew = if sd > 1e-12 {
-        ((sum3 / n - 3.0 * mean * variance - mean.powi(3)) / (sd * sd * sd))
+        (sum3 / n - 3.0 * mean * variance - mean.powi(3)) / (sd * sd * sd)
     } else {
         0.0
     };

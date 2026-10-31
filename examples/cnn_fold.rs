@@ -5,6 +5,9 @@
 //!
 //!   cargo run -p modelfold --release --example cnn_fold [--lines N] [--hid H] [--lam L]
 
+// Exploratory program: constants, helper fns and record fields kept from earlier variants of the experiment are not all exercised. Scoped to this file, not crate-wide.
+#![allow(dead_code)]
+
 use modelfold::FoldNet;
 use std::time::Instant;
 

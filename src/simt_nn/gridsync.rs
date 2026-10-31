@@ -27,6 +27,10 @@
 //! A run that trips the cap is reported as INVALID rather than as a fast barrier, because a
 //! barrier that gave up is not a barrier that was cheap.
 
+// Documentation backlog: this module predates the crate-wide `missing_docs` lint (Cargo.toml
+// [lints.rust]). Scoped to the module rather than silenced crate-wide; document new public items.
+#![allow(missing_docs)]
+
 use super::*;
 
 const OP_ATOMIC_LOAD: u32 = 227;

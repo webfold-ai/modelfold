@@ -35,6 +35,10 @@
 //! this exact pipeline on real LibriSpeech. v0 ships the recognizer shape so the
 //! agent surface compiles; v1 wires the head the AsrFold example already measures.
 
+// Documentation backlog: this module predates the crate-wide `missing_docs` lint (Cargo.toml
+// [lints.rust]). Scoped to the module rather than silenced crate-wide; document new public items.
+#![allow(missing_docs)]
+
 use super::ctc_greedy_collapse;
 use super::frontend::{MelConfig, MelFrontend};
 use super::media::{AudioBuffer, AudioView, AudioViewError, TimeSpan};
@@ -189,7 +193,7 @@ mod tests {
     // SYNTHETIC (VERF-6): wiring checks with closure-stub reads on synthetic tones, not WER
     // results. The fold-trained ridge head (v1) is the rung that earns a real-data WER gate.
     use super::*;
-    use crate::audio::media::{AudioBuffer, AudioView as _};
+    use crate::audio::media::AudioBuffer;
 
     fn silence(duration_s: f32, sr: u32) -> AudioBuffer {
         let n = (duration_s * sr as f32) as usize;

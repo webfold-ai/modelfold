@@ -42,6 +42,10 @@
 //! and guaranteed regardless: [`PreferenceVerdict::Certain`]'s `prefer_a`/`reward_gap` sign
 //! agreement (by construction) and `judge`'s determinism.
 
+// Documentation backlog: this module predates the crate-wide `missing_docs` lint (Cargo.toml
+// [lints.rust]). Scoped to the module rather than silenced crate-wide; document new public items.
+#![allow(missing_docs)]
+
 use crate::auto::dual::{ConsensusVerdict, DualEngine};
 use crate::auto::{DistillConfig, DistillError, Witness};
 

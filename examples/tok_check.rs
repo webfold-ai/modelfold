@@ -1,3 +1,4 @@
+//! Encode a text file with a `Tokenizer` loaded from a tokenizer file (args: tokenizer, text).
 use modelfold::tokenizer::Tokenizer;
 fn main() {
     let args: Vec<String> = std::env::args().collect();

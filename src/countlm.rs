@@ -23,6 +23,8 @@
 //! let _next = r.generate(b"the ", 32);    // the spinor loop, O(order)/byte
 //! ```
 
+#[cfg(feature = "codec")]
+use crate::integrity::Integrity;
 use hashtrinity::Table;
 
 /// The flat count state: `(order, packed-context, byte) → occurrence count`. The suffix filtration
@@ -355,8 +357,21 @@ impl CountLM {
 
     /// The `.seed` bytes — exactly what [`CountLM::save`] writes, built in memory and never
     /// touching the disk. Split out so the model's own code length is measurable in a search loop.
+    /// Layout: `HTCK2` magic, the codec stream of the payload (see [`CountLM::save`]), then an FNV-1a 64
+    /// trailer of every preceding byte ([`crate::integrity`]); [`CountLM::from_seed_bytes`] verifies it
+    /// before it decompresses anything. Files written before the trailer existed are the bare codec stream
+    /// and still load, reported as [`Integrity::Unchecked`].
     #[cfg(feature = "codec")]
     pub fn seed_bytes(&self) -> Vec<u8> {
+        let mut out = SEED_MAGIC.to_vec();
+        out.extend_from_slice(&hashtrinity::codec::compress(&self.seed_payload()));
+        crate::integrity::seal(&mut out);
+        out
+    }
+
+    /// The uncompressed `HTCLM01` payload that both the stored `.seed` and [`CountLM::seed_len`] are built from.
+    #[cfg(feature = "codec")]
+    fn seed_payload(&self) -> Vec<u8> {
         let mut payload = Vec::new();
         payload.extend_from_slice(b"HTCLM01");
         payload.push(self.order as u8);
@@ -373,7 +388,7 @@ impl CountLM {
             payload.extend_from_slice(&b.to_le_bytes());
             payload.extend_from_slice(&c.to_le_bytes());
         }
-        hashtrinity::codec::compress(&payload)
+        payload
     }
 
     /// The model's **true code length**: the compressed `.seed` size in bytes. This is the exact
@@ -382,13 +397,21 @@ impl CountLM {
     /// the inner-loop one.
     #[cfg(feature = "codec")]
     pub fn seed_len(&self) -> usize {
-        self.seed_bytes().len()
+        // magic + codec stream + trailer: the length of the file `save` writes (`train::evolve` prices on it)
+        SEED_MAGIC.len() + hashtrinity::codec::compress(&self.seed_payload()).len() + 8
     }
 
     /// Load a `.seed` written by [`CountLM::save`] (decompress the collapse, replay the counts).
     #[cfg(feature = "codec")]
     pub fn load(path: &str) -> std::io::Result<CountLM> {
         CountLM::from_seed_bytes(&std::fs::read(path)?)
+    }
+
+    /// [`CountLM::load`] that also reports whether the bytes were verified against a trailer
+    /// ([`Integrity::Verified`]) or came from an old file that has none ([`Integrity::Unchecked`]).
+    #[cfg(feature = "codec")]
+    pub fn load_checked(path: &str) -> std::io::Result<(CountLM, Integrity)> {
+        CountLM::from_seed_bytes_checked(&std::fs::read(path)?)
     }
 
     /// The inverse of [`CountLM::seed_bytes`] — parse a `.seed` already in memory.
@@ -399,24 +422,26 @@ impl CountLM {
     /// has the bytes and no path to give.
     #[cfg(feature = "codec")]
     pub fn from_seed_bytes(bytes: &[u8]) -> std::io::Result<CountLM> {
-        let err = |m: &str| std::io::Error::new(std::io::ErrorKind::InvalidData, m.to_string());
-        let payload = hashtrinity::codec::decompress(bytes);
-        if payload.len() < 16 || &payload[..7] != b"HTCLM01" {
-            return Err(err("bad magic (not a HTCLM01 .seed)"));
-        }
-        let order = payload[7] as usize;
-        let n = u64::from_le_bytes(payload[8..16].try_into().unwrap()) as usize;
-        let mut lm = CountLM::with_capacity(order, n);
-        let mut off = 16;
-        for _ in 0..n {
-            let o = payload[off];
-            let p = u64::from_le_bytes(payload[off + 1..off + 9].try_into().unwrap());
-            let b = u16::from_le_bytes(payload[off + 9..off + 11].try_into().unwrap());
-            let c = i64::from_le_bytes(payload[off + 11..off + 19].try_into().unwrap());
-            lm.flat.add((o, p, b), c);
-            off += 19;
-        }
-        Ok(lm)
+        CountLM::from_seed_bytes_checked(bytes).map(|(lm, _)| lm)
+    }
+
+    /// [`CountLM::from_seed_bytes`] plus the [`Integrity`] verdict. Never panics and never allocates more
+    /// than the input backs, whatever the input: a new-format (`HTCK2`) seed has its trailer checked BEFORE
+    /// the codec runs, so a damaged one is an `Err` and the decoder never sees it. An old seed (the bare codec
+    /// stream) cannot be verified; its declared length is bounded, a decoder panic is caught and reported, and
+    /// the payload's entry count is checked against the bytes present before anything is sized from it.
+    /// The codec's own inner allocations on a damaged OLD stream are not bounded here (they live in
+    /// `hashtrinity`), which is the reason new seeds carry the trailer.
+    #[cfg(feature = "codec")]
+    pub fn from_seed_bytes_checked(bytes: &[u8]) -> std::io::Result<(CountLM, Integrity)> {
+        use crate::integrity::{invalid, unseal};
+        let (payload, how) = if bytes.starts_with(SEED_MAGIC) {
+            let body = unseal(bytes, "HTCK2 .seed").map_err(invalid)?;
+            (decode_seed(&body[SEED_MAGIC.len()..])?, Integrity::Verified)
+        } else {
+            (decode_seed(bytes)?, Integrity::Unchecked)
+        };
+        Ok((parse_seed_payload(&payload).map_err(invalid)?, how))
     }
 
     /// [`CountLM::reader`] that consumes the model: the count table is dropped BEFORE the two lanes are
@@ -595,14 +620,6 @@ impl CountLM {
             canon: self.canon,
         }
     }
-}
-
-/// Modified-KN discounts from the count-of-counts (Chen–Goodman) — no tuned constant.
-///
-/// Delegates to [`kn_discounts_cg`] under the process-wide `CASTFOLD_KN_CLAMP_FIX` switch, which
-/// is **off** by default. See that function for the derivation and for what the switch changes.
-fn kn_discounts(n1: u64, n2: u64, n3: u64, n4: u64) -> (f64, f64, f64) {
-    kn_discounts_cg(n1, n2, n3, n4, kn_clamp_fix())
 }
 
 /// `CASTFOLD_KN_CLAMP_FIX=1` ⇒ the lower-order discount fallback of [`kn_discounts_cg`].
@@ -892,6 +909,24 @@ impl Reader {
         bits / (bytes.len() - 1).max(1) as f64
     }
 
+    /// `P(byte | ctx)`, normalized and floored exactly as [`Reader::bits_per_byte`] does (a NaN read stays NaN).
+    /// Read-only: the per-byte probability behind `bits_per_byte`, for dumps that mix models offline.
+    pub fn p_true(&self, ctx: &[u8], byte: u8) -> f64 {
+        let p = self.dist(ctx);
+        let s: f64 = floor_keep_nan(p.iter().sum::<f64>(), 1e-30);
+        floor_keep_nan(p[byte as usize] / s, 1e-30)
+    }
+
+    /// The probability of the TRUE byte at every position `bytes[1..]` (the positions
+    /// [`Reader::bits_per_byte`] scores, each with at most `order` bytes of context from `bytes` itself, never from
+    /// before `bytes[0]`): entry `i - 1` is `P(bytes[i] | bytes[i-order..i])`, so `-mean(log2)` of the result is
+    /// `bits_per_byte(bytes)` up to the order of summation.
+    pub fn p_true_all(&self, bytes: &[u8]) -> Vec<f64> {
+        (1..bytes.len())
+            .map(|i| self.p_true(&bytes[i.saturating_sub(self.order)..i], bytes[i]))
+            .collect()
+    }
+
     /// Greedy generation from `seed` for `n` bytes — the spinor loop, O(order) per byte, no KV.
     pub fn generate(&self, seed: &[u8], n: usize) -> Vec<u8> {
         let mut out = seed.to_vec();
@@ -1150,6 +1185,113 @@ pub fn resonance_canon(corpus: &[u8], k: usize) -> [u8; 256] {
         }
     }
     g
+}
+
+/// Magic of the sealed `.seed`: `HTCK2`, then the codec stream, then the FNV-1a 64 trailer. An old bare codec
+/// stream opens with its face tag (0, 1 or 2), never `H` = 0x48, so a new file is never mistaken for an old one.
+#[cfg(feature = "codec")]
+const SEED_MAGIC: &[u8] = b"HTCK2";
+
+/// The decompressed length a codec stream declares, read off its header WITHOUT decoding it: the stream is
+/// `[face tag][body]`, a `lz`/`hybrid` body (tags 1, 2) opens with its length as an LEB128 varint, and a `cm`
+/// body (tag 0) is `[chunk count][chunk lengths][chunks]` with each chunk opening with its own length. `None`
+/// for anything else, so a codec whose framing changes fails closed (the old-seed tests catch that at once).
+#[cfg(feature = "codec")]
+fn declared_len(stream: &[u8]) -> Option<u64> {
+    fn varint(b: &[u8], p: &mut usize) -> Option<u64> {
+        let mut v = 0u64;
+        for i in 0..10 {
+            let x = *b.get(*p)?;
+            *p += 1;
+            v |= u64::from(x & 0x7f) << (7 * i);
+            if x & 0x80 == 0 {
+                return Some(v);
+            }
+        }
+        None
+    }
+    let (&face, body) = stream.split_first()?;
+    let mut p = 0usize;
+    match face {
+        1 | 2 => varint(body, &mut p),
+        0 => {
+            let nch = varint(body, &mut p)?;
+            if nch == 0 || nch > 4096 {
+                return None;
+            }
+            let lens = (0..nch)
+                .map(|_| varint(body, &mut p))
+                .collect::<Option<Vec<u64>>>()?;
+            let mut total = 0u64;
+            for l in lens {
+                let end = p.checked_add(usize::try_from(l).ok()?)?;
+                let mut q = 0usize;
+                total = total.checked_add(varint(body.get(p..end)?, &mut q)?)?;
+                p = end;
+            }
+            Some(total)
+        }
+        _ => None,
+    }
+}
+
+/// Run the codec on `stream`, bounding what it may allocate and turning a decoder panic into an `Err`. The
+/// decompressed length the stream declares ([`declared_len`]) is checked first and refused when implausible
+/// (below one header, or beyond 256x the compressed size plus 64 KiB of slack).
+#[cfg(feature = "codec")]
+fn decode_seed(stream: &[u8]) -> std::io::Result<Vec<u8>> {
+    let bad = |m: &str| std::io::Error::new(std::io::ErrorKind::InvalidData, m.to_string());
+    let cap = (stream.len() as u64)
+        .saturating_mul(256)
+        .saturating_add(1 << 16);
+    match declared_len(stream) {
+        Some(n) if (16..=cap).contains(&n) => {}
+        _ => {
+            return Err(bad(
+                "bad .seed: implausible declared length (not a codec stream)",
+            ))
+        }
+    }
+    std::panic::catch_unwind(|| hashtrinity::codec::decompress(stream))
+        .map_err(|_| bad("bad .seed: the codec stream is corrupt"))
+}
+
+/// Parse a decompressed `HTCLM01` payload: magic, `order` (1..=64), the entry count, then exactly
+/// `count` x 19-byte `(order, packed-ctx, byte, count)` entries. The count is checked against the bytes
+/// present BEFORE the table is sized from it, and every entry's order and byte label are range-checked.
+#[cfg(feature = "codec")]
+fn parse_seed_payload(payload: &[u8]) -> Result<CountLM, String> {
+    use crate::integrity::{span, Rd};
+    let mut r = Rd::new(payload);
+    if r.take(7, "magic")? != b"HTCLM01" {
+        return Err("bad magic (not a HTCLM01 .seed)".into());
+    }
+    let order = r.u8("order")? as usize;
+    if !(1..=64).contains(&order) {
+        return Err(format!("order {order} outside 1..=64"));
+    }
+    let count = r.u64("entry count")?;
+    if span(count, 19, "entry count")? != r.remaining() {
+        return Err(format!(
+            "entry count {count} x 19 bytes does not match the {} payload bytes present",
+            r.remaining()
+        ));
+    }
+    let n = count as usize;
+    let mut lm = CountLM::with_capacity(order, n);
+    for _ in 0..n {
+        let o = r.u8("entry order")?;
+        let p = r.u64("entry context")?;
+        let b = u16::from_le_bytes(r.take(2, "entry byte")?.try_into().unwrap());
+        let c = i64::from_le_bytes(r.take(8, "entry count")?.try_into().unwrap());
+        if o == 0 || usize::from(o) > order || b > 255 {
+            return Err(format!(
+                "entry (order {o}, byte {b}) outside the model's order {order} / byte range"
+            ));
+        }
+        lm.flat.add((o, p, b), c);
+    }
+    Ok(lm)
 }
 
 #[cfg(test)]
@@ -2045,5 +2187,131 @@ mod tests {
             0.0,
             "same read"
         );
+    }
+
+    /// `p_true_all` is the probability behind `bits_per_byte`: its `-mean(log2)` agrees, every entry is in (0, 1],
+    /// and for a fixed context the true-byte probability sums to 1 over the 256 bytes.
+    #[test]
+    fn p_true_matches_bits_per_byte_and_normalizes() {
+        let train: &[u8] =
+            b"the cat sat on the mat; a rose is a rose. the cat sat again, and the mat stayed.";
+        let held: &[u8] = b"the rose sat on a mat; quixotic zebras.";
+        for order in [3usize, 6] {
+            let mut lm = CountLM::new(order);
+            lm.fold(train);
+            let r = lm.reader();
+            let p = r.p_true_all(held);
+            assert_eq!(p.len(), held.len() - 1);
+            assert!(
+                p.iter().all(|&x| x > 0.0 && x <= 1.0),
+                "p_true must be in (0, 1]"
+            );
+            let bits = -p.iter().map(|x| x.log2()).sum::<f64>() / p.len() as f64;
+            assert!(
+                (bits - r.bits_per_byte(held)).abs() < 1e-12,
+                "{bits} vs {}",
+                r.bits_per_byte(held)
+            );
+            let ctx = &held[..order];
+            let total: f64 = (0..=255u8).map(|b| r.p_true(ctx, b)).sum();
+            assert!((total - 1.0).abs() < 1e-9, "sums to {total}");
+        }
+    }
+
+    /// A small trained byte model for the `.seed` hardening tests.
+    #[cfg(feature = "codec")]
+    fn seed_model() -> CountLM {
+        let mut m = CountLM::new(3);
+        m.fold(b"abracadabra the cat sat on the mat, the cat sat; abracadabra again");
+        m
+    }
+
+    /// Whether two models hold identical counts (the group inverse cancels every key).
+    #[cfg(feature = "codec")]
+    fn same_counts(a: &CountLM, b: &CountLM) -> bool {
+        let mut d = a.clone();
+        d.unfold(b);
+        d.signature() == (0, 0) && a.signature() == b.signature() && a.order() == b.order()
+    }
+
+    /// A new `.seed` round-trips as `Verified`; cut at every offset it is an `Err` and never a panic; and a
+    /// flipped byte anywhere in it (magic, codec stream or trailer) is an `Err`, never a different model.
+    #[cfg(feature = "codec")]
+    #[test]
+    fn seed_truncation_and_flips_are_errors() {
+        let m = seed_model();
+        let b = m.seed_bytes();
+        assert!(b.starts_with(SEED_MAGIC));
+        let (back, how) = CountLM::from_seed_bytes_checked(&b).unwrap();
+        assert_eq!(how, Integrity::Verified);
+        assert!(same_counts(&m, &back));
+        for cut in 0..b.len() {
+            let r = std::panic::catch_unwind(|| CountLM::from_seed_bytes(&b[..cut]).is_err());
+            assert_eq!(
+                r.ok(),
+                Some(true),
+                "truncation at {cut} must be an Err, not a panic"
+            );
+        }
+        for i in 0..b.len() {
+            for bit in [0x01u8, 0x80] {
+                let mut bad = b.clone();
+                bad[i] ^= bit;
+                let r = std::panic::catch_unwind(|| CountLM::from_seed_bytes(&bad).is_err());
+                assert_eq!(
+                    r.ok(),
+                    Some(true),
+                    "flip of bit {bit:#x} at {i} must be an Err"
+                );
+            }
+        }
+    }
+
+    /// An old `.seed` (the bare codec stream, no trailer) loads exactly as before and says it is unchecked;
+    /// cut at every offset it never panics (a cut that leaves a decodable stream is an `Err` on the payload
+    /// length, or loads a model, but it cannot panic or over-allocate).
+    #[cfg(feature = "codec")]
+    #[test]
+    fn old_seed_loads_unchecked_and_truncation_never_panics() {
+        let m = seed_model();
+        let old = hashtrinity::codec::compress(&m.seed_payload());
+        let (back, how) = CountLM::from_seed_bytes_checked(&old).unwrap();
+        assert_eq!(how, Integrity::Unchecked);
+        assert!(same_counts(&m, &back));
+        for cut in 0..old.len() {
+            let r = std::panic::catch_unwind(|| CountLM::from_seed_bytes(&old[..cut]).is_ok());
+            assert!(r.is_ok(), "old seed cut at {cut} panicked");
+        }
+        assert!(CountLM::from_seed_bytes(&[0xff; 12]).is_err());
+        assert!(CountLM::from_seed_bytes(&[]).is_err());
+    }
+
+    /// The payload parser refuses what the bytes cannot back: an entry count far beyond the data (which used
+    /// to size a table from it), an out-of-range order, and an out-of-range entry, in a sealed seed that
+    /// passes the checksum.
+    #[cfg(feature = "codec")]
+    #[test]
+    fn seed_payload_counts_and_ranges_are_validated() {
+        let seal = |payload: &[u8]| {
+            let mut out = SEED_MAGIC.to_vec();
+            out.extend_from_slice(&hashtrinity::codec::compress(payload));
+            crate::integrity::seal(&mut out);
+            out
+        };
+        let mut p = seed_model().seed_payload();
+        assert!(CountLM::from_seed_bytes(&seal(&p)).is_ok());
+        let mut huge = p.clone();
+        huge[8..16].copy_from_slice(&u64::MAX.to_le_bytes());
+        let e = CountLM::from_seed_bytes(&seal(&huge))
+            .err()
+            .expect("a huge entry count");
+        assert!(e.to_string().contains("entry count"), "{e}");
+        let mut order0 = p.clone();
+        order0[7] = 0;
+        assert!(CountLM::from_seed_bytes(&seal(&order0)).is_err());
+        order0[7] = 200;
+        assert!(CountLM::from_seed_bytes(&seal(&order0)).is_err());
+        p[16] = 0; // first entry's order byte
+        assert!(CountLM::from_seed_bytes(&seal(&p)).is_err());
     }
 }

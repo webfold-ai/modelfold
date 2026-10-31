@@ -18,6 +18,9 @@
 //! `--fetch` pulls Binance klines itself — `curl` as the TLS transport (the syscall cut), the JSON
 //! parsed by hashtrinity's own parser — and writes the CSV, then runs the pipeline on it.
 
+// Exploratory program: constants, helper fns and record fields kept from earlier variants of the experiment are not all exercised. Scoped to this file, not crate-wide.
+#![allow(dead_code)]
+
 use hashtrinity::codec::syntax::{parse_surface, Atom, Surface, SyntaxTerm};
 use modelfold::cast::direct::{Anchor, Config};
 use modelfold::runtime::market::*;
@@ -145,7 +148,8 @@ fn main() {
     let args: Vec<String> = std::env::args().collect();
     let mut csv = None;
     let mut out = None;
-    let mut heads_filter: Option<Vec<String>> = None;
+    // `--heads` is parsed but no consumer reads it yet (every head runs); the underscore says so.
+    let mut _heads_filter: Option<Vec<String>> = None;
     let mut catalogue = false;
     let mut self_test = false;
     let mut synth = false;
@@ -196,7 +200,7 @@ fn main() {
                     eprintln!("marketfold: --heads needs cast|direct|ridge");
                     std::process::exit(1);
                 }
-                heads_filter = Some(hs);
+                _heads_filter = Some(hs);
             }
             "--fetch" => {
                 let symbol = args.get(i + 1).cloned().unwrap_or_default();
@@ -356,12 +360,12 @@ fn main() {
         ff.push(b);
     }
     // fit edges on the train rows, then rebuild the rows under the edges
-    for b in bars.iter().take(train_end - 1) {
+    for _b in bars.iter().take(train_end - 1) {
         train_rows.push(ff.row());
     }
     ff.fit_edges(&train_rows);
     let mut train_bins: Vec<Vec<u32>> = Vec::new();
-    for r in &train_rows {
+    for _r in &train_rows {
         train_bins.push(ff.bins());
     }
     let train_y: Vec<i64> = (0..train_rows.len())
@@ -711,7 +715,7 @@ fn live_mode(
     let mut bars = fetch_binance(symbol, interval, 400);
     println!("== live paper trading: {symbol} {interval} | refit every {refit_every} bars | paper {paper_notional:.0} USD ==");
     println!("warm-up: {} bars", bars.len());
-    let n = bars.len();
+    let _n = bars.len();
     let ppy = periods_per_year(&bars);
     let rets = log_returns(&bars);
     let mut ff = FeatureFold::new(
@@ -725,7 +729,7 @@ fn live_mode(
         ff.push(b);
     }
     let mut feats = Vec::with_capacity(bars.len());
-    for b in bars.iter() {
+    for _b in bars.iter() {
         feats.push(ff.clone());
     }
     let evo = Evolution::default();
@@ -739,7 +743,7 @@ fn live_mode(
         rho2(&rets, 1)
     );
 
-    let mut predictor = FailurePredictor::default();
+    let predictor = FailurePredictor::default();
     let mut position = 0.0_f64;
     let mut cum = 0.0_f64;
     let mut ledger = String::from("ts,spec,signal,position,pnl,cum,flagged,close\n");
@@ -773,7 +777,7 @@ fn live_mode(
         // the evolution choice on the pre-replay history
         let rets2 = log_returns(&bars[..start]);
         let mut feats2 = Vec::with_capacity(start);
-        for b in bars.iter().take(start) {
+        for _b in bars.iter().take(start) {
             feats2.push(ff.clone());
         }
         survivors = evolve(
@@ -946,10 +950,10 @@ fn live_mode(
         }
 
         // the current signal + predictor
-        let f = ff.features();
+        let _f = ff.features();
         let sig = best.signal(&ff);
         let rets_now = log_returns(&bars);
-        let window = predictor.window.min(rets_now.len());
+        let _window = predictor.window.min(rets_now.len());
         let pos_tail = vec![position; 1];
         let _ = pos_tail;
         // rolling vol z for the flag

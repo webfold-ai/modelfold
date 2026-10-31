@@ -119,7 +119,7 @@ pub fn estimate_tempo(onsets: &[Onset], config: TempoConfig) -> Result<BpmEstima
 mod tests {
     use super::*;
 
-    fn synthetic_onsets(bpm: f32, count: usize, sr: f32) -> Vec<Onset> {
+    fn synthetic_onsets(bpm: f32, count: usize, _sr: f32) -> Vec<Onset> {
         let interval = 60.0 / bpm as f64;
         (0..count)
             .map(|i| Onset {

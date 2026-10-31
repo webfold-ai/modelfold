@@ -52,6 +52,10 @@
 //! [`crate::auto::trace::CensusFold`], O(distinct signatures) not O(spans)) for whole-corpus work
 //! and reserve [`record_session`] for a single session you intend to distil from.
 
+// Documentation backlog: this module predates the crate-wide `missing_docs` lint (Cargo.toml
+// [lints.rust]). Scoped to the module rather than silenced crate-wide; document new public items.
+#![allow(missing_docs)]
+
 use crate::auto::trace::{CensusFold, Trace};
 use hashtrinity::codec::syntax::{Atom, SyntaxTerm};
 use hashtrinity::codec::{parse_surface, Surface};

@@ -1,3 +1,4 @@
+//! Verify the DCT-II transform against its definition.
 // Verify DCT-II transform correctness
 fn main() {
     use std::f64::consts::PI;

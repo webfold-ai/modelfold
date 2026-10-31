@@ -18,12 +18,15 @@
 //!
 //! Architecture: mel(80) → RandomLayer → ridge → linear → greedy CTC → transcript
 
+// Documentation backlog: this module predates the crate-wide `missing_docs` lint (Cargo.toml
+// [lints.rust]). Scoped to the module rather than silenced crate-wide; document new public items.
+#![allow(missing_docs)]
+
 use std::process::Command;
 
 use super::{
     AudioView, MelConfig, MelFrontend, SpeechRecognizer, TimeSpan, Transcript, TranscriptSegment,
 };
-use crate::audio::media::AudioBuffer;
 use crate::text::ctc::{self, BLANK};
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -83,6 +86,7 @@ impl From<std::io::Error> for WhisperError {
 // ─── JSON shapes ────────────────────────────────────────────────────────────
 
 #[derive(serde::Deserialize)]
+#[allow(dead_code)] // serde mirror of whisper.cpp JSON: fields are parsed for fidelity, not all consumed
 struct WhisperOutput {
     text: String,
     #[serde(default)]
@@ -91,6 +95,7 @@ struct WhisperOutput {
 }
 
 #[derive(serde::Deserialize, Default)]
+#[allow(dead_code)] // serde mirror of whisper.cpp JSON: fields are parsed for fidelity, not all consumed
 struct WhisperSegment {
     id: u32,
     seek: f64,

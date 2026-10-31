@@ -13,6 +13,10 @@
 //! exact (a commutative monoid and its group inverse), so a walk-forward backtest over `k`
 //! re-fit points costs `O(k · window)`, not `O(k · full_history)`.
 
+// Documentation backlog: this module predates the crate-wide `missing_docs` lint (Cargo.toml
+// [lints.rust]). Scoped to the module rather than silenced crate-wide; document new public items.
+#![allow(missing_docs)]
+
 use crate::cast::direct::Anchor;
 use crate::cast::linear::LinearFold;
 use crate::cast::model::CastFold;

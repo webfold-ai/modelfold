@@ -139,6 +139,7 @@ fn main() {
         *per_repo_total.entry(repo.to_string()).or_insert(0) += 1;
         match unit.decide(subject) {
             Decision::Deopt => deopt_count += 1,
+            Decision::Score { .. } | Decision::Noul { .. } => unreachable!("decide() only"),
             Decision::FastPath { class, .. } => {
                 *counts.entry(class).or_insert(0) += 1;
                 if class == BUGFIX {

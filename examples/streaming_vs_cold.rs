@@ -38,7 +38,7 @@ fn main() {
         // cold
         let mut cold_t = Vec::new();
         let mut cold_keys = 0i64;
-        for trial in 0..4 {
+        for _trial in 0..4 {
             let t0 = Instant::now();
             let mut m = CastFold::new(&q, 2);
             m.fold(&q, &cols);
@@ -51,7 +51,7 @@ fn main() {
         // streaming
         let mut stream_t = Vec::new();
         let mut stream_keys = 0i64;
-        for trial in 0..4 {
+        for _trial in 0..4 {
             let t0 = Instant::now();
             let mut m = CastFold::new(&q, 2);
             let mut i = 0;

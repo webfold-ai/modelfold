@@ -1,3 +1,4 @@
+//! Throwaway: dump the emitted SPIR-V of `gemv_dp4a_norm_bytes` for `spirv-dis` (see the notes below).
 // Throwaway: dump real emitted SPIR-V bytes for gemv_dp4a_norm_bytes (Q8 chart, DP4A path)
 // to a .spv file for spirv-dis, matching hashtrinity's own kernel-bytes-producing API
 // (src/simt_nn.rs). Not part of the crate — for real-instruction-frequency measurement.

@@ -33,6 +33,10 @@
 //! template coverage by erasing the distinctions that make one template different from another;
 //! the point is to measure structure, not to manufacture it.
 
+// Documentation backlog: this module predates the crate-wide `missing_docs` lint (Cargo.toml
+// [lints.rust]). Scoped to the module rather than silenced crate-wide; document new public items.
+#![allow(missing_docs)]
+
 use crate::auto::action::ArgShape;
 use hashtrinity::Table;
 

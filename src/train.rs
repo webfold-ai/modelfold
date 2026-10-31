@@ -4,6 +4,10 @@
 //! split across separate names. Each is now an inline submodule:
 //! `crate::train::<name>`. Same items, same tests, one file.
 
+// Documentation backlog: this module predates the crate-wide `missing_docs` lint (Cargo.toml
+// [lints.rust]). Scoped to the module rather than silenced crate-wide; document new public items.
+#![allow(missing_docs)]
+
 pub mod foldjepa {
     //! `foldjepa` — JEPA (LeCun et al., 2022) as one fold. No SGD anywhere.
     //!

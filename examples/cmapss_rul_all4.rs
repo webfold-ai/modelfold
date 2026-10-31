@@ -2,6 +2,9 @@
 //! FD002/FD004 (multi-operating-condition) are where simple models hold up best against
 //! temporal transformers — the degradation signal is noisier, sequence priors help less.
 
+// Exploratory program: constants, helper fns and record fields kept from earlier variants of the experiment are not all exercised. Scoped to this file, not crate-wide.
+#![allow(dead_code)]
+
 use modelfold::FoldTrainer;
 use std::fs::File;
 use std::io::{BufRead, BufReader};

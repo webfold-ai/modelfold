@@ -34,6 +34,10 @@
 //! probabilities)**, never both, and the GBM is never asked to cover a request the guard didn't
 //! already vouch for.
 
+// Documentation backlog: this module predates the crate-wide `missing_docs` lint (Cargo.toml
+// [lints.rust]). Scoped to the module rather than silenced crate-wide; document new public items.
+#![allow(missing_docs)]
+
 use crate::boost::{
     apply_quantile_edges, bin_dataset_parallel, fit_quantile_edges, train_gbm_multiclass,
     MulticlassGbmModel,
@@ -381,7 +385,12 @@ impl AutoUnit {
         if !self.guard.admits(&Sketch::of(text)) {
             return None;
         }
-        Some(predict_probs(&self.model, &self.edges, text, self.n_buckets))
+        Some(predict_probs(
+            &self.model,
+            &self.edges,
+            text,
+            self.n_buckets,
+        ))
     }
 
     /// TypeSafe's Score primitive (`TYPESAFE-API.md` §2.2): treats the class index as an ordered

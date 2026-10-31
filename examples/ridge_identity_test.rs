@@ -13,7 +13,7 @@ fn main() {
     let noisy_path = cbsd68.join("CBSD68/noisy15/0001.png");
 
     let (ow, oh, orig_pix) = modelfold::spectral_image::load_png(&orig_path).unwrap();
-    let (_, _, noisy_pix) = modelfold::spectral_image::load_png(&noisy_path).unwrap();
+    let (_, _, _noisy_pix) = modelfold::spectral_image::load_png(&noisy_path).unwrap();
 
     eprintln!("Image {}x{}, {} pixels", ow, oh, orig_pix.len());
 
@@ -52,7 +52,7 @@ fn main() {
     );
 
     // Train ridge: identity map (embed_dim → patch_dim) where embed = patch
-    let mut trainer =
+    let _trainer =
         modelfold::FoldTrainer::<modelfold::CpuBackend>::new(EMBED_DIM, PATCH_DIM, 1e-4, false);
 
     // Create 100 synthetic "embeddings" that are just the patch pixels (identity mapping)
@@ -65,7 +65,7 @@ fn main() {
         let x: Vec<f32> = patch
             .iter()
             .map(|&v| {
-                let noise = ((i as f32 * 17.3).sin() * 0.01);
+                let noise = (i as f32 * 17.3).sin() * 0.01;
                 v + noise
             })
             .collect();

@@ -31,6 +31,9 @@
 //!   cargo run --release --example ocr_evolve -- [--images 200] [--budget 8000] [--seed-patch 4]
 //!   cargo run --release --example ocr_evolve -- --seed-patch 6 --budget 300     # gate fires
 
+// Exploratory program: constants, helper fns and record fields kept from earlier variants of the experiment are not all exercised. Scoped to this file, not crate-wide.
+#![allow(dead_code)]
+
 use modelfold::train::evolve::{run_layer, Layer};
 use modelfold::TokenCountLM;
 
@@ -231,9 +234,8 @@ fn measure(e: &Encoder, n_img: usize, entry_bits: i64) -> Measured {
 
     // bits(D | M): the residual, teacher-forced — the honest code length of the true mask.
     // bits(vision): the optical-compression term, log2(3) per ternary token.
-    let (mut resid_own, mut vision) = (0i64, 0i64);
+    let (mut _resid_own, mut vision) = (0i64, 0i64);
     let (mut ref_cells, mut ref_errs) = (0usize, 0usize);
-    let _ = resid_own;
     let (mut correct, mut total) = (0usize, 0usize);
 
     for (vis, pro, msk, ref_gt) in &held {
@@ -252,7 +254,7 @@ fn measure(e: &Encoder, n_img: usize, entry_bits: i64) -> Measured {
         for &gt in msk {
             let window = &ctx[ctx.len().saturating_sub(order)..];
             let p = reader.prob(window, gt).max(1e-12);
-            resid_own += (-p.log2() * 1000.0).round() as i64;
+            _resid_own += (-p.log2() * 1000.0).round() as i64;
             ctx.push(gt);
         }
 

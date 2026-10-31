@@ -21,6 +21,10 @@
 //! missing. Adding it is the caller's job until this is implemented — see
 //! `examples/lfm2_bench.rs` for the workaround (read `bos_token_id` off `config.json`, prepend it).
 
+// Documentation backlog: this module predates the crate-wide `missing_docs` lint (Cargo.toml
+// [lints.rust]). Scoped to the module rather than silenced crate-wide; document new public items.
+#![allow(missing_docs)]
+
 use hashtrinity::codec::syntax::{Atom, SyntaxTerm};
 use hashtrinity::codec::{parse_surface, Surface};
 use hashtrinity::Table;

@@ -14,6 +14,10 @@
 //! must actually appear in some input; a `Const` candidate must actually equal some recorded
 //! output; a `Prefix`/`Suffix` length candidate must equal some recorded output's length.
 
+// Documentation backlog: this module predates the crate-wide `missing_docs` lint (Cargo.toml
+// [lints.rust]). Scoped to the module rather than silenced crate-wide; document new public items.
+#![allow(missing_docs)]
+
 use std::collections::HashSet;
 
 /// One program in the closed DSL. `eval` is total (never panics, never partial) over any input.

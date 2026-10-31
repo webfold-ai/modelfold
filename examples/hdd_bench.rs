@@ -11,7 +11,7 @@
 //!   Random Forest: F1 0.3-0.5, XGBoost: F1 0.3-0.5, LSTM: F1 0.4-0.6
 //!   Most papers: per-drive prediction at a lead time of 1-7 days before failure
 
-use modelfold::cast::model::{CastFold, Sampling};
+use modelfold::cast::model::CastFold;
 use modelfold::cast::quantize::Quantizer;
 use modelfold::cast::series::{Csv, Window};
 use modelfold::cast::Coding;
@@ -37,7 +37,7 @@ fn mean(v: &[f64]) -> f64 {
 fn main() {
     let home = std::env::var("HOME").unwrap();
     let drives_dir = format!("{home}/projects/fold/data/hdd/drives");
-    let label_path = format!("{home}/projects/fold/data/hdd/hdd_day1.csv");
+    let _label_path = format!("{home}/projects/fold/data/hdd/hdd_day1.csv");
 
     // Build failure label set from failures.txt (one serial per line)
     let label_path = format!("{home}/projects/fold/data/hdd/failures.txt");

@@ -22,6 +22,9 @@
 //!
 //!   cargo run --release --example ocr_countlm [--synth N | --manifest <tsv> --root <dir>]
 
+// Exploratory program: constants, helper fns and record fields kept from earlier variants of the experiment are not all exercised. Scoped to this file, not crate-wide.
+#![allow(dead_code)]
+
 use modelfold::CountLM;
 use std::time::Instant;
 
@@ -196,7 +199,7 @@ fn main() {
     );
 
     // ── Train CountLM (the fold — one pass, no SGD) ─────────────────────────
-    let rss_before = rss_kb();
+    let _rss_before = rss_kb();
     let t_fold = Instant::now();
     let mut lm = CountLM::with_capacity(order, total_chars);
     for transcript in &train {

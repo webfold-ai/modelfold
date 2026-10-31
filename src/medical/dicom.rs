@@ -9,6 +9,10 @@
 //! encapsulated/compressed pixel data, color, floating-point pixels, overlays,
 //! and multi-frame images are rejected or outside this reader's output model.
 
+// Documentation backlog: this module predates the crate-wide `missing_docs` lint (Cargo.toml
+// [lints.rust]). Scoped to the module rather than silenced crate-wide; document new public items.
+#![allow(missing_docs)]
+
 use std::fmt;
 
 const EXPLICIT_VR_LE: &str = "1.2.840.10008.1.2.1";

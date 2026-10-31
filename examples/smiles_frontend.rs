@@ -226,7 +226,7 @@ fn graph_to_smiles(atoms: &[Atom], bonds: &[Bond]) -> String {
         visited[node] = true;
         smiles.push(label_for(&atoms[node]));
         let neighbors = adj.get(&node).cloned().unwrap_or_default();
-        for (next, bt) in neighbors.iter().rev() {
+        for (next, _bt) in neighbors.iter().rev() {
             if !visited[*next] {
                 stack.push((*next, false));
             }

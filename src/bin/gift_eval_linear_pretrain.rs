@@ -20,7 +20,6 @@ use modelfold::cast::direct::Anchor;
 use modelfold::cast::gift::{
     dataset_file_name, default_data_dir, domain_and_variates, impute_forward, SeriesSet,
 };
-use modelfold::cast::gluonts::season_for_freq;
 use modelfold::cast::linear::LinearFold;
 use modelfold::cast::metrics::{self, GiftAccum, GiftRow};
 use std::io::Write;

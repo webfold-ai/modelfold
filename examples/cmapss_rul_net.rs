@@ -11,6 +11,9 @@
 //!
 //! Protocol: the OFFICIAL NASA split, W=30 window, piecewise-linear RUL cap 125, RMSE in cycles.
 
+// Exploratory program: constants, helper fns and record fields kept from earlier variants of the experiment are not all exercised. Scoped to this file, not crate-wide.
+#![allow(dead_code)]
+
 use modelfold::FoldNet;
 use std::fs::File;
 use std::io::{BufRead, BufReader};

@@ -19,7 +19,7 @@ fn main() {
     let moe = layer.moe.as_ref().expect("moe layer");
     let mut idx = Vec::new();
     let mut w = Vec::new();
-    let mut logits = vec![0f32; model.cfg.n_routed_experts];
+    let _logits = vec![0f32; model.cfg.n_routed_experts];
     // replicate gemv via the same code path — but gemv_q is private. Use the gate matmul manually via row()
     // First: what does gate row look like?
     let mut row = vec![0f32; model.cfg.hidden];

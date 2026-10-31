@@ -697,7 +697,7 @@ pub fn flash_partial_module(
         // j dense), real key s = b·blk + v%blk, valid iff s < len (only the final cone block is
         // partial). psh slot = v − v0 — contiguous; invalid tail slots are never written nor read.
         let cblk = k.cu(blk);
-        let cnb = k.cu(nblocks);
+        let _cnb = k.cu(nblocks);
         let blkm1 = k.cu(blk - 1);
         let lp = k.iadd(len, blkm1);
         let nba = k.udiv(lp, cblk);

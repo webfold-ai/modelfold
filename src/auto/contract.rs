@@ -6,6 +6,10 @@
 //! e.g. no witnesses to replay). Auto's own rule, reproduced exactly: **Fail beats Inconclusive,
 //! and BOTH block emit** — there is no force flag.
 
+// Documentation backlog: this module predates the crate-wide `missing_docs` lint (Cargo.toml
+// [lints.rust]). Scoped to the module rather than silenced crate-wide; document new public items.
+#![allow(missing_docs)]
+
 use crate::auto::{AutoUnit, Decision, Witness};
 
 /// The verdict — see the module doc for the trinity mapping.

@@ -13,6 +13,10 @@
 //! dynamics, articulation) is the caller's responsibility — they can
 //! post-process or hand the file to MuseScore.
 
+// Documentation backlog: this module predates the crate-wide `missing_docs` lint (Cargo.toml
+// [lints.rust]). Scoped to the module rather than silenced crate-wide; document new public items.
+#![allow(missing_docs)]
+
 use std::fmt::Write as _;
 
 /// One note in a MusicXML part.

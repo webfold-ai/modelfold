@@ -2,6 +2,9 @@
 //! The degradation arc is ~90+ cycles; a 30-cycle window sees only a slice of it.
 //! The genome discipline: W and λ both selected on held-out.
 
+// Exploratory program: constants, helper fns and record fields kept from earlier variants of the experiment are not all exercised. Scoped to this file, not crate-wide.
+#![allow(dead_code)]
+
 use modelfold::FoldTrainer;
 use std::fs::File;
 use std::io::{BufRead, BufReader};

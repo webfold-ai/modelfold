@@ -116,8 +116,8 @@ fn main() {
 
     let train_slices = msx::read_slices(&format!("{data}/slices_train.bin"));
     let val_slices = msx::read_slices(&format!("{data}/slices_val.bin"));
-    let train_labels = msx::load_labels(&format!("{data}/msx_train.bin"));
-    let val_labels = msx::load_labels(&format!("{data}/msx_val.bin"));
+    let _train_labels = msx::load_labels(&format!("{data}/msx_train.bin"));
+    let _val_labels = msx::load_labels(&format!("{data}/msx_val.bin"));
     println!(
         "train {} / val {} studies, patch {patch}×{patch}",
         train_slices.len(),
