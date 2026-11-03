@@ -83,6 +83,7 @@ pub mod seasonal;
 pub mod series;
 pub mod skill;
 pub mod stamps;
+pub mod tabular;
 pub mod trace;
 
 pub use model::{CastFold, CastReader, Forecast};

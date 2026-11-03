@@ -4,9 +4,10 @@
 //! `gift_eval_prior`.
 //!
 //! One feature row per `(origin, horizon-step)`:
-//!   `L` z-scored lags · `h / H` · seasonal phase · the seasonal-naive value for that step · the
-//!   recent mean. Target = `z[tau] - seasonal_naive_z` (residual to the seasonal-naive anchor), so
-//!   every arm starts from the same baseline and only has to learn the correction.
+//!   `L` lags relative to the context window's own level and scale (per-window instance
+//!   normalisation, see `cast::tabular`) · `h / H` · seasonal phase · the seasonal-naive value for
+//!   that step · scale ratio · trend. Target = `(y - seasonal_naive) / window_scale`, so every arm
+//!   starts from the same baseline and only has to learn the correction.
 //!
 //! Arms (all on identical rows, per series):
 //!   * `tabular-sn`        — seasonal naive (the control; should land near 1.0 on the leaderboard scale)
@@ -32,7 +33,9 @@ use modelfold::cast::gift::{
 };
 use modelfold::cast::gluonts::season_for_freq;
 use modelfold::cast::metrics::{self, GiftAccum, GiftRow};
-use modelfold::cast::moments::MomentAccum;
+use modelfold::cast::tabular::{
+    centred_quantiles, features, h_bucket, lags_for, n_features, row_budget, std_floor, H_BUCKETS,
+};
 use modelfold::foldtrain::FoldTrainer;
 use rayon::prelude::*;
 use std::io::Write;
@@ -47,65 +50,15 @@ const NAMES: [&str; N_ARMS] = [
 ];
 const HIDDEN: usize = 128;
 const N_BINS: u32 = 32;
-const RES_LEVELS: [f64; 11] = [0.025, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 0.975];
-const H_BUCKETS: usize = 4;
-
-/// Rows of training data per series, adaptive to the number of series in the task so that a
-/// 48k-series M4 task stays tractable while a 7-series ETT task gets rich per-series models.
-fn row_budget(n_series: usize) -> usize {
-    (4_000_000 / n_series.max(1)).clamp(600, 12_000)
-}
-
-fn zstats(xs: &[f64]) -> (f64, f64) {
-    let m = MomentAccum::fold(xs);
-    (m.mean(), m.std().max(1e-9))
-}
-
-/// Feature row at forecast origin `z.len()` for 1-based step `h`.
-fn features(z: &[f64], h: usize, h_max: usize, season: usize, lags: usize, out: &mut Vec<f32>) {
-    let n = z.len();
-    for k in 0..lags {
-        let idx = (n + k).saturating_sub(lags);
-        out.push(z[idx.min(n - 1)] as f32);
-    }
-    out.push(h as f32 / h_max as f32);
-    let tau = n + h - 1;
-    out.push((tau % season.max(1)) as f32 / season.max(1) as f32);
-    out.push(sn_value(z, h, season) as f32);
-    let w = season.max(8).min(n);
-    let recent: f64 = z[n - w..].iter().sum::<f64>() / w as f64;
-    out.push(recent as f32);
-}
-
-/// Seasonal-naive value (z-space) for 1-based step `h`: the last complete season tiled forward.
-fn sn_value(z: &[f64], h: usize, season: usize) -> f64 {
-    let n = z.len();
-    if season > 1 && n >= season {
-        z[n - season + ((h - 1) % season)]
-    } else {
-        z[n - 1]
-    }
-}
-
-fn quantile_sorted(sorted: &[f64], q: f64) -> f64 {
-    if sorted.is_empty() {
-        return 0.0;
-    }
-    let pos = q * (sorted.len() - 1) as f64;
-    let lo = pos.floor() as usize;
-    let hi = pos.ceil() as usize;
-    sorted[lo] + (sorted[hi] - sorted[lo]) * (pos - lo as f64)
-}
 
 /// Everything fitted for one series.
 struct SeriesModel {
-    mu: f64,
-    sd: f64,
+    sd_g: f64,
     lags: usize,
-    ridge: Option<modelfold::foldtrain::LinearHead>,
-    res: Option<(RandomLayer, modelfold::foldtrain::LinearHead)>,
+    ridge: modelfold::foldtrain::LinearHead,
+    res: (RandomLayer, modelfold::foldtrain::LinearHead),
     gbm: Option<(Vec<Vec<f64>>, modelfold::boost::GbmModel)>,
-    /// residual quantiles `[arm 0..4][h-bucket][RES_LEVELS]` in z-units.
+    /// residual quantiles `[arm 0..4][h-bucket][RES_LEVELS]`, median-centred, in window-scale units.
     resq: [[[f64; 11]; H_BUCKETS]; 4],
     /// index (0..4) of the arm with the lowest hold-out MAE.
     best: usize,
@@ -118,54 +71,47 @@ fn fit_series(
     budget: usize,
     si: usize,
 ) -> Option<SeriesModel> {
-    let train = impute_forward(train);
-    let n = train.len();
-    let lags = season.clamp(16, 96);
+    let x = impute_forward(train);
+    let n = x.len();
+    let lags = lags_for(season);
     let min_ctx = lags.max(season).max(8);
     if n < min_ctx + 16 {
         return None;
     }
-    let (mu, sd) = zstats(&train);
-    let z: Vec<f64> = train.iter().map(|x| (x - mu) / sd).collect();
-
-    // horizon subsample
+    let sd_g = std_floor(&x);
     let h_cap = h_max.min(n - min_ctx - 1).max(1);
     let n_h = h_cap.min(32);
     let hs: Vec<usize> = (0..n_h)
         .map(|i| 1 + i * (h_cap - 1) / (n_h - 1).max(1))
         .collect();
     let want_origins = (budget / n_h).max(24);
-    let span = n - min_ctx - 1;
-    let stride = (span / want_origins).max(1);
+    let stride = ((n - min_ctx - 1) / want_origins).max(1);
     let origins: Vec<usize> = (min_ctx..n - 1).step_by(stride).collect();
     if origins.len() < 10 {
         return None;
     }
     let n_fit = origins.len() * 4 / 5;
+    let feat_w = n_features(lags);
 
-    let mut xf: Vec<f32> = Vec::new();
-    let mut yf: Vec<f32> = Vec::new();
-    let mut xc: Vec<f32> = Vec::new();
-    let mut yc: Vec<f32> = Vec::new();
-    let mut hc: Vec<usize> = Vec::new();
-    let mut feat_w = 0usize;
+    let (mut xf, mut yf) = (Vec::<f32>::new(), Vec::<f32>::new());
+    let (mut xc, mut yc, mut hc) = (Vec::<f32>::new(), Vec::<f32>::new(), Vec::<usize>::new());
     for (oi, &o) in origins.iter().enumerate() {
         for &h in &hs {
             let tau = o + h - 1;
             if tau >= n {
                 continue;
             }
-            let before = if oi < n_fit { xf.len() } else { xc.len() };
-            let _ = before;
-            let mut row = Vec::with_capacity(lags + 4);
-            features(&z[..o], h, h_max, season, lags, &mut row);
-            feat_w = row.len();
-            let y = (z[tau] - sn_value(&z[..o], h, season)) as f32;
+            // Purge: a fit row whose target reaches the first hold-out origin would let the model
+            // see labels that the hold-out rows (and their residual quantiles) are scored on.
+            if oi < n_fit && tau >= origins[n_fit] {
+                continue;
+            }
+            let dst = if oi < n_fit { &mut xf } else { &mut xc };
+            let info = features(&x[..o], h, h_max, season, lags, sd_g, dst);
+            let y = ((x[tau] - info.sn) / info.scale) as f32;
             if oi < n_fit {
-                xf.extend_from_slice(&row);
                 yf.push(y);
             } else {
-                xc.extend_from_slice(&row);
                 yc.push(y);
                 hc.push(h);
             }
@@ -180,14 +126,14 @@ fn fit_series(
     let ridge = {
         let mut t = FoldTrainer::new(feat_w, 1, 0.0, true);
         t.fold(&xf, &yf, rows);
-        Some(t.solve(Some(1.0)))
+        t.solve(Some(1.0))
     };
     let res = {
         let layer = RandomLayer::new(feat_w, HIDDEN, 42 + si as u64);
         let hidden = layer.map(&xf, rows);
         let mut t = FoldTrainer::new(HIDDEN, 1, 0.0, true);
         t.fold(&hidden, &yf, rows);
-        Some((layer, t.solve(Some(10.0))))
+        (layer, t.solve(Some(10.0)))
     };
     let gbm = (rows >= 64).then(|| {
         let cols: Vec<Vec<f64>> = (0..feat_w)
@@ -217,8 +163,7 @@ fn fit_series(
     });
 
     let mut m = SeriesModel {
-        mu,
-        sd,
+        sd_g,
         lags,
         ridge,
         res,
@@ -226,35 +171,20 @@ fn fit_series(
         resq: [[[0.0; 11]; H_BUCKETS]; 4],
         best: 0,
     };
-
-    // Hold-out residuals per arm per horizon-bucket, and hold-out MAE for the selector.
     let mut resid: Vec<Vec<Vec<f64>>> = vec![vec![Vec::new(); H_BUCKETS]; 4];
     let mut mae = [0.0f64; 4];
     for r in 0..crows {
         let row = &xc[r * feat_w..(r + 1) * feat_w];
         let y = f64::from(yc[r]);
-        let b = ((hc[r] - 1) * H_BUCKETS / h_max.max(1)).min(H_BUCKETS - 1);
+        let b = h_bucket(hc[r], h_max);
         for arm in 0..4 {
             let p = m.delta(arm, row);
             resid[arm][b].push(y - p);
             mae[arm] += (y - p).abs();
         }
     }
-    for arm in 0..4 {
-        for b in 0..H_BUCKETS {
-            let mut v = std::mem::take(&mut resid[arm][b]);
-            if v.len() < 4 {
-                // too few in this bucket: borrow the arm's pooled residuals
-                v = resid[arm].iter().flatten().copied().collect();
-                if v.is_empty() {
-                    v = (0..crows).map(|r| f64::from(yc[r])).collect();
-                }
-            }
-            v.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
-            for (k, &q) in RES_LEVELS.iter().enumerate() {
-                m.resq[arm][b][k] = quantile_sorted(&v, q);
-            }
-        }
+    for (arm, buckets) in resid.into_iter().enumerate() {
+        m.resq[arm] = centred_quantiles(buckets);
     }
     m.best = (0..4)
         .min_by(|&a, &b| {
@@ -267,15 +197,15 @@ fn fit_series(
 }
 
 impl SeriesModel {
-    /// Predicted z-residual-to-seasonal-naive for arm `0..4` (0 = seasonal naive itself).
+    /// Predicted relative residual to seasonal naive for arm `0..4` (0 = seasonal naive itself).
     fn delta(&self, arm: usize, row: &[f32]) -> f64 {
         match arm {
             0 => 0.0,
-            1 => self.ridge.as_ref().map_or(0.0, |h| h.predict(row, 1)[0]),
-            2 => self.res.as_ref().map_or(0.0, |(l, h)| {
-                let hid = l.map(row, 1);
-                h.predict(&hid, 1)[0]
-            }),
+            1 => self.ridge.predict(row, 1)[0],
+            2 => {
+                let hid = self.res.0.map(row, 1);
+                self.res.1.predict(&hid, 1)[0]
+            }
             _ => self.gbm.as_ref().map_or(0.0, |(edges, model)| {
                 let bins: Vec<u32> = (0..row.len())
                     .map(|f| edges[f].partition_point(|&e| e < f64::from(row[f])) as u32)
@@ -310,14 +240,10 @@ fn score_task(set: &SeriesSet) -> Vec<GiftRow> {
                         continue;
                     }
                     let seasonal_err = metrics::seasonal_error(tw.context, seasonality);
-                    // Series too short to fit: every arm degrades to seasonal naive (same for all
-                    // arms, so it cannot favour one) and carries zero-width residual quantiles.
-                    let (mu, sd) = match &model {
-                        Some(m) => (m.mu, m.sd),
-                        None => zstats(&ctx),
-                    };
-                    let z: Vec<f64> = ctx.iter().map(|x| (x - mu) / sd).collect();
-                    let lags = model.as_ref().map_or(16, |m| m.lags);
+                    // Series too short to fit: every arm degrades to seasonal naive (the same for
+                    // all arms, so it cannot favour one) with zero-width residual quantiles.
+                    let sd_g = model.as_ref().map_or_else(|| std_floor(&ctx), |m| m.sd_g);
+                    let lags = model.as_ref().map_or_else(|| lags_for(season), |m| m.lags);
                     let mut means = vec![vec![0.0f64; horizon]; N_ARMS];
                     let mut quants = vec![vec![[0.0f64; 9]; horizon]; N_ARMS];
                     let mut los = vec![vec![0.0f64; horizon]; N_ARMS];
@@ -325,9 +251,8 @@ fn score_task(set: &SeriesSet) -> Vec<GiftRow> {
                     let mut row: Vec<f32> = Vec::new();
                     for h in 1..=horizon {
                         row.clear();
-                        features(&z, h, h_max, season, lags, &mut row);
-                        let sn = sn_value(&z, h, season);
-                        let b = ((h - 1) * H_BUCKETS / h_max.max(1)).min(H_BUCKETS - 1);
+                        let info = features(&ctx, h, h_max, season, lags, sd_g, &mut row);
+                        let b = h_bucket(h, h_max);
                         for arm in 0..N_ARMS {
                             let src = if arm == 4 {
                                 model.as_ref().map_or(0, |m| m.best)
@@ -338,19 +263,18 @@ fn score_task(set: &SeriesSet) -> Vec<GiftRow> {
                                 Some(m) => (m.delta(src, &row), m.resq[src][b]),
                                 None => (0.0, [0.0; 11]),
                             };
-                            let pz = sn + d;
-                            let mean = mu + sd * pz;
+                            let mean = info.sn + info.scale * d;
                             let mut q9 = [0.0f64; 9];
                             for k in 0..9 {
-                                q9[k] = mu + sd * (pz + rq[k + 1] - rq[5]);
+                                q9[k] = mean + info.scale * rq[k + 1];
                             }
                             q9.sort_by(|a, b| {
                                 a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal)
                             });
                             means[arm][h - 1] = mean;
                             quants[arm][h - 1] = q9;
-                            los[arm][h - 1] = mu + sd * (pz + rq[0] - rq[5]);
-                            his[arm][h - 1] = mu + sd * (pz + rq[10] - rq[5]);
+                            los[arm][h - 1] = mean + info.scale * rq[0];
+                            his[arm][h - 1] = mean + info.scale * rq[10];
                         }
                     }
                     for arm in 0..N_ARMS {
