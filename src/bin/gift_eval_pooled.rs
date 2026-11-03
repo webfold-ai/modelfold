@@ -48,9 +48,7 @@ const NAMES: [&str; N_ARMS] = [
 ];
 const HIDDEN: usize = 256;
 const N_BINS: u32 = 64;
-const RES_LEVELS: [f64; 11] = [
-    0.025, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 0.975,
-];
+const RES_LEVELS: [f64; 11] = [0.025, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 0.975];
 const H_BUCKETS: usize = 4;
 
 /// Rows of training data per series, adaptive to the number of series in the task so that a
@@ -100,7 +98,6 @@ fn quantile_sorted(sorted: &[f64], q: f64) -> f64 {
     sorted[lo] + (sorted[hi] - sorted[lo]) * (pos - lo as f64)
 }
 
-
 /// Per-series rows for the pooled fit/calibration sets.
 struct Rows {
     x: Vec<f32>,
@@ -127,7 +124,9 @@ fn collect(
     let z: Vec<f64> = train.iter().map(|x| (x - mu) / sd).collect();
     let h_cap = h_max.min(n - min_ctx - 1).max(1);
     let n_h = h_cap.min(16);
-    let hs: Vec<usize> = (0..n_h).map(|i| 1 + i * (h_cap - 1) / (n_h - 1).max(1)).collect();
+    let hs: Vec<usize> = (0..n_h)
+        .map(|i| 1 + i * (h_cap - 1) / (n_h - 1).max(1))
+        .collect();
     let want = (budget / n_h).max(8);
     let stride = ((n - min_ctx - 1) / want).max(1);
     let origins: Vec<usize> = (min_ctx..n - 1).step_by(stride).collect();
@@ -186,27 +185,62 @@ fn score_task(set: &SeriesSet) -> Vec<GiftRow> {
     let lags = season.clamp(16, 96);
 
     // ---- pooled training set: up to 600 series, ~150k rows total
-    let used: Vec<usize> = if n <= 600 { (0..n).collect() } else { (0..600).map(|i| i * n / 600).collect() };
+    let used: Vec<usize> = if n <= 600 {
+        (0..n).collect()
+    } else {
+        (0..600).map(|i| i * n / 600).collect()
+    };
     let per_series = (150_000 / used.len().max(1)).clamp(200, 6000);
     let parts: Vec<(Rows, Rows)> = used
         .par_iter()
         .map(|&si| {
-            let mut fit = Rows { x: Vec::new(), y: Vec::new(), h: Vec::new() };
-            let mut cal = Rows { x: Vec::new(), y: Vec::new(), h: Vec::new() };
-            collect(set.train(&set.series[si]), season, h_max, per_series, lags, &mut fit, &mut cal);
+            let mut fit = Rows {
+                x: Vec::new(),
+                y: Vec::new(),
+                h: Vec::new(),
+            };
+            let mut cal = Rows {
+                x: Vec::new(),
+                y: Vec::new(),
+                h: Vec::new(),
+            };
+            collect(
+                set.train(&set.series[si]),
+                season,
+                h_max,
+                per_series,
+                lags,
+                &mut fit,
+                &mut cal,
+            );
             (fit, cal)
         })
         .collect();
-    let mut fit = Rows { x: Vec::new(), y: Vec::new(), h: Vec::new() };
-    let mut cal = Rows { x: Vec::new(), y: Vec::new(), h: Vec::new() };
+    let mut fit = Rows {
+        x: Vec::new(),
+        y: Vec::new(),
+        h: Vec::new(),
+    };
+    let mut cal = Rows {
+        x: Vec::new(),
+        y: Vec::new(),
+        h: Vec::new(),
+    };
     for (f, c) in parts {
-        fit.x.extend(f.x); fit.y.extend(f.y); fit.h.extend(f.h);
-        cal.x.extend(c.x); cal.y.extend(c.y); cal.h.extend(c.h);
+        fit.x.extend(f.x);
+        fit.y.extend(f.y);
+        fit.h.extend(f.h);
+        cal.x.extend(c.x);
+        cal.y.extend(c.y);
+        cal.h.extend(c.h);
     }
     let rows = fit.y.len();
     let crows = cal.y.len();
     let feat_w = lags + 4;
-    eprintln!("  pooled rows: fit {rows}, calibration {crows}, features {feat_w}, series used {}", used.len());
+    eprintln!(
+        "  pooled rows: fit {rows}, calibration {crows}, features {feat_w}, series used {}",
+        used.len()
+    );
 
     let mut fitted: [Option<Fitted>; 3] = [None, None, None];
     let mut resq = [[[0.0f64; 11]; H_BUCKETS]; 4];
@@ -228,12 +262,31 @@ fn score_task(set: &SeriesSet) -> Vec<GiftRow> {
         {
             let cols: Vec<Vec<f64>> = (0..feat_w)
                 .into_par_iter()
-                .map(|f| (0..rows).map(|r| f64::from(fit.x[r * feat_w + f])).collect())
+                .map(|f| {
+                    (0..rows)
+                        .map(|r| f64::from(fit.x[r * feat_w + f]))
+                        .collect()
+                })
                 .collect();
             let y64: Vec<f64> = fit.y.iter().map(|&v| f64::from(v)).collect();
             let edges: Vec<Vec<f64>> = cols.iter().map(|c| fit_quantile_edges(c, N_BINS)).collect();
-            let bins: Vec<Vec<u32>> = cols.iter().zip(&edges).map(|(c, e)| apply_quantile_edges(c, e)).collect();
-            let model = train_gbm(&bins, &y64, N_BINS, 1.0, 0.0, 6, 50, 150, 0.08, Loss::Squared);
+            let bins: Vec<Vec<u32>> = cols
+                .iter()
+                .zip(&edges)
+                .map(|(c, e)| apply_quantile_edges(c, e))
+                .collect();
+            let model = train_gbm(
+                &bins,
+                &y64,
+                N_BINS,
+                1.0,
+                0.0,
+                6,
+                50,
+                150,
+                0.08,
+                Loss::Squared,
+            );
             fitted[2] = Some(Fitted::Gbm(edges, model));
         }
         eprintln!("  pooled fit {:.1}s", t.elapsed().as_secs_f64());
@@ -254,7 +307,9 @@ fn score_task(set: &SeriesSet) -> Vec<GiftRow> {
                 let mut v = std::mem::take(&mut resid[arm][b]);
                 if v.len() < 4 {
                     v = resid[arm].iter().flatten().copied().collect();
-                    if v.is_empty() { v = vec![0.0]; }
+                    if v.is_empty() {
+                        v = vec![0.0];
+                    }
                 }
                 v.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
                 for (k, &q) in RES_LEVELS.iter().enumerate() {
@@ -262,8 +317,21 @@ fn score_task(set: &SeriesSet) -> Vec<GiftRow> {
                 }
             }
         }
-        best = (0..4).min_by(|&a, &b| mae[a].partial_cmp(&mae[b]).unwrap_or(std::cmp::Ordering::Equal)).unwrap_or(0);
-        eprintln!("  selector picked {} (hold-out MAE sn {:.4} ridge {:.4} res {:.4} gbm {:.4})", NAMES[best], mae[0]/crows as f64, mae[1]/crows as f64, mae[2]/crows as f64, mae[3]/crows as f64);
+        best = (0..4)
+            .min_by(|&a, &b| {
+                mae[a]
+                    .partial_cmp(&mae[b])
+                    .unwrap_or(std::cmp::Ordering::Equal)
+            })
+            .unwrap_or(0);
+        eprintln!(
+            "  selector picked {} (hold-out MAE sn {:.4} ridge {:.4} res {:.4} gbm {:.4})",
+            NAMES[best],
+            mae[0] / crows as f64,
+            mae[1] / crows as f64,
+            mae[2] / crows as f64,
+            mae[3] / crows as f64
+        );
     }
 
     let accums: Vec<[GiftAccum; N_ARMS]> = (0..n)
@@ -274,12 +342,20 @@ fn score_task(set: &SeriesSet) -> Vec<GiftRow> {
                 let series = &set.series[si];
                 let trainv = impute_forward(set.train(series));
                 for wi in 0..set.windows {
-                    let Some(tw) = set.test_window(si, wi) else { continue };
+                    let Some(tw) = set.test_window(si, wi) else {
+                        continue;
+                    };
                     let horizon = tw.target.len();
                     let ctx = impute_forward(tw.context);
-                    if ctx.is_empty() { continue; }
+                    if ctx.is_empty() {
+                        continue;
+                    }
                     let seasonal_err = metrics::seasonal_error(tw.context, seasonality);
-                    let (mu, sd) = if trainv.len() > 8 { zstats(&trainv) } else { zstats(&ctx) };
+                    let (mu, sd) = if trainv.len() > 8 {
+                        zstats(&trainv)
+                    } else {
+                        zstats(&ctx)
+                    };
                     let z: Vec<f64> = ctx.iter().map(|x| (x - mu) / sd).collect();
                     let mut means = vec![vec![0.0f64; horizon]; N_ARMS];
                     let mut quants = vec![vec![[0.0f64; 9]; horizon]; N_ARMS];
@@ -297,8 +373,12 @@ fn score_task(set: &SeriesSet) -> Vec<GiftRow> {
                             let rq = resq[src][b];
                             let pz = sn + d;
                             let mut q9 = [0.0f64; 9];
-                            for k in 0..9 { q9[k] = mu + sd * (pz + rq[k + 1] - rq[5]); }
-                            q9.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+                            for k in 0..9 {
+                                q9[k] = mu + sd * (pz + rq[k + 1] - rq[5]);
+                            }
+                            q9.sort_by(|a, b| {
+                                a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal)
+                            });
                             means[arm][h - 1] = mu + sd * pz;
                             quants[arm][h - 1] = q9;
                             los[arm][h - 1] = mu + sd * (pz + rq[0] - rq[5]);
@@ -306,7 +386,14 @@ fn score_task(set: &SeriesSet) -> Vec<GiftRow> {
                         }
                     }
                     for arm in 0..N_ARMS {
-                        acc[arm].update(&means[arm], &quants[arm], &los[arm], &his[arm], tw.target, seasonal_err);
+                        acc[arm].update(
+                            &means[arm],
+                            &quants[arm],
+                            &los[arm],
+                            &his[arm],
+                            tw.target,
+                            seasonal_err,
+                        );
                     }
                 }
                 acc
@@ -315,7 +402,9 @@ fn score_task(set: &SeriesSet) -> Vec<GiftRow> {
         .collect();
     let mut total: [GiftAccum; N_ARMS] = std::array::from_fn(|_| GiftAccum::default());
     for part in &accums {
-        for arm in 0..N_ARMS { total[arm].merge(&part[arm]); }
+        for arm in 0..N_ARMS {
+            total[arm].merge(&part[arm]);
+        }
     }
     total.iter().map(|a| a.finish()).collect()
 }
@@ -348,10 +437,17 @@ fn main() {
             .collect();
     }
     if tasks.is_empty() {
-        eprintln!("usage: gift_eval_pooled --task DATASET/FREQ/TERM [--task ...] | --all [--out PATH]");
+        eprintln!(
+            "usage: gift_eval_pooled --task DATASET/FREQ/TERM [--task ...] | --all [--out PATH]"
+        );
         std::process::exit(2);
     }
-    std::fs::create_dir_all(out_path.parent().unwrap_or_else(|| std::path::Path::new("."))).ok();
+    std::fs::create_dir_all(
+        out_path
+            .parent()
+            .unwrap_or_else(|| std::path::Path::new(".")),
+    )
+    .ok();
     let mut out = std::fs::File::create(&out_path).expect("create output csv");
     writeln!(
         out,

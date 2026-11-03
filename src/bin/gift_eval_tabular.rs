@@ -47,9 +47,7 @@ const NAMES: [&str; N_ARMS] = [
 ];
 const HIDDEN: usize = 128;
 const N_BINS: u32 = 32;
-const RES_LEVELS: [f64; 11] = [
-    0.025, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 0.975,
-];
+const RES_LEVELS: [f64; 11] = [0.025, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 0.975];
 const H_BUCKETS: usize = 4;
 
 /// Rows of training data per series, adaptive to the number of series in the task so that a
@@ -113,7 +111,13 @@ struct SeriesModel {
     best: usize,
 }
 
-fn fit_series(train: &[f64], season: usize, h_max: usize, budget: usize, si: usize) -> Option<SeriesModel> {
+fn fit_series(
+    train: &[f64],
+    season: usize,
+    h_max: usize,
+    budget: usize,
+    si: usize,
+) -> Option<SeriesModel> {
     let train = impute_forward(train);
     let n = train.len();
     let lags = season.clamp(16, 96);
@@ -197,7 +201,18 @@ fn fit_series(train: &[f64], season: usize, h_max: usize, budget: usize, si: usi
             .map(|(c, e)| apply_quantile_edges(c, e))
             .collect();
         let rounds = if rows > 6000 { 50 } else { 80 };
-        let model = train_gbm(&bins, &y64, N_BINS, 1.0, 0.0, 4, 20, rounds, 0.1, Loss::Squared);
+        let model = train_gbm(
+            &bins,
+            &y64,
+            N_BINS,
+            1.0,
+            0.0,
+            4,
+            20,
+            rounds,
+            0.1,
+            Loss::Squared,
+        );
         (edges, model)
     });
 
@@ -242,7 +257,11 @@ fn fit_series(train: &[f64], season: usize, h_max: usize, budget: usize, si: usi
         }
     }
     m.best = (0..4)
-        .min_by(|&a, &b| mae[a].partial_cmp(&mae[b]).unwrap_or(std::cmp::Ordering::Equal))
+        .min_by(|&a, &b| {
+            mae[a]
+                .partial_cmp(&mae[b])
+                .unwrap_or(std::cmp::Ordering::Equal)
+        })
         .unwrap_or(0);
     Some(m)
 }
@@ -310,7 +329,11 @@ fn score_task(set: &SeriesSet) -> Vec<GiftRow> {
                         let sn = sn_value(&z, h, season);
                         let b = ((h - 1) * H_BUCKETS / h_max.max(1)).min(H_BUCKETS - 1);
                         for arm in 0..N_ARMS {
-                            let src = if arm == 4 { model.as_ref().map_or(0, |m| m.best) } else { arm };
+                            let src = if arm == 4 {
+                                model.as_ref().map_or(0, |m| m.best)
+                            } else {
+                                arm
+                            };
                             let (d, rq) = match &model {
                                 Some(m) => (m.delta(src, &row), m.resq[src][b]),
                                 None => (0.0, [0.0; 11]),
@@ -321,7 +344,9 @@ fn score_task(set: &SeriesSet) -> Vec<GiftRow> {
                             for k in 0..9 {
                                 q9[k] = mu + sd * (pz + rq[k + 1] - rq[5]);
                             }
-                            q9.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+                            q9.sort_by(|a, b| {
+                                a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal)
+                            });
                             means[arm][h - 1] = mean;
                             quants[arm][h - 1] = q9;
                             los[arm][h - 1] = mu + sd * (pz + rq[0] - rq[5]);
@@ -381,10 +406,17 @@ fn main() {
             .collect();
     }
     if tasks.is_empty() {
-        eprintln!("usage: gift_eval_tabular --task DATASET/FREQ/TERM [--task ...] | --all [--out PATH]");
+        eprintln!(
+            "usage: gift_eval_tabular --task DATASET/FREQ/TERM [--task ...] | --all [--out PATH]"
+        );
         std::process::exit(2);
     }
-    std::fs::create_dir_all(out_path.parent().unwrap_or_else(|| std::path::Path::new("."))).ok();
+    std::fs::create_dir_all(
+        out_path
+            .parent()
+            .unwrap_or_else(|| std::path::Path::new(".")),
+    )
+    .ok();
     let mut out = std::fs::File::create(&out_path).expect("create output csv");
     writeln!(
         out,
