@@ -1,0 +1,81 @@
+    Finished `release` profile [optimized] target(s) in 0.03s
+     Running `target/release/examples/eo_probe --mae-secs 900`
+[stac] train split: S2B_55GCP_20240615_0_L2A (datetime 2024-06-15T00:18:37.948000Z, cloud Some(0.099064)) found among 11 results
+[stac] test split: S2A_55GEP_20240707_0_L2A (datetime 2024-07-07T00:08:34.673000Z, cloud Some(1.85223)) found among 9 results
+[s2] train: read 2048x2048 px x 4 bands + SCL in 15.0s (EPSG 32755, origin 344800.0,5355240.0)
+[worldcover] S45E144: window 3078x1557 px at (13444,0), georef verified, 1.22s
+[worldcover] S42E144: window 3078x750 px at (13444,35250), georef verified, 1.36s
+[train] candidates 256, failed S2 QC 1, kept chips 255, patches total 16320, valid 15727 (nodata 0, share<0.6 593); 19.0s
+[s2] test: read 1280x1280 px x 4 bands + SCL in 10.8s (EPSG 32755, origin 544780.0,5355240.0)
+[worldcover] S45E147: window 1918x850 px at (6459,0), georef verified, 1.23s
+[worldcover] S42E147: window 1918x592 px at (6459,35408), georef verified, 1.10s
+[test] candidates 100, failed S2 QC 0, kept chips 100, patches total 6400, valid 6112 (nodata 0, share<0.6 288); 13.7s
+[classes] kept 5: [10, 30, 60, 80, 90]
+[classes]   10 Tree cover         train 7263 test 3778 mean red    68.6 nir  1716.0
+[classes]   30 Grassland          train 992 test 2280 mean red   135.5 nir  1688.4
+[classes]   60 Bare / sparse      train 147 test 0 mean red  3017.1 nir  3897.2
+[classes]   80 Permanent water    train 7270 test 18 mean red    59.1 nir    51.2
+[classes]   90 Herbaceous wetland train 55 test 0 mean red    97.4 nir  1791.6
+[patches] train kept 15727 / test kept 6076 (test excluded for non-kept class: 36)
+[features] raw and untrained-ViT features computed (ViT params 187488)
+[mae] step 1000 mean masked MSE 0.98938 elapsed 30.4s
+[mae] step 2000 mean masked MSE 0.96681 elapsed 61.1s
+[mae] step 3000 mean masked MSE 0.95241 elapsed 91.8s
+[mae] step 4000 mean masked MSE 0.95207 elapsed 122.7s
+[mae] step 5000 mean masked MSE 0.94530 elapsed 153.3s
+[mae] step 6000 mean masked MSE 0.93946 elapsed 183.9s
+[mae] step 7000 mean masked MSE 0.93031 elapsed 213.1s
+[mae] step 8000 mean masked MSE 0.92515 elapsed 243.7s
+[mae] step 9000 mean masked MSE 0.91721 elapsed 274.9s
+[mae] step 10000 mean masked MSE 0.91620 elapsed 305.0s
+[mae] step 11000 mean masked MSE 0.90858 elapsed 334.9s
+[mae] step 12000 mean masked MSE 0.90223 elapsed 364.9s
+[mae] step 13000 mean masked MSE 0.89776 elapsed 395.5s
+[mae] step 14000 mean masked MSE 0.89915 elapsed 426.3s
+[mae] step 15000 mean masked MSE 0.89450 elapsed 456.0s
+[mae] step 16000 mean masked MSE 0.88884 elapsed 485.5s
+[mae] step 17000 mean masked MSE 0.88324 elapsed 515.8s
+[mae] step 18000 mean masked MSE 0.88516 elapsed 546.1s
+[mae] step 19000 mean masked MSE 0.87894 elapsed 576.0s
+[mae] step 20000 mean masked MSE 0.87645 elapsed 606.3s
+[mae] step 21000 mean masked MSE 0.87948 elapsed 636.4s
+[mae] step 22000 mean masked MSE 0.86770 elapsed 666.7s
+[mae] step 23000 mean masked MSE 0.86651 elapsed 697.2s
+[mae] step 24000 mean masked MSE 0.86803 elapsed 727.3s
+[mae] step 25000 mean masked MSE 0.86199 elapsed 757.5s
+[mae] step 26000 mean masked MSE 0.85841 elapsed 787.7s
+[mae] step 27000 mean masked MSE 0.86310 elapsed 817.7s
+[mae] step 28000 mean masked MSE 0.86047 elapsed 848.3s
+[mae] step 29000 mean masked MSE 0.85352 elapsed 878.0s
+[mae] done: 29742 steps in 900.0s on 255 train chips
+[mae] checkpoint saved and reloaded, max embedding diff 0
+[baseline] majority: {"majority_class_index":3,"test_accuracy":0.0029624753127057276,"test_macro_f1":0.001969149983590417,"train_share":0.46226235137025495}
+[probe] raw_pixel_meanstd lambda 0.1: val acc 0.1384 macro-F1 0.0934 (fit 11732 rows, val 3005 rows)
+[probe] raw_pixel_meanstd lambda 1: val acc 0.1384 macro-F1 0.0934 (fit 11732 rows, val 3005 rows)
+[probe] raw_pixel_meanstd lambda 10: val acc 0.1374 macro-F1 0.0929 (fit 11732 rows, val 3005 rows)
+[probe] raw_pixel_meanstd (standardise=true) chosen lambda 0.1: TEST acc 0.4849 macro-F1 0.2008
+[probe] raw_pixel_meanstd lambda 0.1: val acc 0.1384 macro-F1 0.0934 (fit 11732 rows, val 3005 rows)
+[probe] raw_pixel_meanstd lambda 1: val acc 0.1374 macro-F1 0.0929 (fit 11732 rows, val 3005 rows)
+[probe] raw_pixel_meanstd lambda 10: val acc 0.1348 macro-F1 0.0914 (fit 11732 rows, val 3005 rows)
+[probe] raw_pixel_meanstd (standardise=false) chosen lambda 0.1: TEST acc 0.4849 macro-F1 0.2008
+[probe] vit_untrained lambda 0.1: val acc 0.1478 macro-F1 0.0980 (fit 11732 rows, val 3005 rows)
+[probe] vit_untrained lambda 1: val acc 0.1474 macro-F1 0.0978 (fit 11732 rows, val 3005 rows)
+[probe] vit_untrained lambda 10: val acc 0.1464 macro-F1 0.0973 (fit 11732 rows, val 3005 rows)
+[probe] vit_untrained (standardise=true) chosen lambda 0.1: TEST acc 0.4055 macro-F1 0.2251
+[probe] vit_untrained lambda 0.1: val acc 0.1478 macro-F1 0.0980 (fit 11732 rows, val 3005 rows)
+[probe] vit_untrained lambda 1: val acc 0.1474 macro-F1 0.0978 (fit 11732 rows, val 3005 rows)
+[probe] vit_untrained lambda 10: val acc 0.1464 macro-F1 0.0973 (fit 11732 rows, val 3005 rows)
+[probe] vit_untrained (standardise=false) chosen lambda 0.1: TEST acc 0.4055 macro-F1 0.2251
+[probe] vit_mae lambda 0.1: val acc 0.7478 macro-F1 0.2955 (fit 11732 rows, val 3005 rows)
+[probe] vit_mae lambda 1: val acc 0.7478 macro-F1 0.2955 (fit 11732 rows, val 3005 rows)
+[probe] vit_mae lambda 10: val acc 0.7474 macro-F1 0.2953 (fit 11732 rows, val 3005 rows)
+[probe] vit_mae (standardise=true) chosen lambda 0.1: TEST acc 0.5431 macro-F1 0.2580
+[probe] vit_mae lambda 0.1: val acc 0.7478 macro-F1 0.2955 (fit 11732 rows, val 3005 rows)
+[probe] vit_mae lambda 1: val acc 0.7478 macro-F1 0.2955 (fit 11732 rows, val 3005 rows)
+[probe] vit_mae lambda 10: val acc 0.7474 macro-F1 0.2953 (fit 11732 rows, val 3005 rows)
+[probe] vit_mae (standardise=false) chosen lambda 0.1: TEST acc 0.5431 macro-F1 0.2580
+[sanity] raw_pixel_meanstd: test acc 0.4849 vs majority 0.0030 -> beats majority
+[sanity] vit_untrained: test acc 0.4055 vs majority 0.0030 -> beats majority
+[sanity] vit_mae: test acc 0.5431 vs majority 0.0030 -> beats majority
+[done] wrote /home/user/modelfold/eo/results/results.json and /home/user/modelfold/eo/results/summary.md in 936.7s
+EXIT=0
