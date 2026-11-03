@@ -13,7 +13,7 @@ https://github.com/SalesforceAIResearch/gift-eval/blob/main/src/gift_eval/data.p
     M4_PRED_LENGTH_MAP  = {"A": 6, "Q": 8, "M": 18, "W": 13, "D": 14, "H": 48}
     term multiplier     = {short: 1, medium: 10, long: 15}
     prediction_length   = multiplier * map[norm_freq]
-    windows             = min(max(1, ceil(TEST_SPLIT * min_series_length / prediction_length)), 20)
+    windows             = 1 for M4 datasets, else min(max(1, ceil(TEST_SPLIT * min_series_length / prediction_length)), 20)
 
 Usage:
     export_gifteval.py --raw ~/gifteval_raw --out ~/gifteval_data --all
@@ -132,7 +132,11 @@ def export_task(task, raw, out):
     base = (M4_PRED_LENGTH_MAP if "m4" in key else PRED_LENGTH_MAP)[f_norm]
     pred = MULT[term] * base
     min_len = min(len(v) for _, _, v in series)
-    windows = min(max(1, math.ceil(TEST_SPLIT * min_len / pred)), MAX_WINDOW)
+    if "m4" in key:
+        # Official `Dataset.windows` returns 1 unconditionally for M4 (data.py, `if "m4" in self.name`).
+        windows = 1
+    else:
+        windows = min(max(1, math.ceil(TEST_SPLIT * min_len / pred)), MAX_WINDOW)
     path = os.path.join(out, f"{key}_{freq}_{term}.cfseries")
     with open(path, "wb") as f:
         f.write(b"CFSERIE1")
