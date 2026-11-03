@@ -16,7 +16,8 @@
 //!   * `tabular-select`    — per series, whichever of the four has the lowest hold-out MAE
 //!
 //! Probabilistic output: each arm's quantiles are the point forecast plus EMPIRICAL RESIDUAL
-//! quantiles measured on a held-out tail of the series' own training origins (never the rows the
+//! quantiles (centred on their own median, so the 0.5 quantile IS the point forecast and the
+//! seasonal-naive arm reproduces seasonal naive exactly) measured on a held-out tail of the series' own training origins (never the rows the
 //! model was fit on, so the spread is not shrunk by in-sample fit). Test targets are never read
 //! before scoring.
 //!
@@ -318,13 +319,13 @@ fn score_task(set: &SeriesSet) -> Vec<GiftRow> {
                             let mean = mu + sd * pz;
                             let mut q9 = [0.0f64; 9];
                             for k in 0..9 {
-                                q9[k] = mu + sd * (pz + rq[k + 1]);
+                                q9[k] = mu + sd * (pz + rq[k + 1] - rq[5]);
                             }
                             q9.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
                             means[arm][h - 1] = mean;
                             quants[arm][h - 1] = q9;
-                            los[arm][h - 1] = mu + sd * (pz + rq[0]);
-                            his[arm][h - 1] = mu + sd * (pz + rq[10]);
+                            los[arm][h - 1] = mu + sd * (pz + rq[0] - rq[5]);
+                            his[arm][h - 1] = mu + sd * (pz + rq[10] - rq[5]);
                         }
                     }
                     for arm in 0..N_ARMS {
