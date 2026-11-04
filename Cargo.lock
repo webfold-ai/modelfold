@@ -32,11 +32,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "apeiron"
-version = "0.1.0"
-source = "git+https://github.com/Ptyktos/apeiron.git?rev=a2b50938679888cba22e5174e8dce92dfb6414cc#a2b50938679888cba22e5174e8dce92dfb6414cc"
-
-[[package]]
 name = "arrow-array"
 version = "54.3.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -410,9 +405,8 @@ dependencies = [
 [[package]]
 name = "hashtrinity"
 version = "0.1.0"
-source = "git+https://github.com/Ptyktos/hashtrinity?rev=2c36b995c82c073c71df7c28b14c62665d62cbf0#2c36b995c82c073c71df7c28b14c62665d62cbf0"
+source = "git+https://github.com/Ptyktos/hashtrinity?rev=4dbdf4045791097f3c76c8e30e024a8361cb7b20#4dbdf4045791097f3c76c8e30e024a8361cb7b20"
 dependencies = [
- "apeiron",
  "hashtrinity_derive",
  "serde",
  "serde_json",
@@ -421,7 +415,7 @@ dependencies = [
 [[package]]
 name = "hashtrinity_derive"
 version = "0.1.0"
-source = "git+https://github.com/Ptyktos/hashtrinity?rev=2c36b995c82c073c71df7c28b14c62665d62cbf0#2c36b995c82c073c71df7c28b14c62665d62cbf0"
+source = "git+https://github.com/Ptyktos/hashtrinity?rev=4dbdf4045791097f3c76c8e30e024a8361cb7b20#4dbdf4045791097f3c76c8e30e024a8361cb7b20"
 
 [[package]]
 name = "iana-time-zone"
@@ -909,7 +903,7 @@ dependencies = [
 [[package]]
 name = "transcode"
 version = "0.2.0"
-source = "git+https://github.com/Ptyktos/transcode?rev=f855e4217105863354f58c1d1c840685fff6e44b#f855e4217105863354f58c1d1c840685fff6e44b"
+source = "git+https://github.com/webfold-ai/transcode?rev=f855e4217105863354f58c1d1c840685fff6e44b#f855e4217105863354f58c1d1c840685fff6e44b"
 
 [[package]]
 name = "ttf-parser"
