@@ -15,12 +15,12 @@ missing_docs = "warn"
 
 [dependencies]
 guardfold = { git = "https://github.com/Ptyktos/guardfold" }
-hashtrinity = { git = "https://github.com/Ptyktos/hashtrinity", rev = "2c36b995c82c073c71df7c28b14c62665d62cbf0", default-features = false, features = ["codec", "compress", "syntax", "derive", "hex", "base64", "syncfold"] }
+hashtrinity = { git = "https://github.com/Ptyktos/hashtrinity", rev = "4dbdf4045791097f3c76c8e30e024a8361cb7b20", default-features = false, features = ["codec", "compress", "syntax", "derive", "hex", "base64", "syncfold"] }
 rayon = "1.12"
 libc = "0.2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-transcode = { git = "https://github.com/Ptyktos/transcode", rev = "f855e4217105863354f58c1d1c840685fff6e44b" }
+transcode = { git = "https://github.com/webfold-ai/transcode", rev = "f855e4217105863354f58c1d1c840685fff6e44b" }
 cast-cli-macro = { path = "cast-cli-macro" }
 # parquet/arrow: OPTIONAL and behind the `mrnet` feature, deliberately NOT a dev-dependency.
 # Cargo charges dev-deps to every example, and this crate has ~100 of them — the same trap the
