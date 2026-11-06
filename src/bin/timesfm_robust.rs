@@ -73,7 +73,7 @@ fn maxdev(rows: &[[f32; Q]], target: f32) -> f32 {
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     let (mut weights, mut edge, mut threads, mut fmt) =
-        (find_weights(), String::new(), 2usize, WeightFormat::F32);
+        (String::new(), String::new(), 2usize, WeightFormat::F32);
     let mut i = 1;
     while i < args.len() {
         match args[i].as_str() {
@@ -96,6 +96,9 @@ fn main() {
             o => panic!("unknown arg {o}"),
         }
         i += 1;
+    }
+    if weights.is_empty() {
+        weights = find_weights();
     }
     rayon::ThreadPoolBuilder::new()
         .num_threads(threads)

@@ -1916,12 +1916,16 @@ impl Toto {
 }
 
 impl Toto {
-    fn prefill_chunks(&self, groups: &[Group]) -> Vec<Vec<Pref>> {
-        // bound the stacked token rows of one prefill call
+    /// Prefill the groups in chunks that bound the stacked token rows of one call. Lazy: a chunk's KV caches are built
+    /// only when the iterator is advanced, so a caller that decodes each chunk before pulling the next keeps one
+    /// chunk's caches resident instead of all of them.
+    fn prefill_chunks<'a>(&'a self, groups: &'a [Group]) -> impl Iterator<Item = Vec<Pref>> + 'a {
         let budget = 4096usize;
-        let mut chunks: Vec<Vec<Pref>> = Vec::new();
         let mut i = 0;
-        while i < groups.len() {
+        std::iter::from_fn(move || {
+            if i >= groups.len() {
+                return None;
+            }
             let mut rows = 0usize;
             let mut j = i;
             while j < groups.len() {
@@ -1934,10 +1938,9 @@ impl Toto {
             }
             let mut preps: Vec<Prepared> =
                 groups[i..j].iter().map(|g| self.prepare(g, None)).collect();
-            chunks.push(self.prefill(&mut preps, None));
             i = j;
-        }
-        chunks
+            Some(self.prefill(&mut preps, None))
+        })
     }
 
     /// Sampled forecasts (`generate_samples`): `num_samples` independent paths per group. `seeds[i]` keys group `i`'s

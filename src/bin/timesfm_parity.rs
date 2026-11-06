@@ -49,7 +49,7 @@ fn diff(got: &[f32], want: &[f32]) -> (f64, f64, f64, f64) {
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     let mut refp = "parity/ref.safetensors".to_string();
-    let mut weights = find_weights();
+    let mut weights = String::new();
     let mut fmt = WeightFormat::F32;
     let mut threads = 2usize;
     let mut i = 1;
@@ -74,6 +74,9 @@ fn main() {
             o => panic!("unknown arg {o}"),
         }
         i += 1;
+    }
+    if weights.is_empty() {
+        weights = find_weights();
     }
     rayon::ThreadPoolBuilder::new()
         .num_threads(threads)
