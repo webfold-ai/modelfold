@@ -1,0 +1,14 @@
+modelfold pretrained-model ports (src/cast/{timesfm,chronos2,tirex,toto}.rs)
+
+These files are independent Rust implementations of the inference code of the following models. They do not
+contain or distribute the models' weights. Use of the weights is governed by each publisher's licence.
+
+- TimesFM-2.5. Copyright Google LLC. Apache License 2.0. https://github.com/google-research/timesfm
+- Chronos-2. Copyright Amazon.com, Inc. or its affiliates. Apache License 2.0.
+  https://github.com/amazon-science/chronos-forecasting
+- Toto. Copyright Datadog, Inc. Apache License 2.0. This product includes software developed at Datadog
+  (https://www.datadoghq.com/). https://github.com/DataDog/toto
+- TiRex. This product includes materials developed at NXAI that are licensed under the NXAI Community License,
+  Copyright (c) NXAI GmbH, All Rights Reserved. Built with technology from NXAI. https://github.com/NX-AI/tirex
+
+The full licence texts are in licenses/<model>/LICENSE.
