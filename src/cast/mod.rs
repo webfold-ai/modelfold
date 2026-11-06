@@ -69,6 +69,7 @@ pub mod gluonts;
 pub mod harness;
 pub mod heads;
 pub mod knfold;
+pub mod kronos;
 pub mod linear;
 pub mod lloyd;
 pub mod ltsf;

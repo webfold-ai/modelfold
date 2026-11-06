@@ -1,7 +1,7 @@
 # Pretrained time-series models, run natively in modelfold
 
-`cast::timesfm`, `cast::chronos2`, `cast::tirex` and `cast::toto` load the **published checkpoints** of four
-time-series foundation models and run their forward pass in plain Rust: no torch, no ONNX, no `unsafe`, no
+`cast::timesfm`, `cast::chronos2`, `cast::tirex`, `cast::toto` and `cast::kronos` load the **published
+checkpoints** of five time-series foundation models and run their forward pass in plain Rust: no torch, no ONNX, no `unsafe`, no
 fast-math, no global state. Nothing in them is trained here and nothing is distilled; they are re-implementations
 of the reference inference code (each module's doc comment names the reference files it was checked against).
 
@@ -14,6 +14,7 @@ Weights are **not** in this repository. Download them from Hugging Face; each st
 | `cast::chronos2` | Chronos-2 (120M) | Apache-2.0 | `gift_eval_chronos2` |
 | `cast::toto` | Toto-Open-Base-1.0 | Apache-2.0 | `gift_eval_toto` |
 | `cast::tirex` | TiRex (35M) | NXAI Community Licence (*Built with technology from NXAI*) | `gift_eval_tirex` |
+| `cast::kronos` | Kronos-small (24.7M) + Kronos-Tokenizer-base | MIT | `kronos_regression` (not a GIFT-Eval model) |
 
 Build with `RUSTFLAGS="-C target-cpu=native"`. Without FMA the dense kernels are about 3x slower. Each runner's header
 comment lists its flags (`--format f32|bf16|i8`, `--threads`, `--batch`, ...) and the leaderboard recipe it follows.
@@ -31,6 +32,33 @@ unrun tasks are not extrapolated.
 | Chronos-2 | 52 / 97 | all 52 exact | 45 tasks not run. |
 | Toto-Open-Base-1.0 | 56 / 97 | median \|dMASE\| 0.12%, max 3.0% | Sampling model (256 paths): differences are sampling noise. 41 tasks not run. |
 | TiRex | 67 / 97 | **not leaderboard-exact**: median \|dMASE\| 2.2%, max 96% | Correct against PyTorch CPU, but the shipped reference rounds its recurrent state to bf16 and its published numbers presumably come from a GPU kernel we do not reproduce. Treat its leaderboard comparison as unresolved. 30 tasks not run. |
+
+### Kronos (financial candlesticks, not GIFT-Eval)
+
+Kronos forecasts OHLCV bars with a BSQ tokenizer plus a decoder-only transformer, so it is checked against the
+Kronos repository's own regression protocol, not the GIFT-Eval leaderboard (`kronos_regression`, `kronos_parity`).
+
+* **Token-exact against PyTorch fp32**: greedy token ids match on all 526 sweep windows (0 mismatches in 126,976 +
+  71,680 + 125,952 + 71,168 encoder tokens and 19,944 generated tokens) and on every edge case run. The shipped
+  `regression_output_{512,256}.csv` is reproduced within `rtol 1e-5` (max relative difference 1.2e-6), and the pinned
+  constants come out at 0.0089790 (published 0.008979) and 0.0037415 (published 0.003741, inside the test's 1e-6).
+  Mean MSE over the stride-16 sweep equals PyTorch's to all printed digits in all four (H, context) groups.
+* **Speed is mixed.** With the reference's sliding 512-bar window every step recomputes the whole window and the
+  port is about 2.3x *slower* than PyTorch (oneDNN wins on that GEMM-bound path); when the window does not slide
+  (KV cache valid, context 256 and horizon 30) it is about 6.9x faster, 2.5x at horizon 8. Peak RSS 206 MB vs
+  509 MB for PyTorch. Measured on a shared VM: treat ratios as roughly +-30%.
+* **Weight formats**: bf16 keeps mean MSE within 1% (+0.02% to +0.42%) but moves individual forecasts a lot (up to 25%
+  on single windows), so only averages hold, and it gives no speed gain. int8 fails (-19.5% on the pinned windows) and
+  is not offered as a supported mode. bf16 was not run on the H=30/context-512 sweep group.
+* **Not done**: Kronos-base was not run (not available offline); a loader reads dimensions from `config.json` but
+  that path is untested. Sampling beyond greedy is implemented and sanity-checked statistically, but torch's random
+  stream cannot be reproduced.
+* **Reference quirks found**: output differs at 3 threads in PyTorch (up to 0.125 on `amount`, OHLC at most 9.5e-7;
+  bit-identical at 1, 2, 4), while the port is bit-identical at 1-4; `top_k=1` draws among exactly tied maxima;
+  `padding_mask` is unusable (raises); cross-attention RoPE is a no-op; `inf` input silently yields a NaN column;
+  statistics depend on the DataFrame memory layout (Fortran vs C order, up to 6.7e-5 on the normalised input).
+  Deliberate differences: non-finite or above 1e15 inputs are repaired by carrying the last valid value (reported in
+  `Forecast::repaired`) where the reference raises, and contexts above 4096 rows are cut to the latest 4096.
 
 ### Speed and memory (2 threads, shared machine, PyTorch reference with `torch.compile` where applicable)
 
