@@ -2,8 +2,8 @@
 
 `modelfold` is the Ptyktos Rust ML substrate: closed-form training
 primitives (the fold), hashtrinity codec, AutoUnit distillation,
-spectral/auto/sparse_fft/cast / simt_nn submodules. Dual-licensed
-under [FSL-1.1-ALv2](./LICENSE) (the Ptyktos standard).
+spectral/auto/sparse_fft/cast / simt_nn submodules. Licensed
+under [Apache-2.0](./LICENSE).
 
 ## Repo layout
 
@@ -90,9 +90,7 @@ Tagged on `main` by maintainers:
 ## License
 
 By contributing, you agree your contributions are licensed under the
-same [FSL-1.1-ALv2](./LICENSE) terms as the rest of the project.
-The Future License clause converts contributions to Apache 2.0 on
-2030-01-01 alongside the rest of the codebase.
+same [Apache-2.0](./LICENSE) terms as the rest of the project.
 
 ## Codeowners
 

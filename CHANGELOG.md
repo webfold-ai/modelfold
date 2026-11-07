@@ -3,8 +3,7 @@
 All notable changes to `modelfold` are documented in this file.
 
 The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
-under [FSL-1.1-ALv2](./LICENSE). Converts to Apache 2.0 on
-2030-01-01.
+under [Apache-2.0](./LICENSE).
 
 ## [Unreleased]
 
