@@ -55,6 +55,7 @@
 #![forbid(unsafe_code)]
 
 pub mod bench;
+pub mod chronos2;
 pub mod cli;
 pub mod cmap;
 pub mod common;
@@ -68,6 +69,7 @@ pub mod gluonts;
 pub mod harness;
 pub mod heads;
 pub mod knfold;
+pub mod kronos;
 pub mod linear;
 pub mod lloyd;
 pub mod ltsf;
@@ -84,6 +86,9 @@ pub mod series;
 pub mod skill;
 pub mod stamps;
 pub mod tabular;
+pub mod timesfm;
+pub mod tirex;
+pub mod toto;
 pub mod trace;
 
 pub use model::{CastFold, CastReader, Forecast};
