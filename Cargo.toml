@@ -28,14 +28,14 @@ too_many_arguments = "allow"
 type_complexity = "allow"
 
 [dependencies]
-guardfold = { git = "https://github.com/Ptyktos/guardfold" }
-hashtrinity = { git = "https://github.com/Ptyktos/hashtrinity", rev = "4dbdf4045791097f3c76c8e30e024a8361cb7b20", default-features = false, features = ["codec", "compress", "syntax", "derive", "hex", "base64", "syncfold"] }
+guardfold = { git = "https://github.com/Ptyktos/guardfold", version = "0.1.0" }
+hashtrinity = { git = "https://github.com/Ptyktos/hashtrinity", rev = "4dbdf4045791097f3c76c8e30e024a8361cb7b20", version = "0.1.0", default-features = false, features = ["codec", "compress", "syntax", "derive", "hex", "base64", "syncfold"] }
 rayon = "1.12"
 libc = "0.2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-transcode = { git = "https://github.com/webfold-ai/transcode", rev = "f855e4217105863354f58c1d1c840685fff6e44b" }
-cast-cli-macro = { path = "cast-cli-macro" }
+transcode = { git = "https://github.com/webfold-ai/transcode", rev = "f855e4217105863354f58c1d1c840685fff6e44b", version = "0.2.0" }
+cast-cli-macro = { path = "cast-cli-macro", version = "0.1.0" }
 # parquet/arrow: OPTIONAL and behind the `mrnet` feature, deliberately NOT a dev-dependency.
 # Cargo charges dev-deps to every example, and this crate has ~100 of them — the same trap the
 # bedrock note below records. Only a build that asks for `--features mrnet` pays for arrow.

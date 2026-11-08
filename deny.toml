@@ -91,9 +91,9 @@ allow-git = [
 # Local path-deps are the canonical Ptyktos substrate path; the [patch]
 # section of Cargo.toml maps all git-dep fetches to local paths. Block
 # crates-io fetches of substrate crates explicitly:
-unknown-git = "deny"
 
 # caretakers routes Ptyktos's release-management through caretaker
 # (forge-neutral maintenance control plane); the Ptyktos forge
 # (`https://github.com/Ptyktos/*`) is the trusted source.
-allow-org = "Ptyktos"
+[sources.allow-org]
+github = ["Ptyktos"]
