@@ -211,8 +211,8 @@ fn main() {
     let shapes: Vec<Vec<u32>> = (0..n_sh)
         .map(|i| gen_shape(0x3D3D + i as u64 * 0x9E37, g))
         .collect();
-    let vx = VoxGen::fold_corpus(&shapes[..n_sh * 8 / 10].to_vec(), g, 4);
-    let bv = vx.bits_voxel(&shapes[n_sh * 8 / 10..].to_vec());
+    let vx = VoxGen::fold_corpus(&shapes[..n_sh * 8 / 10], g, 4);
+    let bv = vx.bits_voxel(&shapes[n_sh * 8 / 10..]);
     println!("  VOXEL   (voxgen): {bv:.3} bits/voxel vs {:.0} uniform — {:.0}% of the shape's geometry folds",
         (4f64).log2(), 100.0 * (1.0 - bv / (4f64).log2()));
     let mid = g / 2;
@@ -238,8 +238,8 @@ fn main() {
         v.extend_from_slice(&codes[..codes.len().min(4)]);
         v
     };
-    let am = ActionModel::fold_episodes(&eps[..n_ep * 8 / 10].to_vec(), 64, 5, 5, &ctx);
-    let acc = am.accuracy(&eps[n_ep * 8 / 10..].to_vec(), &ctx);
+    let am = ActionModel::fold_episodes(&eps[..n_ep * 8 / 10], 64, 5, 5, &ctx);
+    let acc = am.accuracy(&eps[n_ep * 8 / 10..], &ctx);
     println!(
         "  ACTION  (action): {:.1}% held-out action accuracy (chance 20%) | seed {:.0} KB",
         100.0 * acc,
@@ -249,13 +249,8 @@ fn main() {
         .iter()
         .map(|(_, _, a)| if *a != 4 { 1.0 } else { 0.2 })
         .collect();
-    let am_rl = am.reward_fold(
-        &eps[..n_ep * 8 / 10].to_vec(),
-        &rewards[..n_ep * 8 / 10].to_vec(),
-        &ctx,
-        5,
-    );
-    let acc_rl = am_rl.accuracy(&eps[n_ep * 8 / 10..].to_vec(), &ctx);
+    let am_rl = am.reward_fold(&eps[..n_ep * 8 / 10], &rewards[..n_ep * 8 / 10], &ctx, 5);
+    let acc_rl = am_rl.accuracy(&eps[n_ep * 8 / 10..], &ctx);
     println!("          reward-weighted fold (the RL face): {:.1}% — the weighted merge IS the policy update",
         100.0 * acc_rl);
     println!("──────────────────────────────────────────────────────");

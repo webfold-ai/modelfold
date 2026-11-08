@@ -61,7 +61,7 @@ fn main() {
         .collect();
     let count = side["count"].as_u64().unwrap() as usize;
     let span_bytes = side["scored_bytes"].as_u64().unwrap() as f64;
-    assert!(count <= ids.len() - 1);
+    assert!(count < ids.len());
     let lfm_p = eval_common::read_ptrue(&format!("{lfm}.f32")).expect("lfm3 dump");
     let lfm_bits: f64 = lfm_p.iter().map(|&x| -f64::from(x).log2()).sum();
     println!(

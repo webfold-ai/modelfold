@@ -75,7 +75,7 @@ pub fn sort_by_score(candidates: &[ScoredRect]) -> Vec<ScoredRect> {
 /// A candidate is suppressed when an applicable kept rectangle has IoU
 /// greater than or equal to `threshold_num / threshold_den`. The graph face of
 /// [`Table`] indexes kept rectangles by `(class, cell_x, cell_y)` and a
-/// coordinate-addressed [`Dense`] stamp table deduplicates multi-cell contacts.
+/// coordinate-addressed `Dense` stamp table deduplicates multi-cell contacts.
 /// Normal work is proportional to local overlaps; giant, degenerate, and zero
 /// thresholds retain an exact `O(n^2)` fallback. Output is identical to the
 /// exhaustive scan for every rectangle and threshold.

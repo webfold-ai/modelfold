@@ -58,7 +58,7 @@ fn key(kind: &str) -> (String, SyntaxTerm) {
 // ── payload codecs ──────────────────────────────────────────────────────────────────────────
 
 impl Point2 {
-    fn to_term(&self) -> SyntaxTerm {
+    fn to_term(self) -> SyntaxTerm {
         SyntaxTerm::Bu(vec![
             ("x".to_string(), f64_term(f64::from(self.x))),
             ("y".to_string(), f64_term(f64::from(self.y))),
@@ -79,7 +79,7 @@ impl Point2 {
 }
 
 fn points_term(points: &[Point2]) -> SyntaxTerm {
-    SyntaxTerm::Fourth(points.iter().map(Point2::to_term).collect())
+    SyntaxTerm::Fourth(points.iter().map(|p| p.to_term()).collect())
 }
 
 fn points_from_term(term: &SyntaxTerm) -> Result<Vec<Point2>, String> {
@@ -90,7 +90,7 @@ fn points_from_term(term: &SyntaxTerm) -> Result<Vec<Point2>, String> {
 }
 
 impl OrientedRect {
-    fn to_term(&self) -> SyntaxTerm {
+    fn to_term(self) -> SyntaxTerm {
         SyntaxTerm::Bu(vec![
             key("oriented_rect"),
             ("cx".to_string(), f64_term(f64::from(self.center_x))),
@@ -123,7 +123,7 @@ impl OrientedRect {
 }
 
 impl MaskRun {
-    fn to_term(&self) -> SyntaxTerm {
+    fn to_term(self) -> SyntaxTerm {
         SyntaxTerm::Bu(vec![
             ("start".to_string(), num_term(self.start)),
             ("len".to_string(), num_term(self.len)),
@@ -148,7 +148,7 @@ impl MaskData {
         match self {
             MaskData::Compact(runs) => SyntaxTerm::Bu(vec![(
                 "runs".to_string(),
-                SyntaxTerm::Fourth(runs.iter().map(MaskRun::to_term).collect()),
+                SyntaxTerm::Fourth(runs.iter().map(|p| p.to_term()).collect()),
             )]),
             MaskData::Dense { stride, values } => SyntaxTerm::Bu(vec![(
                 "dense".to_string(),
@@ -187,7 +187,7 @@ impl MaskData {
             let values = match field(dense_fields, "values") {
                 Some(SyntaxTerm::Fourth(items)) => items
                     .iter()
-                    .filter_map(|t| term_to_u32(t))
+                    .filter_map(term_to_u32)
                     .map(|v| v as u8)
                     .collect(),
                 _ => Vec::new(),
@@ -267,7 +267,7 @@ impl Keypoint {
 }
 
 fn keypoints_term(points: &[Keypoint]) -> SyntaxTerm {
-    SyntaxTerm::Fourth(points.iter().map(Keypoint::to_term).collect())
+    SyntaxTerm::Fourth(points.iter().map(|p| p.to_term()).collect())
 }
 
 fn keypoints_from_term(term: &SyntaxTerm) -> Result<Vec<Keypoint>, String> {
@@ -319,7 +319,7 @@ impl DenseDepth {
 }
 
 impl Point3 {
-    fn to_term(&self) -> SyntaxTerm {
+    fn to_term(self) -> SyntaxTerm {
         let mut fields = vec![
             ("x".to_string(), f64_term(f64::from(self.x))),
             ("y".to_string(), f64_term(f64::from(self.y))),
@@ -410,7 +410,7 @@ impl Geometry {
                 key("point_cloud"),
                 (
                     "points".to_string(),
-                    SyntaxTerm::Fourth(points.iter().map(Point3::to_term).collect()),
+                    SyntaxTerm::Fourth(points.iter().map(|p| p.to_term()).collect()),
                 ),
             ]),
         }

@@ -64,7 +64,7 @@ impl Answer {
     fn new(by: &'static str, value: impl Into<String>, because: impl Into<String>) -> Answer {
         Answer {
             value: value.into(),
-            by: by.into(),
+            by,
             because: because.into(),
         }
     }
@@ -174,10 +174,9 @@ pub fn select_tool(request: &str, tools: &[(&'static str, &[&str])]) -> Option<A
         if triggers
             .iter()
             .any(|t| lower.contains(&t.to_ascii_lowercase()))
+            && !hits.contains(name)
         {
-            if !hits.contains(name) {
-                hits.push(name);
-            }
+            hits.push(name);
         }
     }
     match hits.len() {
@@ -250,7 +249,7 @@ pub fn parse_slice(cmd: &str) -> Option<(Slice, String)> {
             });
             Some((Slice::Tail(n.unwrap_or(10)), (*path).to_string()))
         }
-        "wc" if toks.iter().any(|t| *t == "-l") => Some((Slice::Count, (*path).to_string())),
+        "wc" if toks.contains(&"-l") => Some((Slice::Count, (*path).to_string())),
         "cat" if toks.len() == 2 => Some((Slice::All, (*path).to_string())),
         "sed" => {
             // `sed -n '200,400p' file`

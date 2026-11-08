@@ -475,7 +475,7 @@ fn main() {
                 .for_each(|(row, s)| {
                     let mut mean = vec![0.0f64; dr * PLANES];
                     let mut mx = vec![f64::NEG_INFINITY; dr * PLANES];
-                    let mut cnt = vec![0usize; PLANES];
+                    let mut cnt = [0usize; PLANES];
                     let patch = HW / 16;
                     for p in 0..PLANES {
                         let sl = s[p].len() / (HW * HW);

@@ -318,7 +318,7 @@ pub fn season_for_freq(freq: &str) -> usize {
     let n = if n == 0 { 1 } else { n };
 
     let base = base_seasonality(&norm_freq_str(alias.trim()));
-    if base % n == 0 {
+    if base.is_multiple_of(n) {
         base / n
     } else {
         // gluonts: "Multiple {n} does not divide base seasonality {base}. Falling back to 1."

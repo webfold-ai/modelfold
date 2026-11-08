@@ -284,7 +284,7 @@ fn main() {
 
     // 5: study score = max over slices of per-slice log-odds
     fn study_max(
-        s: &Vec<Vec<u8>>,
+        s: &[Vec<u8>],
         layer: &RandomLayer,
         d: usize,
         modes: &[Vec<f64>],

@@ -599,6 +599,16 @@ impl CorpusCatalog {
     }
 }
 
+impl FieldSchema {
+    pub fn new(name: String, kind: FieldKind, nullable: bool) -> Self {
+        Self {
+            name,
+            kind,
+            nullable,
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -764,15 +774,5 @@ mod tests {
         );
         assert!(catalog.delete("a"));
         assert_eq!(catalog.count(), 0);
-    }
-}
-
-impl FieldSchema {
-    pub fn new(name: String, kind: FieldKind, nullable: bool) -> Self {
-        Self {
-            name,
-            kind,
-            nullable,
-        }
     }
 }

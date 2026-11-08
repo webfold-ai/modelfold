@@ -268,7 +268,7 @@ fn main() {
             "  λ {lam:<5} : held-in {bits:.4} bits/char ({read_d:?}) | solve {:.1}s",
             t.elapsed().as_secs_f64()
         );
-        if best.as_ref().map_or(true, |b| bits < b.1) {
+        if best.as_ref().is_none_or(|b| bits < b.1) {
             best = Some((lam, bits, w, read_d));
         }
     }

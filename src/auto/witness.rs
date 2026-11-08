@@ -146,7 +146,7 @@ impl WitnessLog {
         let witnesses = text
             .lines()
             .filter(|l| !l.trim().is_empty())
-            .map(|l| unescape(l))
+            .map(unescape)
             .collect();
         Self {
             witnesses,

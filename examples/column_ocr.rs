@@ -209,7 +209,7 @@ fn main() {
 
         // Decode each cell: feed its 4 canonical tokens, ask for the next token.
         let mut predicted: Vec<u8> = Vec::new();
-        for (_ci, &toks) in all_tokens.iter().enumerate() {
+        for &toks in all_tokens.iter() {
             let ctx: Vec<u32> = toks
                 .iter()
                 .map(|t| dense_visual_id(*t, &mut visual_vocab))
@@ -362,7 +362,7 @@ fn main() {
             .filter(|(_, &c)| c > 0)
             .map(|(i, &c)| (i as u8, c))
             .collect();
-        top_errors.sort_by(|a, b| b.1.cmp(&a.1));
+        top_errors.sort_by_key(|b| std::cmp::Reverse(b.1));
         if !top_errors.is_empty() {
             println!();
             println!("top error chars:");

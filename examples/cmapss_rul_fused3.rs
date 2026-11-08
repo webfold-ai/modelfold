@@ -78,7 +78,7 @@ fn raw_windows(path: &str) -> (Vec<[f32; 56]>, Vec<f64>, Vec<bool>) {
         };
         if cur.is_some_and(|u| u != row.unit) {
             n_eng += 1;
-            let is_val = n_eng % 5 == 0;
+            let is_val = n_eng.is_multiple_of(5);
             let max_cycle = buf.last().unwrap().cycle as f64;
             for start in 0..=(buf.len() - WINDOW) {
                 let w = &buf[start..start + WINDOW];
@@ -94,7 +94,7 @@ fn raw_windows(path: &str) -> (Vec<[f32; 56]>, Vec<f64>, Vec<bool>) {
     }
     if !buf.is_empty() {
         n_eng += 1;
-        let is_val = n_eng % 5 == 0;
+        let is_val = n_eng.is_multiple_of(5);
         let max_cycle = buf.last().unwrap().cycle as f64;
         for start in 0..=(buf.len() - WINDOW) {
             let w = &buf[start..start + WINDOW];

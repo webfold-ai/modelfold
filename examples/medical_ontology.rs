@@ -69,14 +69,14 @@ fn gen_csv(path: &str, rng: &mut Lcg) -> Vec<(u32, usize, usize)> {
     for p in 0..N_PATIENTS {
         let p = p as u32;
         // ~1/8 of patients are tachycardic at baseline — the anomaly surface for flag_abnormality.
-        let tachy = rng.next() % 8 == 0;
+        let tachy = rng.next().is_multiple_of(8);
         let base_hr: i64 = if tachy {
             101 + (rng.next() % 7) as i64
         } else {
             62 + (rng.next() % 30) as i64
         };
         // ~1/6 of patients are "sparse" (1-2 visits); the rest get 12-14 visits.
-        let n_visits: u64 = if rng.next() % 6 == 0 {
+        let n_visits: u64 = if rng.next().is_multiple_of(6) {
             1 + rng.next() % 2
         } else {
             DENSE_MIN + rng.next() % DENSE_SPAN

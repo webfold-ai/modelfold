@@ -236,9 +236,8 @@ mod tests {
                 class: 0,
             },
         ];
-        let err = tune_distill_config(&ws, 24)
-            .err()
-            .expect("one class must refuse, not tune nothing");
+        let err =
+            tune_distill_config(&ws, 24).expect_err("one class must refuse, not tune nothing");
         assert_eq!(err, DistillError::FewerThanTwoClasses);
     }
 }

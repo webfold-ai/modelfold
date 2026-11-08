@@ -282,7 +282,7 @@ fn finding_order(o: &Ontology) -> Vec<String> {
     props
         .iter()
         .filter(|it| {
-            fields_of(it).map_or(false, |fs| {
+            fields_of(it).is_some_and(|fs| {
                 matches!(field(fs, "field_type"), Some(SyntaxTerm::Bu(ft)) if field_str(ft, "type") == Some("Boolean"))
             })
         })

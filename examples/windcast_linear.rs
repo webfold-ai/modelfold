@@ -117,7 +117,7 @@ fn main() {
                 for lambda in [1e-3f64, 1e-1, 1.0, 10.0, 100.0] {
                     let rd = model.solve(lambda);
                     let v = validate(&rd, &train_files, max_rows, horizon);
-                    if best.as_ref().map_or(true, |b| v < b.0) {
+                    if best.as_ref().is_none_or(|b| v < b.0) {
                         best = Some((v, lambda, model.empty_like(), lookback, anchor));
                         // keep the fold itself by re-solving below; empty_like is a cheap placeholder
                     }

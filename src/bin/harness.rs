@@ -974,7 +974,7 @@ fn score_span(r: &TokenReader, bpe: &Bpe, held: &[u32], order: usize) -> (f64, f
         let pc = (pc_num as f64 / (tot as f64).max(1e-20)).max(1e-12);
         let tail = &hids[(s + 1).saturating_sub(order)..s + 1];
         let tail_u: Vec<u32> = tail.iter().map(|&x| x as u32).collect();
-        let pl = TokenReader::prob_norm(&r.dist(&tail_u), gold as u32).max(1e-12) as f64;
+        let pl = TokenReader::prob_norm(&r.dist(&tail_u), gold as u32).max(1e-12);
         let pu = 2f64.powf(-r.info(gold as u32)).max(1e-12); // global unigram prob of gold (the backoff control)
         loc_bits += -pl.log2();
         car_bits += -pc.log2();
@@ -1030,7 +1030,7 @@ fn score_span_fold(
             .iter()
             .map(|&x| x as u32)
             .collect();
-        let pl = TokenReader::prob_norm(&r.dist(&tail_u), gold as u32).max(1e-12) as f64;
+        let pl = TokenReader::prob_norm(&r.dist(&tail_u), gold as u32).max(1e-12);
         let mut x = [0.0f64; 8];
         x[0] = pl;
         for h in 0..heads {
@@ -2167,9 +2167,10 @@ fn newton_head_on_feats(
 ///   maths (`inv_ridge`, `ridgeHead_unique`) — with the LOCAL TARGET `t` = the next token's embedding
 ///   `e[next]` (the predictive code). Then `zₗ = tanh(Wₗ·zₗ₋₁)`.
 ///   · `wide`: the target is a fixed random lift of `e[next]` into `h` dims, so every layer keeps the
-///     h-width of `z₀` and the ONLY thing that changes with depth is the fitting (fair vs L=0).
+///
+///  h-width of `z₀` and the ONLY thing that changes with depth is the fitting (fair vs L=0).
 ///   · `!wide`: the target is `e[next]` itself, so `zₗ` has width `demb` — the literal predictive-code
-///     bottleneck (reported too, because it is the un-padded reading of the same recipe).
+///  bottleneck (reported too, because it is the un-padded reading of the same recipe).
 /// - on `z_L`: the iterated fold head (`newton_head_on_feats`), same `newton_it`, same λ, early-stopped.
 /// - `fit_w = false` is the ADVERSARIAL CONTROL: identical depth/width/nonlinearity, but `Wₗ` RANDOM with
 ///   its RMS matched to the fitted `Wₗ` (so tanh saturation is matched and only the FITTING differs). If
@@ -2269,7 +2270,7 @@ fn layerwise_fold_bits(
         let rms = (w.iter().map(|&v| (v as f64) * (v as f64)).sum::<f64>() / w.len() as f64).sqrt();
         if !fit_w {
             // CONTROL: same shape, same RMS (⇒ same tanh operating point), NO fitting.
-            let mut cs = 0xC0117_0011u64 ^ ((l as u64) << 32);
+            let mut cs = 0x000C_0117_0011_u64 ^ ((l as u64) << 32);
             let sc = (rms * 12f64.sqrt()) as f32; // lcgf is U(-.5,.5): var = 1/12
             w = (0..out * dim).map(|_| lcgf(&mut cs) * sc).collect();
         }

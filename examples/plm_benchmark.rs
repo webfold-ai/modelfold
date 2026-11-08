@@ -170,7 +170,7 @@ fn main() {
         let mut best = (f64::INFINITY, 0usize, 1.0f64);
         for &hidden in &[0usize, 128, 512] {
             for &ridge_val in &[1.0f64, 10.0, 100.0] {
-                let rmse = nuisance_loo_rmse(&x, &y, ridge_val, hidden, 0xC0FF_EE);
+                let rmse = nuisance_loo_rmse(&x, &y, ridge_val, hidden, 0x00C0_FFEE);
                 if rmse < best.0 {
                     best = (rmse, hidden, ridge_val);
                 }
@@ -181,7 +181,7 @@ fn main() {
         let result = if hidden == 0 {
             plm_theta(&x, &t, &y, ridge_val)
         } else {
-            plm_theta_expanded(&x, &t, &y, ridge_val, hidden, 0xC0FF_EE)
+            plm_theta_expanded(&x, &t, &y, ridge_val, hidden, 0x00C0_FFEE)
         };
         let bias = result.estimate - cfg.theta;
         let covers = result.ci_lower <= cfg.theta && cfg.theta <= result.ci_upper;

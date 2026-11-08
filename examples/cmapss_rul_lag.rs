@@ -183,7 +183,7 @@ fn main() {
             let start = t.saturating_sub(WINDOW * (lag + 1));
             let end = start + WINDOW;
             if end > eng.len() {
-                feats.extend(std::iter::repeat(0.0).take(FEAT_PER_WIN));
+                feats.extend(std::iter::repeat_n(0.0, FEAT_PER_WIN));
                 continue;
             }
             let win: Vec<[f64; 21]> = eng[start..end].iter().map(|r| r.sensors).collect();

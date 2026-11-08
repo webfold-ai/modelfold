@@ -44,7 +44,7 @@ pub mod gemma3 {
     //! `gemma3` — a from-scratch CPU forward pass for the Gemma3 architecture
     //! (`google/functiongemma-270m-it` and its fine-tunes), loaded from a real HF safetensors
     //! checkpoint via [`crate::data::safetensors::Checkpoint`]. Same discipline as
-    //! [`crate::arch::lfm2::core::core`]: every op read out of real `transformers` source
+    //! `crate::arch::lfm2::core::core`: every op read out of real `transformers` source
     //! (`transformers/models/gemma3/modeling_gemma3.py`, installed locally, 5.12.0), parallelized
     //! with `rayon` from the start — the same primitive `nht_run.rs::gemv_q` already established for
     //! this crate's other real CPU forward, not a new one.
@@ -169,7 +169,7 @@ pub mod gemma3 {
     /// (`attn_out`, feeds `o_proj` — its width differs from `op_in`'s in this family, `q_proj.in_dim`
     /// vs `o_proj.in_dim`, `640` vs `1024`), `ffn_in` (`xn`, feeds `gate_proj`/`up_proj`), `ffn_mid`
     /// (`mixed`, feeds `down_proj`), `lm_head` (`hn`, feeds the tied `embed`/`lm_head`). Every buffer
-    /// is sized from the model's own loaded `Linear.in_dim` in [`Calibration::new`], never redeclared.
+    /// is sized from the model's own loaded `Linear.in_dim` in `Calibration::new`, never redeclared.
     pub struct Calibration {
         op_in: Vec<Vec<f64>>,   // [layer][q_proj.in_dim]
         op_out: Vec<Vec<f64>>,  // [layer][o_proj.in_dim]
@@ -254,7 +254,7 @@ pub mod gemma3 {
 
     /// `gelu_pytorch_tanh` — the tanh approximation, NOT SiLU. `0.5x(1 + tanh(sqrt(2/pi)(x+0.044715x^3)))`.
     fn gelu_tanh(x: f32) -> f32 {
-        const C: f32 = 0.7978845608028654; // sqrt(2/pi)
+        const C: f32 = 0.797_884_6; // sqrt(2/pi)
         0.5 * x * (1.0 + (C * (x + 0.044715 * x * x * x)).tanh())
     }
 
@@ -597,7 +597,7 @@ pub mod gemma3 {
             }
 
             // final norm, then tied lm_head — row-parallel readout (262144 rows).
-            if let Some(c) = calib.as_deref_mut() {
+            if let Some(c) = calib {
                 for row in &h {
                     let mut hn = vec![0.0f32; HIDDEN];
                     rmsnorm(row, &self.final_norm, &mut hn);
@@ -781,7 +781,7 @@ pub mod lfm2 {
         /// `op_in` (`normed`, feeds `q/k/v_proj` or `in_proj`), `op_out` (`attn_out`/`y`, feeds
         /// `out_proj`), `ffn_in` (`xn`, feeds `w1`/`w3`), `ffn_mid` (`mixed`, feeds `w2`), `lm_head`
         /// (`hn`, feeds the tied `embed`/`lm_head`). Every buffer is sized per-layer from the model's own
-        /// loaded `Linear.in_dim` in [`Calibration::new`], never redeclared.
+        /// loaded `Linear.in_dim` in `Calibration::new`, never redeclared.
         pub struct Calibration {
             op_in: Vec<Vec<f64>>,   // [layer][q/k/v_proj.in_dim or in_proj.in_dim]
             op_out: Vec<Vec<f64>>,  // [layer][out_proj.in_dim]
@@ -1350,7 +1350,7 @@ pub mod lfm2 {
 
                 // final norm (the misleadingly-named `embedding_norm`), then tied lm_head — independent
                 // per position, and each position's own readout is itself row-parallel (65536 rows).
-                if let Some(c) = calib.as_deref_mut() {
+                if let Some(c) = calib {
                     for row in &h {
                         let mut hn = vec![0.0f32; HIDDEN];
                         rmsnorm(row, &self.embedding_norm, &mut hn);
@@ -2061,7 +2061,7 @@ pub mod nht {
 
         /// Block count for a row of `cols` (padded to a multiple of `QK_PRISM`).
         pub fn n_blocks(cols: usize) -> usize {
-            (cols + QK_PRISM - 1) / QK_PRISM
+            cols.div_ceil(QK_PRISM)
         }
 
         /// Fixed magic header; the [`Cfg`] follows as a length-prefixed binary blob.
@@ -2869,7 +2869,7 @@ pub mod nht {
         //! Attention) and its projections; the forward dispatches on the op. Config-driven: every
         //! dimension comes from `model.cfg` (parsed from `config.json`, stored in the seed header).
         //!
-        //! The one shared primitive is the streaming GEMV ([`Linear::apply`] / the crate's `gemv_q`):
+        //! The one shared primitive is the streaming GEMV (`Linear::apply` / the crate's `gemv_q`):
         //! weights are q2_0/BF16 `Cow`-borrowed from the mmap, dequantized per-row on the read — flat
         //! RAM, disk-streamed experts (`streaming_law`).
 
@@ -2973,7 +2973,7 @@ pub mod nht {
             }
             let inv = 1.0 / (ss / n as f64 + eps as f64).sqrt();
             for i in 0..n {
-                out[i] = x[i] as f32 * inv as f32 * w.get(i);
+                out[i] = x[i] * inv as f32 * w.get(i);
             }
         }
 
@@ -3005,9 +3005,9 @@ pub mod nht {
 
         /// Per-layer Mamba2 state (decode).
         pub struct MambaState {
-            /// conv ring buffer: [conv_dim][k-1] past samples (idx 0 = most recent past)
+            /// conv ring buffer: `conv_dim``k-1` past samples (idx 0 = most recent past)
             pub conv: Vec<Vec<f32>>,
-            /// ssm state [num_heads][head_dim][ssm_state] f32
+            /// ssm state `num_heads``head_dim``ssm_state` f32
             pub state: Vec<f32>,
             pub n_tokens: usize,
         }
@@ -3411,7 +3411,7 @@ pub mod nht {
                         _ => unreachable!(),
                     }
                     for i in 0..h {
-                        cur[i] = cur[i] + outbuf[i];
+                        cur[i] += outbuf[i];
                     }
                     if let Ok(dir) = std::env::var("NHT_DUMP_LAYERS") {
                         let mut bytes: Vec<u8> = Vec::with_capacity(h * 4);
@@ -4862,7 +4862,7 @@ pub mod nullseed {
             /// then the tensors in layout order — fp tensors raw f32, each quantized tensor as
             /// `scale: f32` + trits as `i8` (the stored 1.58-bit body; scale re-derived by absmean) — then an
             /// FNV-1a 64 trailer of every preceding byte ([`crate::integrity`]; the pre-trailer `NSD1` has the
-            /// same layout without it and still loads, as [`Integrity::Unchecked`]).
+            /// same layout without it and still loads, as `Integrity::Unchecked`).
             ///
             /// Only a model whose forward already runs on the ternary body (`Mode::Ternary`, `TernaryA8`) is
             /// written: that body IS the model, so save then load reproduces it exactly. An `Fp` or `Int4`
@@ -5188,7 +5188,7 @@ pub mod nullseed {
                 };
                 if cfg.vocab == 0
                     || cfg.n_head == 0
-                    || cfg.n_embd % cfg.n_head != 0
+                    || !cfg.n_embd.is_multiple_of(cfg.n_head)
                     || cfg.n_embd > 1 << 16
                     || cfg.vocab > 1 << 24
                     || cfg.block > 1 << 20
@@ -5692,7 +5692,7 @@ pub mod nullseed {
                     "an all-NaN gradient must reduce to NaN, got {max_rel:.2e}"
                 );
                 assert!(
-                    !(max_rel < 3e-2),
+                    !matches!(max_rel.partial_cmp(&3e-2), Some(std::cmp::Ordering::Less)),
                     "and `assert!(max_rel < 3e-2)` must therefore FAIL"
                 );
                 // a SINGLE NaN probe among 13 correct ones must not be diluted away either — the accumulated
@@ -5762,7 +5762,7 @@ pub mod nullseed {
                 );
                 let max_rel2 = max_rel_grad_err(&mut m2, &mut w2, &idx, &tgt, &g2, &probes);
                 assert!(
-                    !(max_rel2 < 3e-2),
+                    !matches!(max_rel2.partial_cmp(&3e-2), Some(std::cmp::Ordering::Less)),
                     "a NaN forward+backward must fail the gate, got {max_rel2:.2e}"
                 );
             }
@@ -6596,7 +6596,7 @@ pub mod moe {
     /// The smallest normal half-precision value. The weight sum is clamped here before dividing —
     /// below this the reciprocal is not representable in the format the weights are carried in, so a
     /// smaller "epsilon" would be a number that cannot survive the cast.
-    pub const F16_MIN_NORMAL: f32 = 6.103_515_625e-5;
+    pub const F16_MIN_NORMAL: f32 = 6.103_515_6e-5;
 
     /// Router configuration for one model.
     #[derive(Clone, Copy, Debug)]
@@ -6938,9 +6938,9 @@ pub mod nautilus {
     //!   bands — with the O(1) upgrade: the σ read is a running (Σ, Σ², n) instead of nautilus's
     //!   per-update `fast_std_with_mean` scan).
     //! * **Analysis** — [`ReturnsFold`] accumulates every statistic nautilus computes from a returns
-    //!   series ([`crate::arch::nautilus::sharpe`] etc., `crates/analysis/src/statistics/`), but as an
+    //!   series (`crate::arch::nautilus::sharpe` etc., `crates/analysis/src/statistics/`), but as an
     //!   O(1)-per-return fold: Bessel-corrected std, skewness `n/((n−1)(n−2))·Σz³`, geometric
-    //!   per-day compounding ([`ReturnsFold::day`] + [`ReturnsFold::daily`], the port of
+    //!   per-day compounding (`ReturnsFold::day` + `ReturnsFold::daily`, the port of
     //!   `downsample_to_daily_bins`), peak-tracking max drawdown, profit factor, CAGR, Sharpe,
     //!   Sortino, Calmar — each read in O(1), each push O(1).
     //!
@@ -7746,8 +7746,8 @@ pub mod nautilus {
             let mut agg = TimeBarAggregator::new(BarType::time("BTCUSDT", 5 * 60 * NS));
             let mut out = Vec::new();
             // two ticks in bucket 0, two in bucket 1, one in bucket 2
-            agg.update(100.0, 1.0, 0 * NS, &mut out);
-            agg.update(101.0, 2.0, 1 * NS, &mut out);
+            agg.update(100.0, 1.0, 0, &mut out);
+            agg.update(101.0, 2.0, NS, &mut out);
             agg.update(102.0, 1.0, 300 * NS, &mut out);
             agg.update(103.0, 1.0, 301 * NS, &mut out);
             assert_eq!(out.len(), 1, "bucket transition at 5min must emit one bar");
@@ -8138,7 +8138,7 @@ pub mod speclane {
         /// each retained discriminative mode (skipping the Perron mode 0, ≤ 64 modes). `near_twin_signKey`
         /// proves two nodes share this key when every mode's coordinate margin `|v_m[i]−v_m[j]| < |v_m[i]|`
         /// survives the profile gap — so king ≈ monarch (near-twins) get the SAME key, recall fires. The
-        /// |λ|½ weighting of [`embed`] is sign-preserving, so this is the sign of the embedding too.
+        /// |λ|½ weighting of `embed` is sign-preserving, so this is the sign of the embedding too.
         pub fn sign_key(&self, i: u32) -> u64 {
             let mut k = 0u64;
             for (m, (_, v)) in self.modes.iter().skip(1).take(64).enumerate() {
@@ -9415,7 +9415,7 @@ pub mod rotorlm {
 
         /// **Incremental streaming decode — O(1) per token, no re-scan.** Fold `tok` into the fixed carry
         /// `st` and return the next-token logits. Repeated `step` from a fresh `decode_state` reproduces
-        /// [`RotorLM::forward`]'s per-position logits EXACTLY — the streaming-decode law
+        /// `RotorLM::forward`'s per-position logits EXACTLY — the streaming-decode law
         /// (`song AttentionSpinor.rotor_stream_exact`: chunked = full for the rotor carry; sanguine
         /// `aff_chunked_eq_full` / `SpinorLoop.composeN_assoc`). This is the flat-VRAM decode the growing
         /// KV cache is replaced by: the whole context lives in `st`, `layers·heads·hd²` floats, fixed.
@@ -10128,7 +10128,7 @@ pub mod tokenlm {
             // of the `Table`'s address order; the token completes the key into a TOTAL order (every
             // `(o,p,t)` is unique in `flat`), so every per-context list is now ascending-by-token — the same
             // canonical order `SparseDist::canon` uses downstream. `[ORDER-FREE]`
-            entries.sort_unstable_by(|a, b| (a.0, a.1, a.2).cmp(&(b.0, b.1, b.2)));
+            entries.sort_unstable_by_key(|a| (a.0, a.1, a.2));
             let (mut n1, mut n2, mut n3, mut n4) = (0u64, 0u64, 0u64, 0u64);
             let mut dist: Dist = Table::with_capacity(entries.len());
             let mut uni: Table<u32, i64> = Table::new();
@@ -10192,7 +10192,7 @@ pub mod tokenlm {
                 .iter()
                 .map(|(&(o, p, t), &c)| (o, p, t, c))
                 .collect();
-            ce.sort_unstable_by(|a, b| (a.0, a.1, a.2).cmp(&(b.0, b.1, b.2))); // total order, as above
+            ce.sort_unstable_by_key(|a| (a.0, a.1, a.2)); // total order, as above
             let mut cont: Dist = Table::with_capacity(ce.len());
             let mut j = 0;
             while j < ce.len() {
@@ -10380,7 +10380,8 @@ pub mod tokenlm {
                     mx = a;
                 }
             }
-            if !(mx > 0.0) || !mx.is_finite() {
+            if !matches!(mx.partial_cmp(&0.0), Some(std::cmp::Ordering::Greater)) || !mx.is_finite()
+            {
                 return 0.0;
             }
             // shift so the largest magnitude lands at 2^100: 27 bits of headroom above (2^27 addends
@@ -11253,6 +11254,7 @@ pub mod tokenlm {
         /// `(p.prob(tok) / mass.max(1e-30)).max(1e-12)`; both clamps returned the non-NaN operand, so a
         /// NaN read came back as `1e-12` and `bits_per_token` scored it as a respectable `39.86` bits.
         #[test]
+        #[allow(clippy::assertions_on_constants)] // the assertion depends on the build profile, by design
         fn prob_norm_reports_a_broken_read_instead_of_laundering_it() {
             // ── the primitive, and what it used to buy ──
             assert_eq!(
@@ -11347,13 +11349,13 @@ pub mod token_countlm {
     //! * **It is suffix-decomposable.** The Kneser–Ney continuation lane needs, for a context of order
     //!   `o`, the key of that context with its oldest token dropped. With a positional pack that was a
     //!   bitmask; here it is `h − oldest·B^(o-1)` — exact, `O(1)`, no re-hash — which is why the oldest
-    //!   token rides in the key ([`ctx_key`]). Both are one subtraction; neither re-scans the context.
+    //!   token rides in the key (`ctx_key`). Both are one subtraction; neither re-scans the context.
     //! * **It is incrementally computable.** Folding position `i` visits orders `1..=k`, and each
     //!   order's hash is the previous order's plus one term: `h_o = h_{o-1} + tokens[i-o]·B^(o-1)`. So a
     //!   `k`-order fold costs `O(k)` per position, not `O(k²)` — the streaming law's own shape
     //!   (`Collapse.streaming_law`: extend the rest state, never re-scan it).
     //!
-    //! Distinct contexts colliding to one key is possible, as with any hash; see [`B`] for the width
+    //! Distinct contexts colliding to one key is possible, as with any hash; see `B` for the width
     //! chosen and the collision arithmetic behind it.
     //!
     //! ## Why the read is sparse
@@ -11529,7 +11531,7 @@ pub mod token_countlm {
         /// The duplicates are summed in `i64` and saturated to `i32` ONCE at the end: summing in `i32`
         /// wrapped (or panicked in debug) once enough already-saturated contributions met.
         fn build(mut tris: Vec<Tri>) -> Lane {
-            tris.sort_unstable_by(|a, b| (a.k, a.t).cmp(&(b.k, b.t)));
+            tris.sort_unstable_by_key(|a| (a.k, a.t));
             let mut pairs: Vec<(u32, i32)> = Vec::with_capacity(tris.len());
             let mut idx: Table<u64, u64> = Table::with_capacity(tris.len() / 2 + 1);
             let mut i = 0usize;
@@ -11618,7 +11620,7 @@ pub mod token_countlm {
 
     /// The token-level fold-model — counts, exact merge/unfold, and a frozen reader.
     ///
-    /// The counts live in [`NSHARDS`] **disjoint** sub-tables keyed by home bucket. A key belongs to
+    /// The counts live in `NSHARDS` **disjoint** sub-tables keyed by home bucket. A key belongs to
     /// exactly one shard, so shards can be written concurrently with no locks, no atomics, and — unlike
     /// a shard-the-data-then-merge scheme — no merge pass at all: the union of the shards *is* the
     /// sequential fold, entry for entry. This is `FreqMap::count_par`'s own partition strategy
@@ -11763,7 +11765,7 @@ pub mod token_countlm {
         /// `(order, context)` — i.e. how often a truncated-hash collision made the backoff target
         /// genuinely ambiguous.
         ///
-        /// Zero on every well-sized model. A nonzero value means [`HASH_BITS`] is saturated for this
+        /// Zero on every well-sized model. A nonzero value means `HASH_BITS` is saturated for this
         /// corpus and the read is approximate on those keys no matter how the merge resolves them —
         /// which is the honest report, since neither continuation is more correct than the other.
         ///
@@ -11784,8 +11786,8 @@ pub mod token_countlm {
         /// vocab(u32) + link_conflicts(u64) + shard-entry count + `(key:u64, count:i64)` entries +
         /// link-entry count + `(ctx:u64, prev:u64)` entries + an FNV-1a 64 trailer of every preceding byte
         /// ([`crate::integrity`]; `HTCLM02`, the same layout without the trailer, still loads, as
-        /// [`Integrity::Unchecked`]) — **raw, not run through
-        /// [`hashtrinity::codec`]** (unlike [`CountLM::save`]'s `.seed`, which is the same collapse
+        /// `Integrity::Unchecked`) — **raw, not run through
+        /// [`hashtrinity::codec`]** (unlike `CountLM::save`'s `.seed`, which is the same collapse
         /// over its byte-level counts). Measured, not assumed: `codec::compress` on this module's
         /// packed keys ran at 0.1 MB/s with a 1.00x ratio (`hashtrinity/examples/codec_bench.rs` on a
         /// 5 MB high-entropy sample) — it's a context-mixing coder built for redundant byte/text
@@ -11798,7 +11800,7 @@ pub mod token_countlm {
 
         /// The `.seed` bytes — exactly what [`Self::save`] writes, built in memory. Split out so a
         /// caller holding the model in a content-addressed store (e.g. `bedrock::sangdb`/lorelake) has
-        /// the bytes with no path to give, the same reason [`CountLM::seed_bytes`] is split out.
+        /// the bytes with no path to give, the same reason `CountLM::seed_bytes` is split out.
         pub fn seed_bytes(&self) -> Vec<u8> {
             // Two passes (count, then write straight into `payload`), not a collected
             // `Vec<(u64,i64)>` in between: at real corpus scale (tens of millions of shard entries)
@@ -11860,7 +11862,7 @@ pub mod token_countlm {
 
         /// [`Self::load`] that also reports whether the bytes were verified against the trailer
         /// ([`Integrity::Verified`], `HTCLM03`) or came from an old trailer-less file
-        /// ([`Integrity::Unchecked`], `HTCLM02`).
+        /// (`Integrity::Unchecked`, `HTCLM02`).
         pub fn load_checked(path: &str) -> std::io::Result<(TokenCountLM, Integrity)> {
             TokenCountLM::from_seed_bytes_checked(&std::fs::read(path)?)
         }
@@ -12479,7 +12481,7 @@ pub mod token_countlm {
         /// as in the ledger.
         ///
         /// A model is the pair `(counts, link)`, and merging only the counts is not merging the
-        /// model. The counts are the ledger; [`link`](Self::link) is what turns a count into a
+        /// model. The counts are the ledger; `link` is what turns a count into a
         /// *read* — it is the sole record of which order-`o-1` context an order-`o` context backs off
         /// to, and it cannot be recovered from the counts (the context survives there only as a
         /// truncated hash). Fusing the shards alone therefore produced a model with an **identical
@@ -12492,7 +12494,7 @@ pub mod token_countlm {
         ///
         /// Both halves are commutative monoids, which is what makes `fold(A) ⊕ fold(B) ==
         /// fold(A∪B)` an identity rather than a schedule: counts under `+`, links under the
-        /// idempotent join of [`link_join`](Self::link_join).
+        /// idempotent join of `link_join`.
         pub fn merge(&mut self, other: &TokenCountLM) {
             assert_eq!(self.order, other.order, "orders must match");
             assert_eq!(self.vocab, other.vocab, "vocabs must match");
@@ -12535,7 +12537,7 @@ pub mod token_countlm {
             self.link_conflicts += clashes + other.link_conflicts;
         }
 
-        /// Unfold another model's counts out — exact unlearning, **in the [`Reader`] as well as in the
+        /// Unfold another model's counts out — exact unlearning, **in the `Reader` as well as in the
         /// ledger**. After `m.merge(&b); m.unfold(&b)` — or after `m` folded `b`'s stream directly and
         /// then unfolded a `b`-only model, which is what `castfold`'s erasure path does — every `dist`,
         /// the unigram floor, the discounts and held-out bits/token are bit-identical to what `m` read
@@ -12672,8 +12674,8 @@ pub mod token_countlm {
         /// — different subsystems (and, per Cohen & Atzil, dopamine vs. opioids; per sleep's own
         /// oscillatory structure, different frequency bands) maintain on different schedules. The
         /// count fold already has that axis for free: order is depth (low order = the dense, robust
-        /// backoff floor; high order = sparse, specific, volatile — [`prune`]'s own framing). Prefer
-        /// composing this with [`prune`] by order at the call site (decay low orders, prune high
+        /// backoff floor; high order = sparse, specific, volatile — `prune`'s own framing). Prefer
+        /// composing this with `prune` by order at the call site (decay low orders, prune high
         /// ones) over calling this alone uniformly — see `gift_eval`'s `Maintenance` for the
         /// order-thresholded version this note argues for.
         ///
@@ -13155,7 +13157,7 @@ pub mod token_countlm {
         /// [`crate::countlm::Reader::dist_session`], and the in-context-learning primitive: `self` is the
         /// trained corpus, `sess` is a reader over whatever this instance has shown so far (one document,
         /// one strain prefix, one conversation). The session's counts at its **longest resolving suffix**
-        /// are folded on top, discounted through the same [`kn_refine_sparse`] filtration and weighted by
+        /// are folded on top, discounted through the same `kn_refine_sparse` filtration and weighted by
         /// `w_sess`, so the session wins its OWN suffix — induction — while the global stays calibrated.
         ///
         /// **When the session is silent for this context this is exactly [`read`](Self::read)** — the
@@ -14588,7 +14590,7 @@ pub mod token_countlm {
             // Unchanged on well-behaved input — the fix must not move any existing comparison.
             assert_eq!(max_dist_diff(&good, &good), 0.0);
             assert_eq!(
-                max_dist_diff(&good, &vec![vec![0.25, 0.5], vec![0.25, 0.5]]),
+                max_dist_diff(&good, &[vec![0.25, 0.5], vec![0.25, 0.5]]),
                 0.25
             );
         }
@@ -15029,7 +15031,7 @@ pub mod foldlm {
         //! of correctness (countlm-class seconds, not the SGD hour).
         //!
         //! The pieces (all closed-form, `Train.lean` / `TrainingCollapse.lean`):
-        //! - [`Lift`] — the feature map φ(ctx): the suffix filtration's own one-hots (last K chars) ++ a
+        //! - `Lift` — the feature map φ(ctx): the suffix filtration's own one-hots (last K chars) ++ a
         //!   fixed seed-regenerable random nonlinear mix (`crate::arch::foldnet::RandomLayer`'s draw recipe; the
         //!   artifact stores ONE u64 seed and regrows the lift — the `song/lean/Song/run/Seed.lean` face).
         //! - [`Ledger`] — the `(B,U)` normal equations `U = ΦᵀΦ`, `B = Φᵀ·onehot(next)`: one streaming
@@ -16471,7 +16473,7 @@ pub mod foldlm {
                 for &t in RESERVED {
                     vocab.push(t.to_string());
                 }
-                self.call_id = base + 0;
+                self.call_id = base;
                 self.end_id = base + 1;
                 self.lb_id = base + 2;
                 self.rb_id = base + 3;

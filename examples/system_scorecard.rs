@@ -49,7 +49,7 @@ fn probe_field(text: &str, key: &str) -> Option<f64> {
     let pat = format!("\"{key}\":");
     let i = text.find(&pat)? + pat.len();
     let rest = &text[i..];
-    let end = rest.find(|c: char| c == ',' || c == '}')?;
+    let end = rest.find([',', '}'])?;
     rest[..end].trim().parse().ok()
 }
 

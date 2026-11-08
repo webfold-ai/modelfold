@@ -48,7 +48,7 @@ pub struct ChordTemplate {
     /// Eigenvalue (largest first). The template's overall dominance weight.
     pub eigenvalue: f64,
     /// 12-bin vector. Not necessarily normalised; the cosine-similarity read
-    /// in [`best_template`] is scale-invariant, but [`to_unit`] is exposed
+    /// in [`best_template`] is scale-invariant, but `to_unit` is exposed
     /// for callers that want an L2-normalised copy.
     pub values: [f32; 12],
     /// Pitch class with maximum mass — the inferred root of the template.
@@ -93,7 +93,7 @@ pub enum ChordCouplingError {
 /// Builds a [`Coupling`] over the 12 pitch classes from a chroma sequence.
 ///
 /// For every frame: take the top-`top_k_per_frame` pitch classes (above
-/// [`ChromaCouplingConfig::chroma_floor`]), then fold every unordered pair
+/// `ChromaCouplingConfig::chroma_floor`), then fold every unordered pair
 /// within that frame, each pair weighted by the geometric mean of the two
 /// pitch-class magnitudes.
 pub fn chord_coupling(

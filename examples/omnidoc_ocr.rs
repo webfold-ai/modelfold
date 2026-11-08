@@ -333,9 +333,7 @@ fn run(
             let dist = reader.dist(&ctx);
 
             let mut vis = [0.0f64; 256];
-            for b in 0..256usize {
-                vis[b] = dist[b];
-            }
+            vis.copy_from_slice(&dist[..256]);
             let vs: f64 = vis.iter().sum();
             if vs > 0.0 {
                 for v in vis.iter_mut() {

@@ -148,7 +148,12 @@ fn score_task(
         // `train` is imputed before fitting — `Window::fit`'s mean/std would themselves become
         // NaN from even one missing observation otherwise (see `impute_forward`'s doc comment).
         let train_imputed = impute_forward(train);
-        let w = Window::fit(&[train_imputed.clone()], 0, train_imputed.len(), CLIP);
+        let w = Window::fit(
+            std::slice::from_ref(&train_imputed),
+            0,
+            train_imputed.len(),
+            CLIP,
+        );
         let norm_train = w.apply(&[train_imputed]);
         let mut model = CastFold::with_order(&q, g.hist, g.order_cap);
         fold_with_maintenance(&mut model, &q, &norm_train, g.hist, maint);

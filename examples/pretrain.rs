@@ -99,7 +99,7 @@ fn main() {
         .unwrap_or(HIST);
     let calib: bool = std::env::var("CASTFOLD_CALIB")
         .ok()
-        .map(|s| s != "0" && s.to_ascii_lowercase() != "false")
+        .map(|s| s != "0" && !s.eq_ignore_ascii_case("false"))
         .unwrap_or(CALIB);
     println!("# PRETRAIN castfold — config k={k1}x{k2} h{hist} calib={calib} (override: CASTFOLD_K1/K2/HIST/CALIB)");
 
@@ -149,7 +149,7 @@ fn main() {
     let mut s = 0usize;
     while s + WIN <= n {
         let w = window_of(&ccols, s, WIN);
-        if calib && w_idx % CALIB_STRIDE == 0 {
+        if calib && w_idx.is_multiple_of(CALIB_STRIDE) {
             calib_windows.push(w);
         } else {
             model.fold(&q, &w);

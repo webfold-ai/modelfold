@@ -11,7 +11,7 @@
 //! 1.71M-param torch Transformer on bits/byte, top-1, and train speed (`MODEL_MEASUREMENTS.md §1`).
 //!
 //! Two responsibilities, two types (SOLID): [`CountLM`] is the mutable fold state (accumulate /
-//! merge / unfold); [`Reader`] is the frozen read (the KN inference), built once by
+//! merge / unfold); `Reader` is the frozen read (the KN inference), built once by
 //! [`CountLM::reader`]. `order` is the only knob (KISS).
 //!
 //! ```no_run
@@ -151,7 +151,7 @@ impl Lane {
     /// continuation lane produces them: distinct longer contexts drop to one shorter one) summing in
     /// `i64` and saturating to `i32` once, and flatten. `tris` is consumed and freed before returning.
     fn build(mut tris: Vec<Tri>) -> Lane {
-        tris.sort_unstable_by(|a, b| (a.o, a.p, a.b).cmp(&(b.o, b.p, b.b)));
+        tris.sort_unstable_by_key(|a| (a.o, a.p, a.b));
         let mut pairs: Vec<(u16, i32)> = Vec::with_capacity(tris.len());
         let mut idx: Table<(u8, u64), u64> = Table::with_capacity(tris.len() / 2 + 1);
         let mut i = 0usize;
@@ -304,7 +304,7 @@ impl CountLM {
 
     /// Unfold another model's counts out — exact unlearning (the group inverse). After
     /// `m.merge(&b); m.unfold(&b)`, `m`'s counts are bit-identical to before the merge, **and so
-    /// is the [`Reader`] it freezes to** — every `dist`, the KN floor, the discounts and held-out
+    /// is the `Reader` it freezes to** — every `dist`, the KN floor, the discounts and held-out
     /// bits/byte, including when `b` contributed keys `m` never had. The group op keeps such a key
     /// at count 0 (a *residue*); [`CountLM::reader`] skips those, so the read is a function of the
     /// surviving observations alone. `signature` and `save` already read 0 as absent.
@@ -360,7 +360,7 @@ impl CountLM {
     /// Layout: `HTCK2` magic, the codec stream of the payload (see [`CountLM::save`]), then an FNV-1a 64
     /// trailer of every preceding byte ([`crate::integrity`]); [`CountLM::from_seed_bytes`] verifies it
     /// before it decompresses anything. Files written before the trailer existed are the bare codec stream
-    /// and still load, reported as [`Integrity::Unchecked`].
+    /// and still load, reported as `Integrity::Unchecked`.
     #[cfg(feature = "codec")]
     pub fn seed_bytes(&self) -> Vec<u8> {
         let mut out = SEED_MAGIC.to_vec();
@@ -408,7 +408,7 @@ impl CountLM {
     }
 
     /// [`CountLM::load`] that also reports whether the bytes were verified against a trailer
-    /// ([`Integrity::Verified`]) or came from an old file that has none ([`Integrity::Unchecked`]).
+    /// ([`Integrity::Verified`]) or came from an old file that has none (`Integrity::Unchecked`).
     #[cfg(feature = "codec")]
     pub fn load_checked(path: &str) -> std::io::Result<(CountLM, Integrity)> {
         CountLM::from_seed_bytes_checked(&std::fs::read(path)?)
@@ -514,7 +514,7 @@ impl CountLM {
         }
     }
 
-    /// Freeze into a [`Reader`]: regroup the counts into per-context distributions + the KN
+    /// Freeze into a `Reader`: regroup the counts into per-context distributions + the KN
     /// continuation lanes + discounts (one pass). Reading is separated from training (SOLID).
     pub fn reader(&self) -> Reader {
         self.reader_with(kn_clamp_fix())
@@ -770,7 +770,7 @@ fn kn_refine(d: (f64, f64, f64), p: &mut [f64; 256], t: &[(u16, i32)]) {
 /// So: a zero is floored, a NaN stays a NaN and propagates out through [`Reader::bits_per_byte`]
 /// to the caller, where `is_finite()` sees it. The `c <= 0` guard in [`CountLM::reader`] is what
 /// stops a NaN arising in the first place; this is the second line, so a NaN from any *other*
-/// source (a hand-built [`Reader`], a future lane) cannot score itself as a merely-bad model.
+/// source (a hand-built `Reader`, a future lane) cannot score itself as a merely-bad model.
 #[inline]
 fn floor_keep_nan(x: f64, floor: f64) -> f64 {
     if x.is_nan() {
@@ -896,7 +896,7 @@ impl Reader {
 
     /// Average held-out bits/byte (lower = better): `mean_i −log2 P(byte_i | prev order)`.
     ///
-    /// **NaN in ⇒ NaN out.** Both clamps go through [`floor_keep_nan`] rather than `f64::max`,
+    /// **NaN in ⇒ NaN out.** Both clamps go through `floor_keep_nan` rather than `f64::max`,
     /// which returns its non-NaN operand and so turned a NaN read into a silent ~99.66 bits.
     /// A non-finite result here means the read is broken, not merely bad; check `is_finite()`.
     pub fn bits_per_byte(&self, bytes: &[u8]) -> f64 {
@@ -977,7 +977,7 @@ impl Reader {
 
     /// Held-out bits/byte of the resonance-augmented read (compare to [`Reader::bits_per_byte`]). The
     /// context reaches back `max(order, lane.w)` so both the literal suffix lanes and the resonance
-    /// window see enough history. NaN propagates — see [`floor_keep_nan`].
+    /// window see enough history. NaN propagates — see `floor_keep_nan`.
     pub fn bits_per_byte_resonance(
         &self,
         bytes: &[u8],
@@ -1025,7 +1025,7 @@ pub fn resonance_code(window: &[u8], r_bits: u32) -> u64 {
 /// The **resonance lane** (`ResonanceRecall.Store`): a counter keyed by the window's resonance code `κ`
 /// instead of its literal bytes — `code → [(next-byte, count)]`. [`ResonanceLane::fold`] is `add` (bump
 /// the bucket of `κ(window)`); [`ResonanceLane::counts`] is `recall` (one content-addressed `get`). Folded
-/// into a [`Reader`]'s KN backoff by [`Reader::dist_resonance`], it recovers the non-verbatim far
+/// into a `Reader`'s KN backoff by [`Reader::dist_resonance`], it recovers the non-verbatim far
 /// dependency the literal suffix lanes structurally miss (`resonance_recall`), at O(1) and
 /// haystack-independent (`content_addressed`) — the sparse "KV cache" that does NOT grow with context.
 pub struct ResonanceLane {
@@ -1046,7 +1046,7 @@ impl ResonanceLane {
     pub fn new(w: usize, r: u32, bands: u32) -> Self {
         assert!((2..=64).contains(&r), "resonance code is 2..=64 bits");
         assert!(w >= 2, "window needs ≥2 bytes");
-        assert!(bands >= 1 && r % bands == 0, "bands must divide r");
+        assert!(bands >= 1 && r.is_multiple_of(bands), "bands must divide r");
         ResonanceLane {
             tab: Table::new(),
             w,

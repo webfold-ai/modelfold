@@ -696,7 +696,7 @@ mod tests {
 
     fn text_value(out: &mut Vec<u8>, tag: Tag, vr: &[u8; 2], value: &str) {
         let mut bytes = value.as_bytes().to_vec();
-        if bytes.len() % 2 != 0 {
+        if !bytes.len().is_multiple_of(2) {
             bytes.push(if vr == b"UI" { 0 } else { b' ' });
         }
         short(out, tag, vr, &bytes);

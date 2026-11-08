@@ -9,7 +9,7 @@ use super::*;
 /// float FMA per element — the SASS named that inner loop `SHR·AND·I2FP·FFMA`, the float tax.
 /// The theorem says the fold *is* integer in the (code, scale) chart:
 /// `Σ (d·q + m)·x = d·(Σ q·x) + m·(Σ x)`, with `Σ q·x` an int32-bounded integer sum. This
-/// module computes that inner sum with [`OP_SUDOT`] (DP4A, hardware-accelerated on the 5080):
+/// module computes that inner sum with `OP_SUDOT` (DP4A, hardware-accelerated on the 5080):
 /// one instruction folds 4 codes × 4 int8 activations into one i32. One float multiply-add
 /// per *block* (32 codes), not per element.
 ///
@@ -139,7 +139,7 @@ fn gemv_dp4a_module_moe_sc(
     moe: Option<(u32, u32, bool, bool)>,
     two_level: bool,
 ) -> Vec<u32> {
-    assert!(k % 32 == 0, "chart carriers need k % 32 == 0");
+    assert!(k.is_multiple_of(32), "chart carriers need k % 32 == 0");
     // **The two-level scale face has no expert stride.** An expert's chart is a contiguous run of
     // `dm_per_expert` scale words; the two-level layout is `[sub][sup]` per PROJECTION, so a routed
     // read would index `sup` as though it were the next expert's `sub`. That is a plausible-logits
@@ -958,7 +958,7 @@ pub fn gemv_dp4a_dyn_bytes_sc(
 /// folds to zero, so the padded OUT rows are discardable. No split-K: at prefill the batch already
 /// fills the machine, and split-K would need a `bt`-wide partial buffer.
 pub fn gemv_dp4a_batch_module(m: u32, k: u32, local: u32, carrier: Carrier, bt: u32) -> Vec<u32> {
-    assert!(k % 32 == 0, "chart carriers need k % 32 == 0");
+    assert!(k.is_multiple_of(32), "chart carriers need k % 32 == 0");
     assert!(carrier.is_chart(), "DP4A is a chart carrier (Q8/Q4/Q2)");
     assert!(bt >= 1, "batch tile must be >= 1");
     let codes_per_word = carrier.pack(); //   Q8 → 4, Q4 → 8, Q2 → 16
@@ -1030,7 +1030,7 @@ pub fn gemv_dp4a_batch_module(m: u32, k: u32, local: u32, carrier: Carrier, bt: 
     let c_xstride = uconst(xstride);
     let c_bt = uconst(bt);
     let shifts: Vec<u32> = (1..dots_per_word).map(|l| uconst(wbits * l)).collect();
-    let c_jf: Vec<u32> = (0..bt).map(|j| uconst(j)).collect();
+    let c_jf: Vec<u32> = (0..bt).map(uconst).collect();
     let f32_0 = id!();
     const_words.extend([(4 << 16) | OP_CONSTANT, float, f32_0, 0f32.to_bits()]);
     let sint_0 = id!();
@@ -1442,7 +1442,7 @@ pub fn gemv_dp4a_batch_bytes(m: u32, k: u32, local: u32, carrier: Carrier, bt: u
 /// xor of the accumulators — the sink that keeps every dot live). Dispatch `(threads/local, 1)`.
 pub fn dp4a_roofline_module(local: u32, unroll: u32) -> Vec<u32> {
     assert!(
-        unroll % 8 == 0,
+        unroll.is_multiple_of(8),
         "unroll is a multiple of the 8 accumulators"
     );
     let mut idc = 0u32;

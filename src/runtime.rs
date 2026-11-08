@@ -129,6 +129,7 @@ pub mod registry {
     }
 
     /// A trained model held in memory.
+    #[allow(clippy::large_enum_variant)] // variants hold fitted models by value; boxing would change every match site
     enum TrainedModel {
         Placeholder(ModelSpec),
         Tabular(ModelSpec, LinearHead),
@@ -767,7 +768,7 @@ pub mod registry {
             }
         }
 
-        /// Install a [`crate::pipeline_numeric::select_numeric_face`] champion — the numeric analog
+        /// Install a `crate::pipeline_numeric::select_numeric_face` champion — the numeric analog
         /// of [`Self::install_champion`].
         pub fn install_numeric_champion(
             &mut self,
@@ -1233,7 +1234,7 @@ pub mod registry {
 
             // token_sequence
             let stream: Vec<u32> = (0..300).map(|i| (i * 3 + i / 5) % 8).collect();
-            reg.train_token_sequence("tokseq", &[stream.clone()]);
+            reg.train_token_sequence("tokseq", std::slice::from_ref(&stream));
             let pred = reg
                 .predict_token_sequence("tokseq", &stream[10..13])
                 .expect("trained");
@@ -1270,7 +1271,7 @@ pub mod registry {
             let mut reg = ModelRegistry::new();
             reg.register_token_sequence("gen", 3, 8);
             let stream: Vec<u32> = (0..300).map(|i| (i * 3 + i / 5) % 8).collect();
-            reg.train_token_sequence("gen", &[stream.clone()]);
+            reg.train_token_sequence("gen", std::slice::from_ref(&stream));
             reg.register_tabular(
                 "wrong_face",
                 ModelSpec {
@@ -1378,9 +1379,9 @@ pub mod registry {
 
 pub mod stats {
     //! `stats` — the shared statistics primitives every face's "high scrutinization" report rides,
-    //! lifted out of [`crate::runtime::market`] (where [`Moments`] originated) so it reads as a first-class
+    //! lifted out of [`crate::runtime::market`] (where `Moments` originated) so it reads as a first-class
     //! `modelfold` primitive rather than a market-specific accumulator other faces have to reach
-    //! sideways for. `market.rs` re-exports [`Moments`] unchanged — nothing there had to move.
+    //! sideways for. `market.rs` re-exports `Moments` unchanged — nothing there had to move.
 
     /// The `(Σ, Σ², n)` monoid every statistic in this module is. `pop` removes a value exactly, so a
     /// rolling window is push-then-pop — O(1), exactly unfoldable, never a re-scan
@@ -1458,7 +1459,7 @@ pub mod stats {
 
     /// One `repeated_holdout` run's verdict — a distribution over trials, not one holdout number.
     /// The "high scrutinization" report: `mean_accuracy`/`std_accuracy` come from folding every
-    /// trial's score into a [`Moments`] (the exact discipline `crate::runtime::market::monte_carlo` already
+    /// trial's score into a `Moments` (the exact discipline `crate::runtime::market::monte_carlo` already
     /// established for a repeated-resampling report, generalized past the market domain).
     #[derive(Clone, Copy, Debug, PartialEq)]
     pub struct RepeatedHoldout {
@@ -1478,7 +1479,7 @@ pub mod stats {
     /// Repeat `trial` over `trials` deterministic rotations of `items` (no RNG — a fixed-point
     /// systematic sweep, matching `cast::harness::tune_genome_for_task`'s own `sample: (0..n).map(|i|
     /// i*n/sample_n)` discipline rather than reaching for a random shuffle this crate has no seeded
-    /// RNG primitive for), folding each trial's `(accuracy, baseline)` into two [`Moments`].
+    /// RNG primitive for), folding each trial's `(accuracy, baseline)` into two `Moments`.
     ///
     /// `trial` receives one ROTATED copy of `items` — a caller building witnesses from it (e.g. via
     /// `auto::label::Rubric::from_labelled` + a fixed `holdout_frac` positional cut) gets a genuinely
@@ -1652,7 +1653,7 @@ pub mod action {
 
     impl ActionModel {
         /// Fold behavior-cloning episodes: `(vision_codes, instr, action)` — the context is
-        /// [instr] + the vision codes at the agent cell's local receptive field.
+        /// `instr` + the vision codes at the agent cell's local receptive field.
         #[must_use]
         pub fn fold_episodes(
             episodes: &[(Vec<u32>, u32, u32)], // (vision code stream, instr, action)
@@ -1775,7 +1776,7 @@ pub mod finder {
         /// count (the `FinderRecall` recall knob; 16 = the RowFinder point).
         pub fn new(capacity: usize, order_h: usize, g: usize) -> Self {
             let g = g.max(1);
-            let row_bits = ((capacity / g).max(1) as u64).ilog2().clamp(8, 24) as u32;
+            let row_bits = ((capacity / g).max(1) as u64).ilog2().clamp(8, 24);
             let rows = 1usize << row_bits;
             ContinuationFinder {
                 stream: Vec::new(),
@@ -1956,7 +1957,7 @@ pub mod finder {
         /// A cold store over `rows` hash buckets (clamped to a power of two in `[2^8, 2^24]`) keyed by the
         /// last `order_h` tokens. `rows` only affects chain LENGTH (retrieval work), never recall.
         pub fn new(rows_hint: usize, order_h: usize) -> Self {
-            let rb = (rows_hint.max(1) as u64).ilog2().clamp(8, 24) as u32;
+            let rb = (rows_hint.max(1) as u64).ilog2().clamp(8, 24);
             let rows = 1usize << rb;
             ColdStore {
                 stream: Vec::new(),
@@ -2484,6 +2485,7 @@ pub mod finder {
         /// literal singular/plural split). So:
         ///   - the SUFFIX key (`find` on the query's tail) must MISS — its tail is unique to the query;
         ///   - the RAREST key must LAND on the fact, because `RARE_A RARE_B` occurs exactly once.
+        ///
         /// If this ever passes for the suffix key, the test haystack has become self-answering and the
         /// experiment is measuring nothing.
         #[test]
@@ -5457,7 +5459,7 @@ pub mod market {
     //!  (raw)   (Moments)   (cast/direct/ridge)  (tab+boost)  (divide)  (Moments)
     //! ```
     //!
-    //! * **features** ([`FeatureFold`]) — every feature is a `(Σ, Σ², n)` accumulator ([`Moments`]) with
+    //! * **features** ([`FeatureFold`]) — every feature is a `(Σ, Σ², n)` accumulator (`Moments`) with
     //!   exact `pop` (window removal), so a feature is O(1) per bar and exactly unfoldable: a rolling
     //!   statistic is push-then-pop, not a re-scan.
     //! * **forecast** ([`ForecastHead`]) — the three heads of the corpus's forecasting work, one
@@ -5465,7 +5467,7 @@ pub mod market {
     //!   the Kronos-class head), **direct** (DirectFold's residual count fold with an anchor), and
     //!   **ridge** (LinearFold's closed-form ridge, the DLinear class solved). All three retrain by
     //!   fold/unfold — walk-forward is exact table subtraction, not re-fitting.
-    //! * **signal** ([`SignalModel`]) — tab ([`crate::tab`]'s feature-tuple target statistics with
+    //! * **signal** ([`SignalModel`]) — tab (`crate::tab`'s feature-tuple target statistics with
     //!   Kneser–Ney backoff) + boost ([`crate::boost`]'s GBM) + the forecast head's sign, combined by
     //!   validation correlations. Everything on the same quantized feature geometry.
     //! * **risk** ([`RiskModel`]) — position = signal × target_vol / realized_vol, the divide; vol is
@@ -5544,7 +5546,7 @@ pub mod market {
 
     /// The OHLCV columns the cast/direct/ridge folds read (`open, high, low, close, volume`).
     pub fn ohlc_cols(bars: &[Bar]) -> Vec<Vec<f64>> {
-        let mut cols = vec![Vec::with_capacity(bars.len()); 5];
+        let mut cols: Vec<Vec<f64>> = (0..5).map(|_| Vec::with_capacity(bars.len())).collect();
         for b in bars {
             cols[0].push(b.open);
             cols[1].push(b.high);
@@ -5573,7 +5575,7 @@ pub mod market {
     // §2. Features — the O(1) streaming feature fold
     // ═══════════════════════════════════════════════════════════════════════════════
 
-    /// The streaming feature builder. Every feature is a [`Moments`] push-then-pop, so one bar costs
+    /// The streaming feature builder. Every feature is a `Moments` push-then-pop, so one bar costs
     /// O(features) with no re-scan. The raw row feeds boost; the quantized row (`edges` binned) feeds
     /// tab and boost identically — one geometry everywhere.
     ///
@@ -5966,7 +5968,7 @@ pub mod market {
             close_idx: usize,
             cfg: DirConfig,
         ) -> Self {
-            let mut fold = DirectFold::new(cols, train, cfg.clone());
+            let mut fold = DirectFold::new(cols, train, cfg);
             fold.fold(cols, None, train.0, train.1, 1);
             ForecastHead::Direct {
                 fold,
@@ -7913,7 +7915,7 @@ pub mod market {
                 m.pop(x);
             }
             assert!((m.mean() - (2.0 + 3.0) / 2.0).abs() < 1e-12);
-            assert!((m.std() - 0.7071067811865476).abs() < 1e-9);
+            assert!((m.std() - std::f64::consts::FRAC_1_SQRT_2).abs() < 1e-9);
         }
 
         #[test]

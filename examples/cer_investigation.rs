@@ -165,7 +165,7 @@ fn main() {
         .unwrap_or("")
         .lines()
         .take(200)
-        .flat_map(|l| encode_text(l))
+        .flat_map(encode_text)
         .collect::<Vec<u8>>();
     let eng_split = english.len() * 3 / 4;
     let mut lm_eng = CountLM::new(order);

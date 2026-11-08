@@ -212,9 +212,8 @@ fn main() {
     let input = Csv::read(&format!("{dir}/regression_input.csv")).expect("regression_input.csv");
     let cols = input.select(&FEATURES);
     println!(
-        "# castfold vs Kronos-small — {} bars of {}",
-        input.rows(),
-        "regression_input.csv"
+        "# castfold vs Kronos-small — {} bars of regression_input.csv",
+        input.rows()
     );
     println!("# Kronos-small: 24.7M params, 8 layers, d_model 512, tokenizer s1_bits=10 s2_bits=10 (vocab 1024x2)");
 

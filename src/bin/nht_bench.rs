@@ -21,7 +21,7 @@ fn main() {
     let t0 = Instant::now();
     let model = modelfold::arch::nht::core::load(path).expect("load model");
     let vocab = model.cfg.vocab;
-    if let Ok(_) = std::env::var("NHT_VERIFY") {
+    if std::env::var("NHT_VERIFY").is_ok() {
         eprintln!(
             "cfg: layers={} hidden={} vocab={}",
             model.cfg.n_layers, model.cfg.hidden, model.cfg.vocab

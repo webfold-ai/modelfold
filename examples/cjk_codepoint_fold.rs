@@ -121,7 +121,7 @@ fn main() {
         }
     }
     let mut ranked: Vec<(u32, i64)> = freq.iter().map(|(k, &v)| (k, v)).collect();
-    ranked.sort_unstable_by(|a, b| b.1.cmp(&a.1));
+    ranked.sort_unstable_by_key(|b| std::cmp::Reverse(b.1));
     let vocab_size = ranked.len().min(MAX_VOCAB);
 
     let mut id_of: CoordMap<u32, u32> = CoordMap::coordinate_with_capacity(vocab_size);
@@ -144,7 +144,7 @@ fn main() {
     let nt = rayon::current_num_threads().max(1);
     let mut lm = TokenCountLM::new(order, vocab_size + 1);
     let mut folded_bytes = 0usize;
-    let obs: i64;
+
     {
         let mut f = File::open(&path).expect("open");
         let mut pos = 0usize;
@@ -179,7 +179,7 @@ fn main() {
     let fold_s = t.elapsed().as_secs_f64();
     let pruned = lm.prune(2, 1);
     let (o, entries) = lm.signature();
-    obs = o;
+    let obs: i64 = o;
 
     println!(
         "pass 2  {:.2}s   {:.1} MB streamed, {} tokens folded, {} distinct, {} pruned",

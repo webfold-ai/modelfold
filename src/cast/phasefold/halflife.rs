@@ -17,7 +17,7 @@ pub enum HalflifeRule {
     /// The halflife implied by the series' own local-level decomposition: the steady-state Kalman
     /// gain of `y_t = μ_t + s_{t mod S} + ε_t`, `μ_t = μ_{t−1} + η_t`, with `σ_η²/σ_ε²` identified
     /// by method of moments off the lag-0 and lag-`S` autocovariances of `Δ_S y`. Nothing is
-    /// searched and nothing is fitted to a score; see [`local_level_halflife`].
+    /// searched and nothing is fitted to a score; see `local_level_halflife`.
     LocalLevel,
     /// The same local-level identification, applied to **the residual the key cannot explain**
     /// instead of to the raw series: the seasonal term is removed by the model's own
@@ -49,7 +49,7 @@ impl HalflifeRule {
     ///
     /// [`HalflifeRule::LocalLevel`] falls back to `season` on a history the moment conditions
     /// cannot be formed from — the same "this estimator knows nothing, so do what was being done
-    /// before" branch [`level_alpha`] takes when `τ̂² ≤ 0`.
+    /// before" branch `level_alpha` takes when `τ̂² ≤ 0`.
     ///
     /// Public so the rule is measurable and testable **without** the process-wide
     /// `CASTFOLD_HALFLIFE` hook: `DfConfig { ema_halflife: Some(rule.resolve(h, s)), .. }` fits the
@@ -169,7 +169,10 @@ pub(crate) fn local_level_halflife(history: &[f64], season: usize) -> Option<f64
         .map(|t| (d[t] - dbar) * (d[t - s] - dbar))
         .sum::<f64>()
         / mf;
-    if !(g0 > 0.0) || !g0.is_finite() || !gs.is_finite() {
+    if !matches!(g0.partial_cmp(&0.0), Some(std::cmp::Ordering::Greater))
+        || !g0.is_finite()
+        || !gs.is_finite()
+    {
         return None;
     }
 
@@ -185,7 +188,7 @@ pub(crate) fn local_level_halflife(history: &[f64], season: usize) -> Option<f64
     }
     let q = sigma_h2 / sigma_e2;
     let a = 0.5 * ((q * q + 4.0 * q).sqrt() - q);
-    if !(a > 0.0) || a >= 1.0 {
+    if !matches!(a.partial_cmp(&0.0), Some(std::cmp::Ordering::Greater)) || a >= 1.0 {
         return Some(if a >= 1.0 { 0.0 } else { hl_max });
     }
     let hl = -std::f64::consts::LN_2 / (1.0 - a).ln();
@@ -202,12 +205,12 @@ pub(crate) fn local_level_halflife(history: &[f64], season: usize) -> Option<f64
 /// The trajectory rather than the last value is the public object on purpose: whether the iterates
 /// **settle or oscillate** is the finding that decides whether a fixed point exists at all, and it
 /// is not readable from the endpoint. [`HalflifeRule::resolve_for`] takes `.last()` of exactly this
-/// vector at [`KEY_RESIDUAL_ITERS`] turns; the probe prints the whole thing.
+/// vector at `KEY_RESIDUAL_ITERS` turns; the probe prints the whole thing.
 ///
 /// One turn, given a halflife `h`:
 ///  1. the anchor `EMA_h(y)` and its deviation `dev_t = y_t − anchor_t`, the two quantities `fit`
 ///     itself derives from `h`, computed identically;
-///  2. the `global` cuts of that anchor, from the same [`edges`] the table is addressed by;
+///  2. the `global` cuts of that anchor, from the same `edges` the table is addressed by;
 ///  3. `ŝ_t`, the **leave-one-out** mean of `dev` over the key cell `(global bin, phase)`,
 ///     **centred on its own global bin's leave-one-out mean** — the key's estimate of the seasonal
 ///     component, conditioned on the LEVEL REGIME so that seasonal amplitude and timing *wander* is
@@ -221,7 +224,7 @@ pub(crate) fn local_level_halflife(history: &[f64], season: usize) -> Option<f64
 /// residue of amplitude `A` that `ŝ` failed to remove adds `+A²cos(2π/S)/2` to `γ_1`, driving
 /// `σ̂_ε² = −γ_1` to its boundary and the halflife to 0 on every seasonal config. `lag = season`
 /// ([`HalflifeRule::KeyResidualSeasonal`]) does not need `ŝ` to be exact: `Δ_S` annihilates
-/// whatever FIXED seasonal `ŝ` left behind, exactly as it did in [`local_level_halflife`]'s own
+/// whatever FIXED seasonal `ŝ` left behind, exactly as it did in `local_level_halflife`'s own
 /// derivation, while `ŝ` has already removed the seasonal WANDER that `Δ_S` alone could not touch
 /// and that `11e2a4f` therefore mis-read as level motion. Each predecessor had one of those two
 /// properties; this has both. At `season = 1` all of it coincides and the three rules agree by
@@ -229,7 +232,7 @@ pub(crate) fn local_level_halflife(history: &[f64], season: usize) -> Option<f64
 ///
 /// Returns an empty vector when the moment conditions cannot be formed at all (a history shorter
 /// than four samples), which [`HalflifeRule::resolve_for`] reads as "this estimator knows nothing,
-/// keep the rule that was already shipping", exactly as [`local_level_halflife`]'s `None` is read.
+/// keep the rule that was already shipping", exactly as `local_level_halflife`'s `None` is read.
 /// A turn that cannot form them stops the trajectory there rather than inventing a continuation.
 #[must_use]
 pub fn key_residual_halflife(

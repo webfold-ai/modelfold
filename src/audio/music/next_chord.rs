@@ -5,8 +5,8 @@
 //! architecture for the prediction this module provides. The fold substrate
 //! does it with two closed-form reads:
 //!
-//! 1. **Context head** — [`countlm::CountLM`] folded over a `(prev_chord, beat,
-//!    key)` bigram sequence; read back with [`countlm::Reader`] (KN backoff).
+//! 1. **Context head** — `countlm::CountLM` folded over a `(prev_chord, beat,
+//!    key)` bigram sequence; read back with `countlm::Reader` (KN backoff).
 //!    The table IS the learner (COUNT-1, COUNT-2 in `ml-architecture-standard.md`).
 //!    The next-token distribution is the B face (`softmax_is_bulk`).
 //! 2. **Stationary head** — [`crate::spectral::Coupling`] over chord bigrams;
@@ -28,7 +28,7 @@ use crate::spectral::Coupling;
 pub const ROOTS: usize = 12;
 /// Qualities we discriminate between. Two is enough for the GATE and
 /// matches Krumhansl-Schmuckler; extending to sevenths is a vocabulary
-/// expansion (see [`ChordVocabulary`]).
+/// expansion (see `ChordVocabulary`).
 pub const QUALITIES: usize = 2; // 0 = major, 1 = minor
 /// Total chord tokens in the vocabulary.
 pub const VOCAB: usize = ROOTS * QUALITIES;
@@ -47,7 +47,7 @@ pub fn chord_token(root: u8, is_minor: bool) -> u8 {
 #[must_use]
 pub fn chord_unpack(token: u8) -> (u8, bool) {
     let root = (token as usize / QUALITIES) as u8;
-    let is_minor = (token as usize % QUALITIES) != 0;
+    let is_minor = !(token as usize).is_multiple_of(QUALITIES);
     (root, is_minor)
 }
 
@@ -85,7 +85,7 @@ impl Default for NextChordConfig {
     }
 }
 
-/// The next-chord predictor: a [`countlm::CountLM`] over chord tokens
+/// The next-chord predictor: a `countlm::CountLM` over chord tokens
 /// (held-out bigram/trigram reader) plus the Markov stationary head
 /// (a [`Coupling`] whose top mode is the prior).
 ///
@@ -160,7 +160,7 @@ impl NextChord {
         out
     }
 
-    /// Build the read-side: a [`Reader`] frozen from the countlm — the KN
+    /// Build the read-side: a `Reader` frozen from the countlm — the KN
     /// backoff table. Recomputed on every call because the underlying
     /// counts may have changed.
     #[must_use]

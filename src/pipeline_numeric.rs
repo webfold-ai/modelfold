@@ -137,12 +137,10 @@ pub struct NumericPipelineConfig {
 }
 
 impl NumericPipelineConfig {
-    #[must_use]
     pub fn from_yaml(text: &str) -> Result<Self, String> {
         Self::from_surface(Surface::Yaml, text)
     }
 
-    #[must_use]
     pub fn from_surface(surface: Surface, text: &str) -> Result<Self, String> {
         let term = parse_surface(surface, text).map_err(|e| format!("{e:?}"))?;
         NumericPipelineConfig::from_term(&term).map_err(|e| format!("{e:?}"))

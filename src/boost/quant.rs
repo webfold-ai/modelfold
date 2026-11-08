@@ -16,7 +16,7 @@
 //!
 //! Design: quantization is a *drop-in* under the existing split-finder. [`quantized_histogram`]
 //! builds the int table; [`dense_dequant`] reads it back as f64 [`crate::boost::LeafStat`] bins, so
-//! [`crate::best_split`] and the `x=B/U` leaf are reused unchanged — only the accumulate is on ℤ.
+//! `crate::best_split` and the `x=B/U` leaf are reused unchanged — only the accumulate is on ℤ.
 
 use crate::boost::LeafStat;
 use hashtrinity::{Monoid, Regen, Table};
@@ -147,7 +147,7 @@ impl std::ops::Add for QLeafStat {
     }
 }
 /// Exact histogram subtraction — `parent - left = right`, on ℤ, no rounding (the exact analogue of
-/// [`crate::boost::LeafStat::sub`], `Collapse.streaming_exact_removal` / `Boost.hist_subtract`).
+/// `crate::boost::LeafStat::sub`, `Collapse.streaming_exact_removal` / `Boost.hist_subtract`).
 impl std::ops::Sub for QLeafStat {
     type Output = Self;
     fn sub(self, o: Self) -> Self {
@@ -197,7 +197,7 @@ pub fn quantized_histogram(
 }
 
 /// Read the int histogram back as f64 [`crate::boost::LeafStat`] bins (dequantized) — feeds straight into
-/// [`crate::best_split`], so the mixed-quant path reuses the exact same split-finder and `x=B/U`
+/// `crate::best_split`, so the mixed-quant path reuses the exact same split-finder and `x=B/U`
 /// leaf. Only the accumulate changed grid.
 #[must_use]
 pub fn dense_dequant(

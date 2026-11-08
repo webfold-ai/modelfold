@@ -155,7 +155,7 @@ fn wrapper_arg(tok: &str) -> bool {
 }
 
 /// The verb of ONE command segment: the first word, with any path prefix, `VAR=…` preamble and
-/// wrapper (see [`WRAPPERS`]) stripped — so `/usr/bin/du`, `du`, `FOO=1 du` and
+/// wrapper (see `WRAPPERS`) stripped — so `/usr/bin/du`, `du`, `FOO=1 du` and
 /// `timeout 30 du` all read as `du`.
 #[must_use]
 pub fn command_head(cmd: &str) -> String {

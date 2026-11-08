@@ -99,8 +99,14 @@ fn gemv_module_impl(
     // the 2D-grid prologue is shared: split-K needs the window, MoE needs the slot
     let grid_y = segments > 1 || moe.is_some();
     let chart = carrier.is_chart();
-    assert!(m % pack == 0, "m must be divisible by the carrier pack");
-    assert!(!chart || k % 32 == 0, "chart carriers need k % 32 == 0");
+    assert!(
+        m.is_multiple_of(pack),
+        "m must be divisible by the carrier pack"
+    );
+    assert!(
+        !chart || k.is_multiple_of(32),
+        "chart carriers need k % 32 == 0"
+    );
     let blocks = k / 32;
     // the outer counter's range: elements (direct) or blocks (chart)
     let span = if chart { blocks } else { k };
@@ -1084,7 +1090,7 @@ pub fn coopmat_gemm_module(
     accumulate: bool,
 ) -> Vec<u32> {
     assert!(
-        mp % 16 == 0 && np % 16 == 0 && kp % 16 == 0,
+        mp.is_multiple_of(16) && np.is_multiple_of(16) && kp.is_multiple_of(16),
         "coopmat dims must be padded to a multiple of 16"
     );
     let ktiles = kp / 16;

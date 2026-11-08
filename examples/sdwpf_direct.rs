@@ -25,7 +25,7 @@ fn main() {
         .unwrap()
         .filter_map(|e| {
             e.ok()
-                .filter(|e| e.path().extension().map_or(false, |x| x == "csv"))
+                .filter(|e| e.path().extension().is_some_and(|x| x == "csv"))
         })
         .map(|e| e.path().to_string_lossy().to_string())
         .collect();
@@ -82,7 +82,7 @@ fn main() {
         .unwrap()
         .filter_map(|e| {
             e.ok()
-                .filter(|e| e.path().extension().map_or(false, |x| x == "csv"))
+                .filter(|e| e.path().extension().is_some_and(|x| x == "csv"))
         })
         .map(|e| e.path().to_string_lossy().to_string())
         .collect();

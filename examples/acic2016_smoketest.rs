@@ -236,7 +236,7 @@ fn main() {
     println!("# ACIC-2016-shaped synthetic battery — fold AIPW (FoldTrainer ridge nuisances, exact LOO) vs oci-agent's published DRLearner smoketest");
     println!("# {n_treatments} treatments x {n_responses} responses = {} pairs, N={N_ROWS} rows/pair, {N_FEATURES} covariates\n", n_treatments * n_responses);
 
-    let mut rng = Rng(0x0AC1_C201_6u64);
+    let mut rng = Rng(0x0000_AC1C_2016_u64);
     let x = generate_covariates(&mut rng);
 
     let get_arg_f = |flag: &str, default: f64| -> f64 {

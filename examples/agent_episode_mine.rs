@@ -151,7 +151,7 @@ fn main() {
         }
     }
     let mut reasons: Vec<(String, i64)> = why.iter().map(|(k, v)| (k.to_string(), *v)).collect();
-    reasons.sort_by(|a, b| b.1.cmp(&a.1));
+    reasons.sort_by_key(|b| std::cmp::Reverse(b.1));
     println!("rejected because:");
     for (r, c) in reasons {
         println!("  {c:>6}  {r}");

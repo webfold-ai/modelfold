@@ -394,7 +394,7 @@ fn main() {
     };
     let hw = v.hw();
 
-    let cf = ConvFold::new(dim, ConvRoutes::with_z(zb), 0xC0FF_EE);
+    let cf = ConvFold::new(dim, ConvRoutes::with_z(zb), 0x00C0_FFEE);
     let w_conv = cf.width();
     let r = Routes::flat();
     let w_mom = r.width();

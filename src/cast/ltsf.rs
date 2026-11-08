@@ -420,7 +420,7 @@ mod tests {
     /// A zero-variance channel scales to exactly zero, not to a large finite number.
     #[test]
     fn constant_channel_scales_to_zero() {
-        let cols = vec![vec![7.0; 100], vec![0.0, 1.0].repeat(50)];
+        let cols = vec![vec![7.0; 100], [0.0, 1.0].repeat(50)];
         let sc = Scaler::fit(&cols, 100);
         assert_eq!(sc.scale[0], 1.0);
         assert!(sc.apply(&cols)[0].iter().all(|&x| x == 0.0));

@@ -124,7 +124,7 @@ fn chart_bench() {
     let entries: Vec<_> = std::fs::read_dir(charts_dir)
         .map(|d| {
             d.filter_map(|e| e.ok())
-                .filter(|e| e.path().extension().map_or(false, |x| x == "png"))
+                .filter(|e| e.path().extension().is_some_and(|x| x == "png"))
                 .map(|e| e.path().to_str().unwrap().to_string())
                 .collect()
         })
@@ -240,7 +240,7 @@ fn detect_bars(pixels: &[u8], w: usize, h: usize) -> Vec<(f64, f64, f64)> {
                         }
                     }
                 }
-                let bar_h = if bot > top { bot - top } else { 0 };
+                let bar_h = bot.saturating_sub(top);
                 bars.push((
                     100.0 * run_start as f64 / w as f64,
                     100.0 * run_w as f64 / w as f64,
@@ -268,7 +268,7 @@ fn detect_bars(pixels: &[u8], w: usize, h: usize) -> Vec<(f64, f64, f64)> {
                     }
                 }
             }
-            let bar_h = if bot > top { bot - top } else { 0 };
+            let bar_h = bot.saturating_sub(top);
             bars.push((
                 100.0 * run_start as f64 / w as f64,
                 100.0 * run_w as f64 / w as f64,

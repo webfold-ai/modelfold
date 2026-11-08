@@ -151,7 +151,7 @@ fn write_wav(path: &std::path::Path, audio: AudioView<'_>) -> Result<(), Whisper
 
     let sample_rate = audio.sample_rate;
     let frames = audio.frames();
-    let byte_rate = sample_rate * 1 * 2;
+    let byte_rate = sample_rate * 2;
     let data_size = frames * 2;
 
     let file = File::create(path)?;
@@ -590,10 +590,8 @@ impl FoldAsrRecognizer {
                 .map(|(i, _)| i)
                 .unwrap_or(0);
 
-            if best != BLANK && Some(best) != last {
-                if best < self.label_to_char.len() {
-                    chars.push(self.label_to_char[best]);
-                }
+            if best != BLANK && Some(best) != last && best < self.label_to_char.len() {
+                chars.push(self.label_to_char[best]);
             }
             last = Some(best);
         }

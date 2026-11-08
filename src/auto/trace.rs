@@ -1,7 +1,7 @@
 //! Auto's `spec/trace.md`, restood: what gets recorded from an agent run, and the determinism   CITATION-EXEMPT: Auto's own spec, a tree outside `fold`
 //! census (H2) computed directly from it — rather than a one-off script run outside the crate, as
 //! this session's first pass measured it. A [`Trace`] is the thing that PRODUCES witness sets; a
-//! [`Witness`] (in `lib.rs`) is what a caller already decided a label for. Recording, then
+//! `Witness` (in `lib.rs`) is what a caller already decided a label for. Recording, then
 //! deriving, keeps that distinction honest instead of skipping straight to hand-labeled data.
 
 // Documentation backlog: this module predates the crate-wide `missing_docs` lint (Cargo.toml

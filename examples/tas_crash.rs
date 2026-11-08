@@ -58,14 +58,14 @@ fn main() {
         let train_ema = ema(&crashes[..train_n], hl_try);
         let mut m = DirectFold::new_ema(
             &[crashes[..train_n].to_vec()],
-            &[train_ema.clone()],
+            std::slice::from_ref(&train_ema),
             (0, train_n),
             cfg,
         );
         m.fold_ema(
             &[crashes[..train_n].to_vec()],
             None,
-            &[train_ema.clone()],
+            std::slice::from_ref(&train_ema),
             None,
             0,
             train_n,
@@ -117,14 +117,14 @@ fn main() {
     let t0 = std::time::Instant::now();
     let mut model = DirectFold::new_ema(
         &[crashes[..train_n].to_vec()],
-        &[train_ema.clone()],
+        std::slice::from_ref(&train_ema),
         (0, train_n),
         cfg,
     );
     model.fold_ema(
         &[crashes[..train_n].to_vec()],
         None,
-        &[train_ema.clone()],
+        std::slice::from_ref(&train_ema),
         None,
         0,
         train_n,

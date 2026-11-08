@@ -87,7 +87,7 @@ pub fn parse_argv(
         .iter()
         .skip(1)
         .find(|a| !a.starts_with("--"))
-        .map(|s| std::path::PathBuf::from(s));
+        .map(std::path::PathBuf::from);
     let csv = csv.ok_or_else(|| "missing positional <CSV>".to_string())?;
 
     let target = argv

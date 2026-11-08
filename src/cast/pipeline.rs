@@ -12,7 +12,7 @@
 //! 4. [`seasonal::decompose`] the target → climatology + periods + seasonal + residual (the throne).
 //! 5. Window → Quantizer → [`CastFold`] on the **residual** columns (the B/U fold); tune the genome
 //!    when `opts.iters > 0`.
-//! 6. NB gate via [`regime::RegimeGate`] on the residual's per-window anomaly scores (the flaw).
+//! 6. NB gate via `regime::RegimeGate` on the residual's per-window anomaly scores (the flaw).
 //! 7. Bench every cell over origins ∈ `[split, n)` for the six skills (persistence, seasonal-naive,
 //!    climatology, throne, three-faces, selected) — three-faces blends toward seasonal-naive via the
 //!    chart's NB-σ verdict (the chart-based blend from `bin/plantfold.rs::cmd_bench`), then gates

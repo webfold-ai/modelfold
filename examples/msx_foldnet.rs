@@ -175,13 +175,7 @@ fn main() {
     println!("solve: x = B/U in {:.1}s", t1.elapsed().as_secs_f64());
 
     // READ: expand through the hidden stack, per-study mean+max pool, head W dot.
-    fn study_score(
-        s: &Vec<Vec<u8>>,
-        net: &FoldNet,
-        pixel_d: usize,
-        feat_d: usize,
-        w: &[f64],
-    ) -> f64 {
+    fn study_score(s: &[Vec<u8>], net: &FoldNet, pixel_d: usize, feat_d: usize, w: &[f64]) -> f64 {
         let mut mean = vec![0.0f64; PLANES * feat_d];
         let mut max = vec![f64::NEG_INFINITY; PLANES * feat_d];
         for p in 0..PLANES {

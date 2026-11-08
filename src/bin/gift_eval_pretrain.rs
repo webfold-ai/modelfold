@@ -61,7 +61,12 @@ fn fold_task_shard(set: &SeriesSet, q: &Quantizer, genome: &FoldGenome) -> CastF
             continue; // too short for this context width
         }
         let train_imputed = impute_forward(train);
-        let w = Window::fit(&[train_imputed.clone()], 0, train_imputed.len(), CLIP);
+        let w = Window::fit(
+            std::slice::from_ref(&train_imputed),
+            0,
+            train_imputed.len(),
+            CLIP,
+        );
         let norm_train = w.apply(&[train_imputed]);
         shard.fold(q, &norm_train);
     }
@@ -97,7 +102,12 @@ fn score_task_zeroshot(
             continue;
         }
         let train_imputed = impute_forward(train);
-        let w = Window::fit(&[train_imputed.clone()], 0, train_imputed.len(), CLIP);
+        let w = Window::fit(
+            std::slice::from_ref(&train_imputed),
+            0,
+            train_imputed.len(),
+            CLIP,
+        );
 
         for wi in 0..set.windows {
             let Some(tw) = set.test_window(si, wi) else {
@@ -151,7 +161,7 @@ fn pool_task_sample(set: &SeriesSet, pool: &mut Vec<f64>) {
             continue;
         }
         let start = train.len() - cap;
-        let w = Window::fit(&[train.clone()], start, cap, CLIP);
+        let w = Window::fit(std::slice::from_ref(&train), start, cap, CLIP);
         pool.extend(train[start..].iter().map(|&x| w.norm(0, x)));
     }
 }

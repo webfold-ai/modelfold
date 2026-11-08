@@ -11,6 +11,7 @@
 //! The span is `[start, start + bytes)` of `heldout_file`, snapped inward to UTF-8 character boundaries (the tokenizer
 //! takes text); its offsets and sha256 are printed and written to the sidecar. The token stream is `[<|startoftext|>]
 //! + encode(span)`: every token of the span is a target, the first one with only the bos as context. bits/byte is the
+//!
 //! sum of the token NLLs in bits over the raw UTF-8 byte count of the span.
 //!
 //! LFM3's own training data may contain these corpora (Wikipedia/enwik8, GitHub code): the number is a reference

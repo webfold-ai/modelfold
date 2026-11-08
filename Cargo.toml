@@ -13,6 +13,18 @@ x-rust-standard-profile = "L2"
 [lints.rust]
 missing_docs = "warn"
 
+# clippy policy for the whole package (lib, examples, tests, benches). Each of these is allowed
+# with a reason; every other clippy lint stays an error under `-D warnings`.
+[lints.clippy]
+# Numerical kernels index several arrays with one counter (weights, gradients, moments, codes).
+# Rewriting each loop as zipped iterators would be a large, behaviour-risking change for no
+# readability gain; the index form matches the maths in the comments.
+needless_range_loop = "allow"
+# Kernel and fit entry points take their full parameter sets explicitly (shapes, strides, options).
+too_many_arguments = "allow"
+# Nested tuple/Vec/Option types are the shape of the data (shard tables, per-class statistics).
+type_complexity = "allow"
+
 [dependencies]
 guardfold = { git = "https://github.com/Ptyktos/guardfold" }
 hashtrinity = { git = "https://github.com/Ptyktos/hashtrinity", rev = "4dbdf4045791097f3c76c8e30e024a8361cb7b20", default-features = false, features = ["codec", "compress", "syntax", "derive", "hex", "base64", "syncfold"] }

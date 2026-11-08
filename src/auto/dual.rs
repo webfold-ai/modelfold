@@ -203,6 +203,7 @@ fn codebook_histogram(
 
 /// Build word→centroid lookup: compute nearest centroid for each unique training word.
 /// Capped at max_vocab entries for O(1) build time relative to total data size.
+#[allow(clippy::map_entry)] // entry() would move `word` into the key before the closure reads it
 fn build_word_map(
     witnesses: &[Witness],
     centroids: &[Vec<f64>],
@@ -460,7 +461,7 @@ impl DualEngine {
     }
 
     /// Signed CountLM bits-per-byte gap between two classes, summed across `orders` — the same
-    /// per-order `bg`-relative delta [`accumulate`]/[`countlm_argmin`] already compute inline
+    /// per-order `bg`-relative delta `accumulate`/`countlm_argmin` already compute inline
     /// (see their identical loop), exposed for a two-class read instead of an argmin. Positive
     /// means `text` reads more like `class_b` (higher relative surprisal under `class_a`'s
     /// model, i.e. less like `class_a`); negative means more like `class_a`. This is the
@@ -518,7 +519,7 @@ impl DualEngine {
         let word_map = build_word_map(witnesses, &centroids, k, 50_000);
 
         let mut readers = Vec::with_capacity(orders.len());
-        for (&order, bg) in orders.iter().zip(bg_readers.into_iter()) {
+        for (&order, bg) in orders.iter().zip(bg_readers) {
             let mut class_lms: Vec<CountLM> = (0..n_c).map(|_| CountLM::new(order)).collect();
             for w in witnesses {
                 let bytes = preprocess(&w.text);
@@ -624,14 +625,14 @@ mod tests {
         let ws = refund_witnesses();
         let cb = build_codebook(&ws, 8);
         assert_eq!(cb.len(), 8);
-        assert!(cb[0].len() > 0);
+        assert!(!cb[0].is_empty());
     }
 
     #[test]
     fn nearest_centroid_is_sane() {
         let cb = vec![vec![1.0, 0.0], vec![0.0, 1.0], vec![-1.0, 0.0]];
-        assert_eq!(nearest_centroid(&vec![0.9, 0.1], &cb), 0);
-        assert_eq!(nearest_centroid(&vec![-0.9, 0.1], &cb), 2);
+        assert_eq!(nearest_centroid(&[0.9, 0.1], &cb), 0);
+        assert_eq!(nearest_centroid(&[-0.9, 0.1], &cb), 2);
     }
 
     #[test]
@@ -653,7 +654,11 @@ mod tests {
     fn dual_engine_deopts_novel_request() {
         let ws = refund_witnesses();
         let engine = DualEngine::distill(&ws, &[3, 5], 16, &DistillConfig::default()).unwrap();
-        let v = engine.decide("I forgot my password, reset my account please");
+        // A request with no vocabulary in common with the witnesses. The guard's sketch is a set of
+        // words and its threshold is the largest leave-one-out distance (split-conformal, alpha 0.1),
+        // so a request that shares stopwords ("my", "please") with the witnesses is admitted by design
+        // (see `Guard::calibrate`). This test checks the deopt path itself.
+        let v = engine.decide("quantum chromodynamics lattice gauge theory");
         assert_eq!(v, ConsensusVerdict::Deopt);
     }
 

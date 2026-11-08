@@ -15,7 +15,6 @@ fn rss_kb() -> u64 {
     for line in status.lines() {
         if let Some(rest) = line.strip_prefix("VmRSS:") {
             return rest
-                .trim()
                 .split_whitespace()
                 .next()
                 .and_then(|n| n.parse().ok())
@@ -145,10 +144,7 @@ fn gmsd(a: &[u8], b: &[u8], w: usize, h: usize) -> f64 {
     let _mean_sim = 0.0;
     let cnt = n as f64;
     let sims: Vec<f64> = (0..n)
-        .map(|i| {
-            let s = (2.0 * ma[i] * mb[i] + t) / (ma[i] * ma[i] + mb[i] * mb[i] + t);
-            s
-        })
+        .map(|i| (2.0 * ma[i] * mb[i] + t) / (ma[i] * ma[i] + mb[i] * mb[i] + t))
         .collect();
     let mean = sims.iter().sum::<f64>() / cnt;
     let var = sims.iter().map(|s| (s - mean).powi(2)).sum::<f64>() / cnt;
@@ -219,7 +215,7 @@ fn gen_checker(seed: u64) -> Vec<u8> {
     for y in 0..IH {
         for x in 0..IW {
             let i = (y * IW + x) * 4;
-            let v = if ((x / cell) + (y / cell)) % 2 == 0 {
+            let v = if ((x / cell) + (y / cell)).is_multiple_of(2) {
                 200u8
             } else {
                 40

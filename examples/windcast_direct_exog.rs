@@ -144,7 +144,7 @@ fn main() {
             for depth in [0usize, 1, 2, 3] {
                 for alpha in [4.0f64, 16.0, 64.0, 256.0] {
                     let v = validate(&model.read(depth, alpha), &train_files, max_rows, horizon);
-                    if best.as_ref().map_or(true, |b| v < b.0) {
+                    if best.as_ref().is_none_or(|b| v < b.0) {
                         best = Some((v, depth, alpha, cfg));
                         improved = true;
                     }

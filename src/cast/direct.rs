@@ -40,7 +40,7 @@
 //! ```
 //!
 //! and the forecast is `μ + σ·(anchor + e_last)`. This is accumulate-then-divide with a hierarchical
-//! prior — `x = B/U` at every rung, the same closed form [`boostfold::LeafStat::value`] uses for a
+//! prior — `x = B/U` at every rung, the same closed form `boostfold::LeafStat::value` uses for a
 //! leaf. No loss, no optimizer, no epoch.
 //!
 //! ## What the backoff buys that a regression does not
@@ -139,7 +139,7 @@ pub struct Config {
     /// Context codebook size (levels for `q₁` / `q₂`).
     pub levels: usize,
     /// Divide the centred lookback by its own standard deviation (RevIN), or centre only.
-    /// See [`moments`] — centring is the variant whose least-squares objective is the reported MSE.
+    /// See `moments` — centring is the variant whose least-squares objective is the reported MSE.
     pub scale: bool,
     /// Condition on the **cross-channel factor** (see [`crate::cast::linear::factors`]).
     ///
@@ -239,7 +239,7 @@ impl DirectFold {
     /// A model over `cfg`, with the context codebook fit to `cols`' instance-normalized training
     /// values.
     ///
-    /// The codebook is a Lloyd fit ([`boostfold::quant::fit`]) over a strided sample of normalized
+    /// The codebook is a Lloyd fit (`boostfold::quant::fit`) over a strided sample of normalized
     /// lookback values — quantile init, then SELECT-nearest / ACCUMULATE / centroid to a fixed
     /// point. Levels land where the mass is instead of on an arbitrary uniform grid.
     ///
@@ -273,8 +273,7 @@ impl DirectFold {
         let origins = (hi - lo).saturating_sub(cfg.lookback);
         let cap = keyspace(&cfg)
             .min(origins.saturating_mul(cfg.horizon))
-            .min(CAP_HINT)
-            .max(1024);
+            .clamp(1024, CAP_HINT);
         DirectFold {
             t: CoordMap::coordinate_with_capacity(cap),
             cb: fit(&sample, cfg.levels, 12, 127),
@@ -285,7 +284,7 @@ impl DirectFold {
 
     /// Constructor for the **EMA path** — fits the context codebook against a precomputed anchor
     /// mean `mu[c][t]` instead of a windowed one, so no `lookback` is read. `cols[c][o−1] − mu[c][o−1]`
-    /// is the deviation the codebook quantizes; it is the same quantity [`context_ema`] keys on.
+    /// is the deviation the codebook quantizes; it is the same quantity `context_ema` keys on.
     #[must_use]
     pub fn new_ema(
         cols: &[Vec<f64>],
@@ -311,8 +310,7 @@ impl DirectFold {
         let origins = (hi - lo).saturating_sub(1);
         let cap = keyspace(&cfg)
             .min(origins.saturating_mul(cfg.horizon))
-            .min(CAP_HINT)
-            .max(1024);
+            .clamp(1024, CAP_HINT);
         DirectFold {
             t: CoordMap::coordinate_with_capacity(cap),
             cb: fit(&sample, cfg.levels, 12, 127),
@@ -464,7 +462,7 @@ impl DirectFold {
     ///
     /// `mu` is the channel's causal EMA mean (one value per timestep); `gmu` the global's. Scale is
     /// fixed to 1 (centring — the estimator whose least-squares objective is the reported MSE, per
-    /// [`moments`]). This is bit-compatible with the windowed fold's `scale = false` keys, so the
+    /// `moments`). This is bit-compatible with the windowed fold's `scale = false` keys, so the
     /// two paths differ only in how the anchor is estimated, never in the table's meaning.
     pub fn fold_ema(
         &mut self,

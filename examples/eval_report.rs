@@ -23,6 +23,7 @@
 //!   * for every pair, the best fixed weight `lambda` of `p = lambda*p1 + (1-lambda)*p2`, CHOSEN on the first half of
 //!     the held-out bytes and EVALUATED on the second half only, with its interval (a weight tuned and scored on the
 //!     same bytes would be optimistic).
+//!
 //! The last line is `PTYK_EVAL {...}`.
 
 use std::process::exit;

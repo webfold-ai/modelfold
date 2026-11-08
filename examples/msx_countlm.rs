@@ -35,7 +35,7 @@ fn auc(scores: &[f64], labels: &[u8]) -> f64 {
 /// per-slice bits under each reader (the SHIPPED optimized read: one call per
 /// slice, normalizes internally — the streaming read at its own coordinates)
 fn study_llr(
-    s: &Vec<Vec<u8>>,
+    s: &[Vec<u8>],
     rp: &modelfold::countlm::Reader,
     rn: &modelfold::countlm::Reader,
 ) -> (f64, f64) {

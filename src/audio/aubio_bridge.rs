@@ -16,7 +16,7 @@
 //!
 //! **Without the `aubio` feature flag** the safe wrappers fall back to
 //! the fold-native primitives ([`crate::audio::CavityLift`] residual
-//! energy for onset, [`crate::audio::media::fft`] for pitch). This
+//! energy for onset, `crate::audio::media::fft` for pitch). This
 //! keeps the build hermetic — `cargo build -p modelfold` succeeds
 //! with no aubio installed. With the `aubio` feature enabled, the
 //! extern block is compiled and the linker resolves to libaubio.
@@ -414,7 +414,7 @@ pub fn pitch_hermetic(input: &[f32], sample_rate: u32) -> Option<f32> {
         }
     }
     let freq = best_k as f32 * sample_rate as f32 / n as f32;
-    if freq < 30.0 || freq > 5000.0 {
+    if !(30.0..=5000.0).contains(&freq) {
         None
     } else {
         Some(freq)

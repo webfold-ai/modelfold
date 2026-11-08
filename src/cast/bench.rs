@@ -8,7 +8,7 @@
 //! The 27 architecture *implementations* stay as they are (each is a different mathematical
 //! primitive — that part is research, not glue); only the harness is DRY. The runner is the
 //! contract; the implementations ship per-arch in a follow-up wave. **For this first session the
-//! runner stands in [`DirectFold`](crate::cast::direct::DirectFold) — the closest Rust equivalent
+//! runner stands in [`DirectFold`] — the closest Rust equivalent
 //! to the fold-family — for every `Arch` variant**, so the harness shape, the `Err2` accumulator,
 //! the dataset resolution, and the timing wiring can all be exercised end-to-end before the
 //! per-arch native primitives land. Per-arch swap-in is one match arm in [`run_arch`].
@@ -18,7 +18,7 @@
 //! * [`crate::cast::ltsf::Spec::find`] resolves the 13 LTSF datasets by name (positional splits,
 //!   layout, etc.); the runner falls back to a `<data_dir>/<name>.txt` channel-major text file for
 //!   any other name (e.g. `shakespeare`, `zipfian`).
-//! * The bench-side [`Err2`] accumulator replicates the shape from `ltsf_bench.rs:77-102` exactly:
+//! * The bench-side `Err2` accumulator replicates the shape from `ltsf_bench.rs:77-102` exactly:
 //!   `(sse, sae, n)` plus `add` / `merge` / `mse` / `mae`. Same contract, same mergeable algebra.
 //! * [`crate::cast::direct::DirectFold`] is the fold stand-in (see above).
 //!
@@ -483,6 +483,7 @@ mod tests {
 
     /// A dataset name that doesn't exist on disk surfaces the resolved path in the error.
     #[test]
+    #[allow(clippy::field_reassign_with_default)] // builds the config field by field, as the test documents it
     fn run_arch_missing_dataset_surfaces_path() {
         let mut cfg = ArchCfg::default();
         cfg.dataset = "definitely_not_here".to_string();
@@ -494,6 +495,7 @@ mod tests {
 
     /// `run_arch` returns `Err("empty dataset")` on an empty dataset string, without touching disk.
     #[test]
+    #[allow(clippy::field_reassign_with_default)] // builds the config field by field, as the test documents it
     fn run_arch_empty_dataset() {
         let mut cfg = ArchCfg::default();
         cfg.dataset = String::new();

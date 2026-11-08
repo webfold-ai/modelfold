@@ -16,7 +16,7 @@
 //!
 //! * [`LeafStat`] — the `(Σgrad, Σhess)` ledger, a commutative [`Monoid`] under `+`.
 //! * [`fold_leaf`] — stream rows into one ledger; order-free (`Web.preduce_schedule_free`).
-//! * [`LeafStat::sub`] (`-`) — **exact** stage/subset removal (`stage_removal_exact`, riding
+//! * `LeafStat::sub` (`-`) — **exact** stage/subset removal (`stage_removal_exact`, riding
 //!   `Collapse.streaming_exact_removal`): LightGBM's "histogram subtraction trick" as a proved
 //!   identity, not a heuristic. `total - left = right` for any bin partition.
 //! * [`histogram`] — a feature's per-bin ledgers, one `hashtrinity::Table` accumulate per row
@@ -26,10 +26,10 @@
 //!   gain-maximizing fold over the cumulative left/right ledgers.
 //! * [`grow_tree`] — a full greedy tree, pure recursion on the row partition: no imperative loop
 //!   anywhere in the descent, the per-node feature scan itself a max-fold
-//!   ([`best_feature_split`], the `Web.preduce` commutative-monoid shape) rather than a scan with
+//!   (`best_feature_split`, the `Web.preduce` commutative-monoid shape) rather than a scan with
 //!   a mutable accumulator.
 //! * [`train_gbm`] — the boosting rounds as explicit state-evolution recursion
-//!   ([`boost_round`], `SpinorLoop`-shaped: `preds_t = U(preds_{t-1})`), not a `for` loop. Stated
+//!   (`boost_round`, `SpinorLoop`-shaped: `preds_t = U(preds_{t-1})`), not a `for` loop. Stated
 //!   honestly: `U` here is data-adaptive (each round's tree is refit from the accumulated state),
 //!   so this recurrence does **not** collapse to `SpinorLoop`'s closed form `B/(1-A)` the way a
 //!   fixed-coefficient affine loop would — what transfers is the recursive *shape*, not a closed
@@ -137,7 +137,7 @@ impl LeafStat {
     }
 
     /// **The L1-regularized (soft-threshold) Newton leaf value** — XGBoost's `ThresholdL1`:
-    /// `dw = -ThresholdL1(Σgrad, α) / (Σhess+λ)`. [`value`] is the `α=0` special case. Proved the
+    /// `dw = -ThresholdL1(Σgrad, α) / (Σhess+λ)`. `value` is the `α=0` special case. Proved the
     /// global minimizer of `Σgrad·w + (Σhess+λ)/2·w² + α·|w|` in
     /// `HashTrinity.BoostOps.leafL1_minimizes` (`hashtrinity/proof/HashTrinity/BoostOps.lean`) —
     /// not previously in this corpus, closed there rather than assumed from XGBoost's citation.
@@ -153,7 +153,7 @@ impl LeafStat {
         }
     }
 
-    /// **The L1-regularized split gain** — `T(Σgrad,α)²/(Σhess+λ)`, [`gain`]'s `α>0` sibling.
+    /// **The L1-regularized split gain** — `T(Σgrad,α)²/(Σhess+λ)`, `gain`'s `α>0` sibling.
     /// Derived, not independently proved: substituting `leafL1_minimizes`'s minimizer into the
     /// objective gives `obj_min = -½·(Σhess+λ)·value_l1²`, so `gain_l1 = (Σhess+λ)·value_l1²` is
     /// the exact algebraic consequence of the same theorem `value_l1` already cites — the same
@@ -315,7 +315,7 @@ pub fn fold_leaf(rows: impl IntoIterator<Item = (f64, f64)>) -> LeafStat {
 /// site with 1M rows and 256 real bins was allocating ~2M slots (`bits_for_dense` rounds up to
 /// the next power of two above `cap·8/7`) at ~24 bytes each, ~50 MB, for a histogram that only
 /// ever needs 256. At a tree's root node, up to `num_cpus` of these run concurrently (one per
-/// feature, [`best_feature_split`]'s parallel sweep) — measured, this was the dominant driver of
+/// feature, `best_feature_split`'s parallel sweep) — measured, this was the dominant driver of
 /// a 2.16 GB peak against a ~1.0 GB steady state on a 1M-row/100-feature training probe, not
 /// thread-spawn overhead (switching to a persistent `rayon` pool alone did not move the number).
 ///
@@ -506,13 +506,13 @@ pub fn quantile_bin(col: &[f64], n_bins: u32) -> Vec<u32> {
 
 /// Bin every feature column in parallel — disjoint columns commute in any interleaving
 /// (`Web.pmapAt_disjoint_commute`), the same license the split-search's own per-feature
-/// parallelism already rests on ([`best_feature_split`]). `columns[f]` is feature `f`'s raw
+/// parallelism already rests on (`best_feature_split`). `columns[f]` is feature `f`'s raw
 /// values, one entry per row — the same column-major convention [`grow_tree`]'s `feature_bins`
 /// already uses, so the result is a drop-in `feature_bins` argument.
 ///
 /// Runs on `rayon`'s global, PERSISTENT work-stealing pool rather than `std::thread::scope`
 /// spawning fresh OS threads per call — this function is called once per training run, so it
-/// matters less here than in [`best_feature_split`] (called at every tree node), but both share
+/// matters less here than in `best_feature_split` (called at every tree node), but both share
 /// the same pool for one consistent story: the process creates its worker threads once, ever.
 #[must_use]
 pub fn bin_dataset_parallel(columns: &[Vec<f64>], n_bins: u32) -> Vec<Vec<u32>> {
@@ -576,7 +576,7 @@ pub fn train_gbm_from_raw(
 // ═══════════════════════════════════════════════════════════════════
 
 /// The missing-value sentinel bin id — a row whose feature value was absent at binning time
-/// carries this coordinate instead of `0..n_bins`. [`best_feature_split`] separates rows at this
+/// carries this coordinate instead of `0..n_bins`. `best_feature_split` separates rows at this
 /// sentinel from the dense histogram and routes them via the learned [`best_split_with_missing`]
 /// direction, XGBoost/LightGBM's default-direction mechanism.
 pub const MISSING_BIN: u32 = u32::MAX;
@@ -1000,7 +1000,7 @@ fn best_feature_split(
 }
 
 /// Grow one greedy regression tree to `max_depth` — pure recursion on the row partition (no
-/// imperative loop anywhere in the descent): each node folds [`best_feature_split`] over its own
+/// imperative loop anywhere in the descent): each node folds `best_feature_split` over its own
 /// row subset, partitions by the winner (missing rows routed by the learned default direction),
 /// and recurses left/right. The recursion bottoms out — `max_depth = 0`, an unsplittable
 /// partition, or a non-positive-gain winner — at a leaf whose value is
@@ -1118,12 +1118,12 @@ fn best_split_from_hists(
 }
 
 /// Grow the tree WITH histogram subtraction (B15's lever): at each split build only the smaller
-/// child's histograms and derive the larger by `parent − smaller` ([`sub_hists`]), so per level the
+/// child's histograms and derive the larger by `parent − smaller` (`sub_hists`), so per level the
 /// histogram-build cost is bounded by HALF the rows, not all — LightGBM's subtraction trick on the
-/// proved-exact [`LeafStat::sub`]. Same splits and leaves as the scratch-rebuild recursion up to f64
+/// proved-exact `LeafStat::sub`. Same splits and leaves as the scratch-rebuild recursion up to f64
 /// summation order in the derived sibling.
 /// Reference scratch-rebuild recursion (pre-B15) — each node rebuilds every feature histogram over
-/// its own rows via [`best_feature_split`]. Kept ONLY to A/B the subtraction speedup.
+/// its own rows via `best_feature_split`. Kept ONLY to A/B the subtraction speedup.
 #[allow(clippy::too_many_arguments)]
 pub fn grow_tree_scratch(
     feature_bins: &[Vec<u32>],
@@ -1395,7 +1395,7 @@ impl GbmModel {
 /// row's update is independent of every other row's.
 /// The loss boosting minimizes — determines each round's `(grad, hess)` from `(pred, y)`, and how
 /// a trained model's raw score becomes a prediction ([`GbmModel::predict_proba_row`]). Everything
-/// downstream of `(grad, hess)` — the histogram fold, [`LeafStat::value`]/[`value_l1`], the split
+/// downstream of `(grad, hess)` — the histogram fold, [`LeafStat::value`]/`value_l1`, the split
 /// gain, `TrainingCollapse.newton_step_lands` — is loss-agnostic in the proof (grad/hess are just
 /// its inputs), so a new loss needs no new closed form, only a new `(grad, hess)` map.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1503,8 +1503,8 @@ fn boost_round(
 }
 
 /// Train a gradient-boosted ensemble under the given [`Loss`]: `n_rounds` trees, each fit to the
-/// current round's `(grad, hess)` (squared-error or logistic — [`Loss::grad_hess`]) — the state
-/// evolution recursion of [`boost_round`], expressed over [`grow_tree`] instead of three
+/// current round's `(grad, hess)` (squared-error or logistic — `Loss::grad_hess`) — the state
+/// evolution recursion of `boost_round`, expressed over [`grow_tree`] instead of three
 /// hand-rolled tree-growers. `alpha=0.0` is the pure-L2 case ([`LeafStat::value_l1`]'s own
 /// identity with [`LeafStat::value`] at that point).
 #[must_use]
@@ -1600,7 +1600,7 @@ impl MulticlassGbmModel {
     }
 
     /// The calibrated per-class probability distribution — [`predict_row`](Self::predict_row)
-    /// through [`softmax`].
+    /// through `softmax`.
     #[must_use]
     pub fn predict_proba_row(&self, row_bins: &[u32]) -> Vec<f64> {
         softmax(&self.predict_row(row_bins))

@@ -832,7 +832,7 @@ fn main() {
     println!("  model size     {}MB", reader.size_bytes() / (1024 * 1024));
     println!("═══════════════════════════════════════════════");
     for (path, truth) in held.iter().take(4) {
-        if let Some(g) = load_gray(path).ok() {
+        if let Ok(g) = load_gray(path) {
             println!("  truth: {:?}", truth);
             println!(
                 "  pred : {:?}",

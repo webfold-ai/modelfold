@@ -199,7 +199,7 @@ fn main() {
         }
     }
     let mut ranked: Vec<(u32, i64)> = freq.iter().map(|(k, &v)| (k, v)).collect();
-    ranked.sort_unstable_by(|a, b| b.1.cmp(&a.1));
+    ranked.sort_unstable_by_key(|b| std::cmp::Reverse(b.1));
     let vocab_size = ranked.len().min(MAX_VOCAB);
     let mut id_of: CoordMap<u32, u32> = CoordMap::coordinate_with_capacity(vocab_size);
     for (i, &(cp, _)) in ranked.iter().take(vocab_size).enumerate() {

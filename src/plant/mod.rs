@@ -11,8 +11,8 @@
 //! out-of-domain in that research). It is a fast, closed-form, exactly-mergeable/removable
 //! per-plant fitting substrate, with two modalities riding fold's own proven primitives:
 //!
-//! * [`sensor`] — plant sensor time series, on [`crate::cast`] (the Kronos-class tokenizer +
-//!   count-fold head). New here: [`sensor::PlantMixture`], the per-plant analog of
+//! * `sensor` — plant sensor time series, on [`crate::cast`] (the Kronos-class tokenizer +
+//!   count-fold head). New here: `sensor::PlantMixture`, the per-plant analog of
 //!   [`crate::data::corpus::Mixture`] retargeted from [`crate::countlm::CountLM`] to
 //!   [`crate::cast::model::CastFold`] — one seed per plant, merged and removed exactly, no raw
 //!   sensor row ever crossing a plant boundary. A raw high-frequency tick stream (rather than an
@@ -24,7 +24,7 @@
 //! * manufacturing **text** — technical specs, work orders, maintenance logs, PLC/ladder-logic
 //!   source. This needs **no new code**: [`crate::data::corpus::Mixture`] already folds named byte-
 //!   stream domains, merges them at any weight, and removes one exactly — the same capability
-//!   [`sensor::PlantMixture`] gives sensor series, already proven and tested generically in
+//!   `sensor::PlantMixture` gives sensor series, already proven and tested generically in
 //!   `corpus.rs`. Applying it to a manufacturing corpus is a naming choice, not an implementation:
 //!
 //!   ```

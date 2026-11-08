@@ -174,12 +174,12 @@ fn main() {
     );
 
     println!("{:<12} {:>6}", "DOMAIN", "N");
-    by_domain.sort_by(|a, b| b.1.cmp(&a.1));
+    by_domain.sort_by_key(|b| std::cmp::Reverse(b.1));
     for (k, c) in &by_domain {
         println!("{k:<12} {c:>6}");
     }
     println!("\n{:<20} {:>6}", "LANGUAGE", "N");
-    by_lang.sort_by(|a, b| b.1.cmp(&a.1));
+    by_lang.sort_by_key(|b| std::cmp::Reverse(b.1));
     for (k, c) in &by_lang {
         println!("{k:<20} {c:>6}");
     }

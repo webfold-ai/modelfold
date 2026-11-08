@@ -228,13 +228,13 @@ fn run_induction(cfg: &BenchConfig) -> Result<BenchResult, EvalError> {
             let (mut fr, mut fs) = (qtoks.clone(), qtoks.clone());
             let (mut xr, mut xs) = (0.0, 0.0);
             for &t in &ctoks {
-                xr += -TokenReader::prob_norm(&reader.dist(&tail(&fr, order)), t as u32)
+                xr += -TokenReader::prob_norm(&reader.dist(&tail(&fr, order)), t)
                     .max(1e-12)
                     .log2();
                 fr.push(t);
                 xs += -TokenReader::prob_norm(
                     &reader.dist_session(&tail(&fs, order), &sess, w_sess),
-                    t as u32,
+                    t,
                 )
                 .max(1e-12)
                 .log2();
@@ -452,7 +452,7 @@ fn run_mqar(cfg: &BenchConfig) -> Result<BenchResult, EvalError> {
         lm.fold(&seq);
         let rr = lm.reader();
         let tail = &seq[seq.len().saturating_sub(order)..];
-        if rr.dist(tail).argmax() == gold as u32 {
+        if rr.dist(tail).argmax() == gold {
             c_ok += 1;
         }
         let mut fnd = crate::ContinuationFinder::new(1 << 14, 1, 8);
@@ -463,7 +463,7 @@ fn run_mqar(cfg: &BenchConfig) -> Result<BenchResult, EvalError> {
             .max_by_key(|&&(_, c)| c)
             .map(|&(t, _)| t)
             .unwrap_or(u32::MAX);
-        if fp == gold as u32 {
+        if fp == gold {
             f_ok += 1;
         }
     }
@@ -586,7 +586,7 @@ fn score_continuation(reader: &TokenReader, ctx: &[u32], choice: &[u32], order: 
     let mut bits = 0.0;
     for &t in choice {
         let tail = tail(&full, order);
-        let p = TokenReader::prob_norm(&reader.dist(&tail), t as u32).max(1e-12);
+        let p = TokenReader::prob_norm(&reader.dist(&tail), t).max(1e-12);
         bits += -p.log2();
         full.push(t);
     }
@@ -607,7 +607,7 @@ fn sess_bits(
     let mut bits = 0.0;
     for &t in &cont_t {
         let tl = tail(&full, order);
-        bits += -TokenReader::prob_norm(&reader.dist_session(&tl, sess, w_sess), t as u32)
+        bits += -TokenReader::prob_norm(&reader.dist_session(&tl, sess, w_sess), t)
             .max(1e-12)
             .log2();
         full.push(t);

@@ -1,12 +1,12 @@
 //! recursive_sft — closes the loop `sft_curate.rs`'s own module doc names but never connects:
 //! curate a candidate batch, fold the survivors into a model, measure, keep-or-revert exactly,
 //! then curate the NEXT round against the updated model. No gradients anywhere (`AGENTS.md`
-//! SEED-2) — "fine-tune" here means [`train::evolve::Evolver::propose_shard`], the closed-form
+//! SEED-2) — "fine-tune" here means `train::evolve::Evolver::propose_shard`, the closed-form
 //! fold this crate already has, not backprop.
 //!
 //! Three existing, separately-tested primitives, connected for the first time:
-//! - [`super::sft_curate::bootstrap_filter`] — drop near-duplicates of what's already known.
-//! - [`super::sft_curate::keep_most_informative`] — keep only the surprising fraction (IFD-proxy).
+//! - `super::sft_curate::bootstrap_filter` — drop near-duplicates of what's already known.
+//! - `super::sft_curate::keep_most_informative` — keep only the surprising fraction (IFD-proxy).
 //! - [`crate::train::evolve::Evolver`] — fold the survivors in; `F` (`bits_m + bits_d` on a fixed
 //!   held-out set) is monotone non-increasing by construction (`fit_mono`, that module's own
 //!   doc), and a rejected shard is undone bit-for-bit (`CountLM::unfold`, the group inverse) — so
@@ -251,7 +251,7 @@ mod tests {
         let mut sft = RecursiveSft::new(2, seed, &held, 100, 1.0); // keep_fraction 1.0: isolate the novelty gate
         let before = sft.corpus_size();
 
-        let r1 = sft.round(&[text.clone()], &held);
+        let r1 = sft.round(std::slice::from_ref(&text), &held);
         assert_eq!(
             r1.novel, 1,
             "first sighting of a genuinely distinct topic must be novel"

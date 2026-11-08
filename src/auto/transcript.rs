@@ -147,7 +147,7 @@ fn render_term(t: &SyntaxTerm, out: &mut String) {
 pub struct ToolSpan {
     /// The tool name, carried forward from the `tool_use` block that opened it.
     pub name: String,
-    /// The tool input, rendered `key: value` (see [`render_term`]).
+    /// The tool input, rendered `key: value` (see `render_term`).
     pub input: String,
     /// The input's top-level fields, kept **structured** as `(key, rendered value)`.
     ///

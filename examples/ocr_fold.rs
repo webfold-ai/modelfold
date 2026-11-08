@@ -50,7 +50,7 @@ fn char_profile(c: u8) -> [u32; PROFILE_LEN] {
     let v = c as u32;
     let mut p = [0u32; PROFILE_LEN];
     for i in 0..PROFILE_LEN {
-        p[i] = ((v / 3u32.pow(i as u32)) % 3) as u32;
+        p[i] = (v / 3u32.pow(i as u32)) % 3;
     }
     // Break the monotonic base-3 encoding: XOR-mix adjacent columns.
     for i in 1..PROFILE_LEN {
@@ -103,7 +103,7 @@ fn line_profiles(text: &[u8], variant: u64) -> Vec<[u32; PROFILE_LEN]> {
 
 /// Token id → character byte (inverse of CHAR_BASE + c).
 fn token_to_char(tok: u32) -> Option<u8> {
-    if tok >= CHAR_BASE && tok < CHAR_BASE + 128 {
+    if (CHAR_BASE..CHAR_BASE + 128).contains(&tok) {
         Some((tok - CHAR_BASE) as u8)
     } else {
         None

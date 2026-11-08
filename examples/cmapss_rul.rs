@@ -226,7 +226,7 @@ fn main() {
             return;
         }
         n_train_engines += 1;
-        let is_val = n_train_engines % 5 == 0; // every 5th engine held out for ridge selection
+        let is_val = n_train_engines.is_multiple_of(5); // every 5th engine held out for ridge selection
         let max_cycle = rows.last().unwrap().cycle as f64;
         for start in 0..=(rows.len() - WINDOW) {
             let window = &rows[start..start + WINDOW];
@@ -340,7 +340,7 @@ fn main() {
                     sensors: pad_row.sensors,
                 });
             }
-            padded.extend(rows.into_iter());
+            padded.extend(rows);
             test_feats.push(expand(&window_features(&padded)));
         } else {
             let n = rows.len();

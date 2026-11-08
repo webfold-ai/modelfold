@@ -7,11 +7,11 @@
 //!    two subspecialty-trained MSK radiologists, with disagreements adjudicated by a third"
 //!    (host, Kaggle discussion 733826). Our CV labels are *report-derived*. A 240-decision audit
 //!    over 20 of the 58 gold studies measured the disagreement exactly — TP 68, FP 25, FN 17,
-//!    TN 130 — and label noise **attenuates AUC by a closed-form factor** ([`kappa_from_confusion`]).
+//!    TN 130 — and label noise **attenuates AUC by a closed-form factor** (`kappa_from_confusion`).
 //!    Measuring on report labels and comparing to a leaderboard scored on expert labels is a
 //!    category error: our harness's ceiling is ≈0.81, not ≈0.95. Every band in
 //!    `RSNA-KNEE-PLAN.md` §4 is quoted on the expert scale and must be pushed through
-//!    [`to_report_scale`] before it can mark IN-BAND / BELOW-BAND on anything we measure.
+//!    `to_report_scale` before it can mark IN-BAND / BELOW-BAND on anything we measure.
 //!
 //! 2. **The lift.** The incumbent lift collapses each slice to ONE symbol from a 256-word
 //!    codebook (`rsna_full_pipeline.rs:104`), and a whole knee to 64 floats. But every label in
@@ -24,8 +24,8 @@
 //!    gradient-boosted model fed **DICOM headers with the pixels deleted** (0.5981 scanner-grouped,
 //!    discussion 733517) — i.e. inside the reservoir, which `REG-4` says is drag.
 //!
-//! WHAT THIS IS. The lift is [`Moments`] — a commutative monoid over voxel intensity —
-//! accumulated into a [`Dense`] table whose **address is the route**
+//! WHAT THIS IS. The lift is `Moments` — a commutative monoid over voxel intensity —
+//! accumulated into a `Dense` table whose **address is the route**
 //! (`contrast × plane × z-bucket × region`). That is `hashtrinity`'s Count face at the identity
 //! address function: no probe, no coordinate column, `fuse` is elementwise and order-free, so the
 //! whole "training pass" is shard-mergeable and reproducible bit-for-bit regardless of the order
@@ -34,7 +34,7 @@
 //! nulled by a competitor who measured DINOv2-S → DINOv2-B at +0.0011 against a 0.0020 noise
 //! floor, discussion 735154).
 //!
-//! THE BASELINE THIS MUST BEAT (`REG-4`). [`series_composition_features`] is the reservoir: the
+//! THE BASELINE THIS MUST BEAT (`REG-4`). `series_composition_features` is the reservoir: the
 //! four columns already in `train_series.csv`, no DICOM read at all. Public reference points on
 //! report-derived targets: series-composition 0.5954 (random folds), full DICOM headers 0.6516
 //! (random) / 0.5981 (scanner-grouped). A lift that does not clear those is drag, and saying so
@@ -469,7 +469,7 @@ impl Routes {
         self.grid * self.grid + 1
     }
 
-    /// Total addressable routes — the size of the [`Dense`] key space.
+    /// Total addressable routes — the size of the `Dense` key space.
     #[must_use]
     pub fn len(&self) -> usize {
         4 * 3 * self.zbuckets * self.regions()
@@ -571,7 +571,7 @@ pub struct SeriesMeta {
     pub slices: usize,
 }
 
-/// Feature width of [`series_composition_features`].
+/// Feature width of `series_composition_features`.
 pub const RESERVOIR_WIDTH: usize = 4 * 3 * 2 + 2;
 
 /// The `REG-4` reservoir: the study's **series composition**, from `train_series.csv` alone.
@@ -908,7 +908,7 @@ impl SliceCache {
 
     /// Fold one study into its route table — the whole per-study "training pass".
     ///
-    /// The result is a [`Dense`] over [`Routes`], so two studies' tables are `fuse`-able and a
+    /// The result is a `Dense` over [`Routes`], so two studies' tables are `fuse`-able and a
     /// thread pool can shard the corpus with no merge protocol beyond elementwise addition.
     #[must_use]
     pub fn fold_study(&self, st: &CachedStudy, routes: &Routes) -> Dense<Moments> {
@@ -1699,7 +1699,7 @@ mod tests {
         ];
         let f = series_composition_features(&s);
         assert_eq!(f.len(), RESERVOIR_WIDTH);
-        let cell = ((1 * 2 + 1) * 3 + 0) * 2;
+        let cell = ((2 + 1) * 3) * 2;
         assert_eq!(f[cell], 2.0, "two fluid+fatsat sagittal series");
         assert_eq!(f[cell + 1], 56.0, "their slice total");
         assert!((f[RESERVOIR_WIDTH - 2] - 3.0f64.ln_1p()).abs() < 1e-12);

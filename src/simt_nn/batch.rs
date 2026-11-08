@@ -366,7 +366,7 @@ impl Kb {
 /// Dispatch `(1, B)` at LocalSize 256; `gl_GlobalInvocationId.y` is the position.
 pub fn rmsnorm_batch_q_module(n: u32, eps: f32, dpw: u32, residual: bool) -> Vec<u32> {
     const WG: u32 = 256;
-    assert!(n % 32 == 0, "the activation chart is per-32-block");
+    assert!(n.is_multiple_of(32), "the activation chart is per-32-block");
     let mut k = Kb::new();
     let x = k.ssbo_f(0);
     let gain = k.ssbo_f(1);
@@ -450,7 +450,7 @@ pub fn rmsnorm_batch_q_module(n: u32, eps: f32, dpw: u32, residual: bool) -> Vec
 /// at LocalSize 256.
 pub fn quantize_batch_module(n: u32, dpw: u32) -> Vec<u32> {
     const WG: u32 = 256;
-    assert!(n % 32 == 0, "the activation chart is per-32-block");
+    assert!(n.is_multiple_of(32), "the activation chart is per-32-block");
     let mut k = Kb::new();
     let src = k.ssbo_f(0);
     let xq = k.ssbo_u(1);
@@ -480,7 +480,7 @@ pub fn quantize_batch_module(n: u32, dpw: u32) -> Vec<u32> {
 }
 
 /// **Batched RMSNorm + residual + SUPERBLOCK activation-quantize.** [`rmsnorm_batch_q_module`] with
-/// the per-256 chart `simt::gemv_dp4a_sb_module` reads (see [`Kb::quantize_sb_at`]): the norm, the
+/// the per-256 chart `simt::gemv_dp4a_sb_module` reads (see `Kb::quantize_sb_at`): the norm, the
 /// residual fold and the f32 write are the SAME code and the same numbers; only the activation face
 /// the next projection consumes changes.
 ///
@@ -490,7 +490,7 @@ pub fn quantize_batch_module(n: u32, dpw: u32) -> Vec<u32> {
 pub fn rmsnorm_batch_qsb_module(n: u32, eps: f32, residual: bool) -> Vec<u32> {
     const WG: u32 = 256;
     assert!(
-        n % 32 == 0,
+        n.is_multiple_of(32),
         "the activation chart folds 32-blocks into superblocks"
     );
     let mut k = Kb::new();
@@ -577,7 +577,7 @@ pub fn rmsnorm_batch_qsb_module(n: u32, eps: f32, residual: bool) -> Vec<u32> {
 pub fn quantize_batch_sb_module(n: u32) -> Vec<u32> {
     const WG: u32 = 256;
     assert!(
-        n % 32 == 0,
+        n.is_multiple_of(32),
         "the activation chart folds 32-blocks into superblocks"
     );
     let mut k = Kb::new();
@@ -675,7 +675,7 @@ pub fn last_row_gather_sb_bytes(qwords: u32, nsb: u32, qmask: u32, bmask: u32) -
 /// a 371 MiB host write replaced by a 19 MiB one, and 640 rows of GEMM replaced by 32.
 ///
 /// **Every load is a mandala access.** The source index is closed by `&&& (2^k − 1)` against the
-/// buffer's power-of-two capacity ([`Kb::mandala`]), so `n` — which arrives from a host-written
+/// buffer's power-of-two capacity (`Kb::mandala`), so `n` — which arrives from a host-written
 /// params buffer and is therefore untrusted at this boundary — cannot form an address outside the
 /// region: `masked_load_never_oob`. The destination indices are the loop counters, bounded by
 /// construction. The mask is the null cell's NB select, so the bound and the addressing are one
@@ -883,8 +883,8 @@ pub fn qkv_rope_batch_module(
             let inv2pi = k.cf(1.0 / (2.0 * std::f32::consts::PI));
             let nr0 = k.fmul(ang0, inv2pi);
             let nrd = k.ext1(GLSL_ROUND, nr0);
-            let cc1 = k.cf(6.283203125_f32);
-            let cc2 = k.cf(2.0 * std::f32::consts::PI - 6.283203125_f32);
+            let cc1 = k.cf(6.283_203_f32);
+            let cc2 = k.cf(2.0 * std::f32::consts::PI - 6.283_203_f32);
             let nc1 = k.fmul(nrd, cc1);
             let a1 = k.fsub(ang0, nc1);
             let nc2 = k.fmul(nrd, cc2);

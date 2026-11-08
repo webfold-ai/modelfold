@@ -112,9 +112,12 @@ pub fn gemv_coop_module_sc(
     subgroup: u32,
     two_level: bool,
 ) -> Vec<u32> {
-    assert!(local % rows_per_wg == 0, "rows_per_wg must divide local");
+    assert!(
+        local.is_multiple_of(rows_per_wg),
+        "rows_per_wg must divide local"
+    );
     assert!(local.is_power_of_two() && rows_per_wg.is_power_of_two());
-    assert!(k % 32 == 0, "the chart is per-32-block");
+    assert!(k.is_multiple_of(32), "the chart is per-32-block");
     let lanes_per_row = local / rows_per_wg;
     let blocks = k / 32;
     // each lane folds a contiguous run of blocks; the last lanes may get nothing, and

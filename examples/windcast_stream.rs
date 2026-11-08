@@ -49,15 +49,15 @@ const WIND: usize = 0;
 /// (KDD Cup 2022 official scorer mask).
 fn mask_abnormal() -> bool {
     std::env::var("WINDCAST_MASK_ABNORMAL")
-        .map(|s| s != "0" && s.to_ascii_lowercase() != "false")
+        .map(|s| s != "0" && !s.eq_ignore_ascii_case("false"))
         .unwrap_or(false)
 }
 
 /// True iff any of `power[o..o+horizon]` is `<= 0` or non-finite.
 fn origin_masked(power: &[f64], o: usize, horizon: usize) -> bool {
-    power[o..o + horizon]
-        .iter()
-        .any(|&p| !(p > 0.0) || !p.is_finite())
+    power[o..o + horizon].iter().any(|&p| {
+        !matches!(p.partial_cmp(&0.0), Some(std::cmp::Ordering::Greater)) || !p.is_finite()
+    })
 }
 
 fn list_csvs(dir: &str) -> Vec<String> {
@@ -178,7 +178,7 @@ fn train(files: &[String], max_rows: usize, cfg: Config, hl: f64) -> DirectFold 
     };
     let (p0, w0, n0) = load(&files[0]);
     let mu0 = vec![ema(&p0, hl)];
-    let mut model = DirectFold::new_ema(&[p0.clone()], &mu0, (0, n0), cfg);
+    let mut model = DirectFold::new_ema(std::slice::from_ref(&p0), &mu0, (0, n0), cfg);
     model.fold_ema(&[p0], Some(&w0), &mu0, Some(&ema(&w0, hl)), 0, n0, 3);
     for p in &files[1..] {
         let (pw, wd, n) = load(p);

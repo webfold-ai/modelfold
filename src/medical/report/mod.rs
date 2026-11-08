@@ -138,7 +138,7 @@ pub fn detect_lang(report: &str) -> Lang {
 /// The same on already-normalized text — the pipeline's hot path
 /// normalizes once and reuses.
 fn detect_lang_norm(norm: &str) -> Lang {
-    let count = |set: &[&str]| norm.split_whitespace().filter(|t| set.contains(&t)).count();
+    let count = |set: &[&str]| norm.split_whitespace().filter(|t| set.contains(t)).count();
     let (n_en, n_es, n_nl) = (count(STOP_EN), count(STOP_ES), count(STOP_NL));
     let best = n_en.max(n_es).max(n_nl);
     if best < 1 {
@@ -278,7 +278,7 @@ fn non_overlapping(matches: Vec<(usize, usize, usize)>) -> Vec<(usize, usize, us
 /// (plan §3: grade-3 signal persists post-repair; OA/effusion survive
 /// the filter).
 fn masked_by_postop(label: u8) -> bool {
-    matches!(label, 0 | 1 | 2 | 3)
+    matches!(label, 0..=3)
 }
 
 /// Primary slot(s) per label (plan §1.2 slot map).
@@ -286,8 +286,8 @@ fn primary_slots(label: u8) -> &'static [Slot] {
     match label {
         0 | 1 => &[Slot::Ligaments],
         2 | 3 => &[Slot::Menisci],
-        4 | 5 | 6 => &[Slot::OsseousArticular],
-        7 | 8 | 9 => &[Slot::Fluid],
+        4..=6 => &[Slot::OsseousArticular],
+        7..=9 => &[Slot::Fluid],
         10 | 11 => &[Slot::OsseousArticular],
         _ => &[],
     }
@@ -388,7 +388,7 @@ const OTHER_ANATOMY: &[(u8, &[&str])] = &[
 fn label_terms(label: u8, lang: Lang) -> Vec<(String, TermKind)> {
     let mut out: Vec<(String, TermKind)> = Vec::new();
     match label {
-        0 | 1 | 2 | 3 => {
+        0..=3 => {
             let slot = if label < 2 {
                 Slot::Ligaments
             } else {
@@ -398,7 +398,7 @@ fn label_terms(label: u8, lang: Lang) -> Vec<(String, TermKind)> {
                 out.push((t.to_string(), *k));
             }
         }
-        4 | 5 | 6 => {
+        4..=6 => {
             // Medial OA: medial descriptors from both the
             // OsseousArticular and Menisci tables (the medial compartment
             // is often described in the meniscus block). Lateral OA:

@@ -396,8 +396,8 @@ impl AreaRange {
         match self {
             Self::All => area <= 100_000.0 * 100_000.0,
             Self::Small => area <= 32.0 * 32.0,
-            Self::Medium => area >= 32.0 * 32.0 && area <= 96.0 * 96.0,
-            Self::Large => area >= 96.0 * 96.0 && area <= 100_000.0 * 100_000.0,
+            Self::Medium => (32.0 * 32.0..=96.0 * 96.0).contains(&area),
+            Self::Large => (96.0 * 96.0..=100_000.0 * 100_000.0).contains(&area),
         }
     }
 }

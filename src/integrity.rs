@@ -10,7 +10,7 @@
 //! with probability 2^-64. It is NOT a security boundary: anyone who can write the file can recompute it.
 //!
 //! An OLD file (the pre-trailer magic) has nothing to check. It still loads, byte for byte as before, and the
-//! `*_checked` loaders say so with [`Integrity::Unchecked`]; the length and count fields of an old file are
+//! `*_checked` loaders say so with `Integrity::Unchecked`; the length and count fields of an old file are
 //! still validated against the bytes that are actually there, so it cannot panic or over-allocate, but a
 //! corrupt payload byte that leaves the structure intact is undetectable by construction.
 

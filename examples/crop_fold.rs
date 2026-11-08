@@ -80,7 +80,7 @@ fn render_line(font: &fontdue::Font, text: &str, px: f32) -> (Vec<u8>, usize) {
                 let gy = baseline - m.ymin - m.height as i32 + y as i32;
                 if gx >= 0 && (gx as usize) < MAX_W && gy >= 0 && (gy as usize) < BUF_H {
                     let i = (gy as usize) * MAX_W + gx as usize;
-                    let ink = 255 - cov[y * m.width + x] as u8;
+                    let ink = 255 - cov[y * m.width + x];
                     if ink > buf[i] {
                         buf[i] = ink;
                     }
@@ -250,7 +250,7 @@ fn encode_for_infer(font: &fontdue::Font, text: &[u8], px: f32) -> Vec<u32> {
 }
 
 fn token_to_char(tok: u32) -> Option<u8> {
-    if tok >= CHAR_BASE && tok < CHAR_BASE + 256 {
+    if (CHAR_BASE..CHAR_BASE + 256).contains(&tok) {
         Some((tok - CHAR_BASE) as u8)
     } else {
         None
@@ -346,8 +346,8 @@ fn random_line(seed: u64) -> Vec<u8> {
     for _ in 0..line_len {
         let mut r = rng() % total_w;
         let mut pool = 0;
-        while r >= pool_weights[pool] as u64 {
-            r -= pool_weights[pool] as u64;
+        while r >= pool_weights[pool] {
+            r -= pool_weights[pool];
             pool += 1;
         }
         let p = pools[pool];
@@ -428,7 +428,7 @@ fn main() {
     for i in 0..n_lines {
         let line = random_line(i as u64);
         let h = mix(i as u64);
-        let font_idx = (i % fonts.len()) as usize;
+        let font_idx = i % fonts.len();
         let px = 18.0 + ((h >> 33) % 7) as f32;
 
         if i < n_train {
@@ -449,7 +449,7 @@ fn main() {
                 batch_keys = 0;
             }
         } else {
-            let hold_font_idx = ((font_idx + fonts.len() / 3) % fonts.len()) as usize;
+            let hold_font_idx = (font_idx + fonts.len() / 3) % fonts.len();
             let hold_px = 18.0 + ((mix(h) >> 33) % 7) as f32;
             let encoding = encode_for_infer(&fonts[hold_font_idx], &line, hold_px);
             hold_data.push((encoding, line));

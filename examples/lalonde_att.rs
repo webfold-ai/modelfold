@@ -136,7 +136,7 @@ fn run_arm(name: &str, treated: &[Row], controls: &[Row]) {
     println!("\n### {name} capacity sweep (LOO RMSE on treated-arm outcome, not the true ATT)");
     for &hidden in &[0usize, 64, 256, 1024] {
         for &ridge_val in &[0.1f64, 1.0, 10.0, 100.0] {
-            let rmse = nuisance_loo_rmse(&treated_x, &treated_y, ridge_val, hidden, 0xC0FF_EE);
+            let rmse = nuisance_loo_rmse(&treated_x, &treated_y, ridge_val, hidden, 0x00C0_FFEE);
             println!("  hidden={hidden:<5} ridge={ridge_val:<6} LOO RMSE={rmse:.2}");
             if rmse < best.0 {
                 best = (rmse, hidden, ridge_val);
@@ -153,7 +153,7 @@ fn run_arm(name: &str, treated: &[Row], controls: &[Row]) {
     let nuis_ridge = if best_hidden == 0 {
         cross_fit_nuisances(&x_cols, &t, &y, best_ridge)
     } else {
-        cross_fit_nuisances_expanded(&x_cols, &t, &y, best_ridge, best_hidden, 0xC0FF_EE)
+        cross_fit_nuisances_expanded(&x_cols, &t, &y, best_ridge, best_hidden, 0x00C0_FFEE)
     };
     let ridge = aipw_att(&y, &t, &nuis_ridge, 0.01);
     let ridge_elapsed = t_ridge.elapsed();

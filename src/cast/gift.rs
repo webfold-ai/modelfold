@@ -178,7 +178,7 @@ impl SeriesSet {
     /// roughly **2x the file size**. Confirmed on `electricity_15T_medium.cfseries` (396 MB):
     /// that alone accounted for most of the ~1 GB peak RSS a single-task run measured. This
     /// version's only extra allocation beyond the final `Vec<Series>` is one reused 64 KiB chunk
-    /// buffer ([`read_values`]), independent of file or series size.
+    /// buffer (`read_values`), independent of file or series size.
     pub fn load<P: AsRef<Path>>(path: P) -> Result<Self, SeriesError> {
         let path = path.as_ref();
         let file = fs::File::open(path).map_err(|e| SeriesError::Io {

@@ -101,7 +101,7 @@ fn handle(stream: &mut TcpStream, svc: &Service) {
     let mut reader = BufReader::new(stream.try_clone().unwrap());
     let mut line = String::new();
     let _ = reader.read_line(&mut line);
-    let req: Vec<&str> = line.trim().split_whitespace().collect();
+    let req: Vec<&str> = line.split_whitespace().collect();
     let (method, path) = (req.first().unwrap_or(&""), req.get(1).unwrap_or(&""));
     let (status, body) = match (*method, *path) {
         ("GET", "/reflect") => ("200 OK", svc.reflect_json()),

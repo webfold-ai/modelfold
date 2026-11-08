@@ -163,7 +163,7 @@ fn main() {
             let Some((z_train, mu, sd, peak)) = &prepped[si] else {
                 continue;
             };
-            let target = DirectFold::fit(z_train, season, cfg.clone());
+            let target = DirectFold::fit(z_train, season, cfg);
 
             // The prior: target's own frozen schema, donors folded in — never the target itself.
             let mut prior = target.cleared();

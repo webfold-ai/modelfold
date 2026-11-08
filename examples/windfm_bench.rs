@@ -188,9 +188,8 @@ fn main() {
     let csv = Csv::read(&format!("{dir}/wind_121522.csv")).expect("wind_121522.csv");
     let cols = csv.select(&VARS);
     println!(
-        "# castfold on WindFM's example site — {} hourly rows, {}",
-        csv.rows(),
-        "examples/data/121522.csv"
+        "# castfold on WindFM's example site — {} hourly rows, examples/data/121522.csv",
+        csv.rows()
     );
     println!("# WindFM: 8.1M params, decoder-only Transformer, pretrained ~150e9 steps / 126,000 sites, run zero-shot.");
     println!("# WindFM publishes no MAE/RMSE/CRPS and no baselines, so there is no published number to sit beside.");

@@ -374,7 +374,7 @@ pub mod column {
                 *c += d;
                 shift += d * d;
             }
-            self.radius = self.radius + shift.sqrt();
+            self.radius += shift.sqrt();
             self.radius = self.radius.max(dist);
             self.members.push(pos);
         }
@@ -846,7 +846,7 @@ pub mod tabular {
         #[must_use]
         pub fn predict(&self, row: &[u32], fallback: f64) -> f64 {
             for o in (1..=self.order.min(row.len())).rev() {
-                if let Some(c) = self.cells.get(&row[..o].to_vec()) {
+                if let Some(c) = self.cells.get(&row[..o]) {
                     if c.count >= self.minc {
                         return c.rate();
                     }
@@ -859,7 +859,7 @@ pub mod tabular {
         #[must_use]
         pub fn predict_bool(&self, row: &[u32], fallback: bool) -> bool {
             for o in (1..=self.order.min(row.len())).rev() {
-                if let Some(c) = self.cells.get(&row[..o].to_vec()) {
+                if let Some(c) = self.cells.get(&row[..o]) {
                     if c.count >= self.minc {
                         return c.vote();
                     }
@@ -912,9 +912,9 @@ pub mod tabular {
                 targets.push(t);
             }
             let mut f = TabFold::new(4, 3);
-            f.fold_rows(&rows[..500].to_vec(), &targets[..500].to_vec());
+            f.fold_rows(&rows[..500], &targets[..500]);
             // seen purity: the full-tuple coordinate is (near-)pure
-            let purity = f.seen_purity(&rows[500..].to_vec(), &targets[500..].to_vec());
+            let purity = f.seen_purity(&rows[500..], &targets[500..]);
             assert!(
                 purity > 0.95,
                 "the interaction must be pure on seen tuples: {purity}"
@@ -1434,7 +1434,7 @@ pub mod safetensors {
 pub mod needle {
     //! `needle` — a from-scratch CPU forward pass for the real `Cactus-Compute/needle-hf` checkpoint,
     //! loaded straight from its safetensors file via [`crate::data::safetensors::Checkpoint`]. Same
-    //! discipline as [`crate::arch::lfm2::core::core`]/[`crate::arch::gemma3`]: every op read out of the checkpoint's own
+    //! discipline as `crate::arch::lfm2::core::core`/[`crate::arch::gemma3`]: every op read out of the checkpoint's own
     //! `modeling_needle.py`, not the README.
     //!
     //! **Correction to the README, confirmed from source, not marketing:** the public README ("14MB
@@ -2359,7 +2359,7 @@ pub mod needle {
                 })
                 .collect();
             dump("dec_final", dec.last().unwrap());
-            if let Some(c) = calib.as_deref_mut() {
+            if let Some(c) = calib {
                 c.accumulate_lm_head(&dec);
             }
 

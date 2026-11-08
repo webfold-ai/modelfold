@@ -39,6 +39,8 @@ const LAMBDA_GRID: [f64; 5] = [0.1, 1.0, 10.0, 100.0, 1000.0];
 /// Which architecture won a task's validation round — recorded alongside the test score so the
 /// selection is auditable, not just asserted.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+// The variant names are the fold names the selector reports; the shared `Fold` suffix is the point.
+#[allow(clippy::enum_variant_names)]
 enum Champion {
     CastFold,
     DirectFold,
@@ -119,7 +121,12 @@ fn validate_castfold(
             continue;
         }
         let train_imputed = impute_forward(train);
-        let w = Window::fit(&[train_imputed.clone()], 0, train_imputed.len(), CLIP);
+        let w = Window::fit(
+            std::slice::from_ref(&train_imputed),
+            0,
+            train_imputed.len(),
+            CLIP,
+        );
         let norm_train = w.apply(&[train_imputed]);
         let mut model = CastFold::with_order(q, g.hist, g.order_cap);
         model.fold(q, &norm_train);
@@ -211,7 +218,7 @@ fn validate_directfold(set: &SeriesSet, season: usize, sample: &[usize]) -> Evid
             continue;
         };
         let train_imputed = impute_forward(train);
-        let model = DirectFold::fit(&train_imputed, season, cfg.clone());
+        let model = DirectFold::fit(&train_imputed, season, cfg);
         let occ = model.occupancy();
         bits += occ.occupied.iter().sum::<usize>() as f64 * PER_ENTRY_BITS;
         let context = impute_forward(val.context);
@@ -380,7 +387,12 @@ fn score_with_champion(
                     continue;
                 }
                 let train_imputed = impute_forward(train);
-                let w = Window::fit(&[train_imputed.clone()], 0, train_imputed.len(), CLIP);
+                let w = Window::fit(
+                    std::slice::from_ref(&train_imputed),
+                    0,
+                    train_imputed.len(),
+                    CLIP,
+                );
                 let norm_train = w.apply(&[train_imputed]);
                 let mut model = CastFold::with_order(castfold_q, g.hist, g.order_cap);
                 model.fold(castfold_q, &norm_train);
@@ -437,7 +449,7 @@ fn score_with_champion(
                     continue;
                 }
                 let train_imputed = impute_forward(train);
-                let model = DirectFold::fit(&train_imputed, season, cfg.clone());
+                let model = DirectFold::fit(&train_imputed, season, cfg);
                 for wi in 0..set.windows {
                     let Some(tw) = set.test_window(si, wi) else {
                         continue;

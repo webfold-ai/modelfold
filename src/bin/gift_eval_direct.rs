@@ -70,8 +70,10 @@ fn score_task(set: &SeriesSet) -> GiftRow {
         .find_map(|si| set.test_window(si, 0))
         .map(|tw| tw.target.len())
         .unwrap_or(48);
-    let mut cfg = DfConfig::default();
-    cfg.max_horizon = max_horizon;
+    let cfg = DfConfig {
+        max_horizon,
+        ..DfConfig::default()
+    };
 
     for (si, series) in set.series.iter().enumerate() {
         let train = set.train(series);
@@ -79,7 +81,7 @@ fn score_task(set: &SeriesSet) -> GiftRow {
             continue; // DirectFold::fit needs at least one point; skip degenerate series honestly
         }
         let train_imputed = impute_forward(train);
-        let model = DirectFold::fit(&train_imputed, season, cfg.clone());
+        let model = DirectFold::fit(&train_imputed, season, cfg);
 
         for wi in 0..set.windows {
             let Some(tw) = set.test_window(si, wi) else {

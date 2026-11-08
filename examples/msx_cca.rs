@@ -59,7 +59,7 @@ fn auc(scores: &[f64], labels: &[u8]) -> f64 {
 fn study_states(rotor: &RotorLM, s: &[Vec<u8>], d: usize) -> Vec<f64> {
     let mut mean = vec![0.0f64; d * PLANES];
     let mut max = vec![f64::NEG_INFINITY; d * PLANES];
-    let mut cnt = vec![0usize; PLANES];
+    let mut cnt = [0usize; PLANES];
     let patch = HW / 16;
     for p in 0..PLANES {
         let sl = s[p].len() / (HW * HW);
@@ -137,7 +137,7 @@ fn ridge_sweep(
         ft.fold(ptr, ytr, n_train);
         let w = ft.solve(None);
         let logits = w.predict(pva, n_val);
-        let scores: Vec<f64> = logits.chunks_exact(2).map(|row| row[1] as f64).collect();
+        let scores: Vec<f64> = logits.chunks_exact(2).map(|row| row[1]).collect();
         let a = auc(&scores, val_labels);
         seen.push(a);
         if a > best.0 {

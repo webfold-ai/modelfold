@@ -10,7 +10,7 @@
 //! and a second token that refines it. That is obtainable in closed form. This module builds it as
 //! a **per-variable two-stage residual Lloyd codebook**:
 //!
-//! * stage 1 fits `k1` levels to the variable ([`boostfold::quant::fit`] — quantile init, then the
+//! * stage 1 fits `k1` levels to the variable (`boostfold::quant::fit` — quantile init, then the
 //!   Lloyd step SELECT-nearest → ACCUMULATE → centroid `= x = B/U`, iterated to the fixed point),
 //! * stage 2 fits `k2` levels to what stage 1 *missed*, i.e. the residual `x − level₁(x)`.
 //!

@@ -94,7 +94,7 @@ fn hough_lines(edges: &[f64], w: usize, h: usize) -> Vec<((f64, f64), (f64, f64)
             }
         }
     }
-    peaks.sort_by(|a, b| b.2.cmp(&a.2));
+    peaks.sort_by_key(|b| std::cmp::Reverse(b.2));
     peaks.truncate(30);
 
     // Convert peaks to segments
@@ -199,7 +199,7 @@ fn main() {
         images.push(dir.clone());
     } else if let Ok(entries) = std::fs::read_dir(&dir) {
         for e in entries.flatten() {
-            if e.path().extension().map_or(false, |x| x == "png") {
+            if e.path().extension().is_some_and(|x| x == "png") {
                 images.push(e.path().to_str().unwrap().to_string());
             }
         }

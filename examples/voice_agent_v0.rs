@@ -38,7 +38,7 @@ fn synthetic_two_speaker_clip() -> AudioBuffer {
     let total = (2.0 * SR as f32) as usize;
     let half = total / 2;
     let mut samples: Vec<f32> = Vec::with_capacity(total);
-    samples.extend(std::iter::repeat(0.0f32).take(half));
+    samples.extend(std::iter::repeat_n(0.0f32, half));
     samples.extend(
         (0..(total - half)).map(|i| {
             0.3 * (2.0f32 * std::f32::consts::PI * TONE_FREQ * i as f32 / SR as f32).sin()
@@ -139,8 +139,6 @@ fn main() {
 
     // 6. And a negative — a tool the schema doesn't know.
     let bad = "<CALL> teleport {} <END>";
-    let err = extract_tool_calls(bad, &schema)
-        .err()
-        .expect("schema rejects unknown tool");
+    let err = extract_tool_calls(bad, &schema).expect_err("schema rejects unknown tool");
     println!("rejected as expected: {err}");
 }

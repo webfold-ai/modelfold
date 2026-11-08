@@ -32,15 +32,20 @@
 //! count-model reads plateau at ~0.22 IoU on real data — the local context (3 patches)
 //! cannot define subject-ness (the reference is ~0.9). Measured variants: corpus surprise
 //! + flaw + diffusion 0.224 (best); joint p(fg|image ctx) 0.076; joint learned-diffusion
+//!
 //! (mask context) 0.0002 (traps at the all-bg fixed point — no flaw); window context
+//!
 //! order 15 0.0035 + RSS 3.7 GB (all-unique hashes explode the table, KN floor wins).
+//!
 //! LOCATED FRONTIER: the count model is a local-texture model; the semantic gap needs a
+//!
 //! learned readout trained BY the fold (foldnet/ridge on the surprise + patch features,
+//!
 //! DIS5K's 3000 labeled pairs) — that is the next rung.
 //!
 //!   cargo run --release --example matte_fold [--size S] [--patch P] [--k K]
-//!                                           [--order K] [--sweep D] [--theta T]
-//!                                           [--heldout N] [--real <image>]
+//!  [--order K] [--sweep D] [--theta T]
+//!  [--heldout N] [--real <image>]
 
 // Exploratory program: constants, helper fns and record fields kept from earlier variants of the experiment are not all exercised. Scoped to this file, not crate-wide.
 #![allow(dead_code)]
@@ -596,7 +601,7 @@ fn load_scaled(path: &str, size: usize) -> Vec<u8> {
     small
 }
 
-/// The corpus run: fold one seed over `dir/img/*`, score vs masks on `dir/val/img/*`.
+// The corpus run: fold one seed over `dir/img/*`, score vs masks on `dir/val/img/*`.
 
 /// Mask code stream for a mask image: patch-center samples binarized at 0.5.
 fn mask_codes(mask: &transcode::Image, msize: usize, p: usize) -> Vec<u32> {
@@ -639,7 +644,7 @@ fn corpus_joint(dir: &str, size: usize, k: usize, order: usize, maxval: usize) {
         let img = load_scaled(tp, size);
         for py in 0..g {
             for px in 0..g {
-                if (py * g + px) % 8 == 0 {
+                if (py * g + px).is_multiple_of(8) {
                     flat.extend(patch_vec(&img, size, p, px, py));
                 }
             }
@@ -856,7 +861,7 @@ fn corpus_run(
         let img = load_scaled(tp, size);
         for py in 0..g {
             for px in 0..g {
-                if (py * g + px) % 8 == 0 {
+                if (py * g + px).is_multiple_of(8) {
                     flat.extend(patch_vec(&img, size, p, px, py));
                 }
             }
@@ -954,7 +959,6 @@ fn rss_kb() -> u64 {
     for line in status.lines() {
         if let Some(rest) = line.strip_prefix("VmRSS:") {
             return rest
-                .trim()
                 .split_whitespace()
                 .next()
                 .and_then(|n| n.parse().ok())

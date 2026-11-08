@@ -62,9 +62,11 @@ fn main() {
     let n = z.len();
 
     // ── DirectFold: the lattice, the ladder, the backoff trace ─────────────────────────────
-    let mut cfg = DfConfig::default();
-    cfg.max_horizon = horizon;
-    let d = DirectFold::fit(&z, season, cfg.clone());
+    let cfg = DfConfig {
+        max_horizon: horizon,
+        ..DfConfig::default()
+    };
+    let d = DirectFold::fit(&z, season, cfg);
     let occ = d.occupancy();
     let n_phase = occ.n_phase;
     let (n_global, n_dev) = (cfg.n_global, cfg.n_deviation);
@@ -186,7 +188,7 @@ fn main() {
     // ── Ridge: the [horizon × lookback] weight map ────────────────────────────────────────
     let lookback = 48usize;
     let mut lf = LinearFold::new(lookback, horizon, Anchor::Seasonal, season, false, 0);
-    lf.fold(&[z.clone()], &[], 0, n, 1);
+    lf.fold(std::slice::from_ref(&z), &[], 0, n, 1);
     let read = lf.solve(10.0);
     let w = &read.head.weight; // row-major [horizon, lookback]
 

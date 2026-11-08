@@ -43,7 +43,7 @@ fn gen_checker(seed: u64) -> Image {
     for y in 0..H {
         for x in 0..W {
             let i = (y * W + x) * 4;
-            let on = ((x / cell) + (y / cell)) % 2 == 0;
+            let on = ((x / cell) + (y / cell)).is_multiple_of(2);
             let v = if on { 200u8 } else { 40 };
             img[i] = v;
             img[i + 1] = v;
@@ -199,11 +199,11 @@ fn ssim(a: &[u8], b: &[u8]) -> f64 {
         gb.push(b[i + 1]);
         bb.push(b[i + 2]);
     }
-    let s = (ssim_channel(&ra, &rb, W, H, 8)
+
+    (ssim_channel(&ra, &rb, W, H, 8)
         + ssim_channel(&ga, &gb, W, H, 8)
         + ssim_channel(&ba, &bb, W, H, 8))
-        / 3.0;
-    s
+        / 3.0
 }
 
 // ── Patch tokenizer/detokenizer ───────────────────────────────────────────────
@@ -272,7 +272,6 @@ fn rss_kb() -> u64 {
     for line in status.lines() {
         if let Some(rest) = line.strip_prefix("VmRSS:") {
             return rest
-                .trim()
                 .split_whitespace()
                 .next()
                 .and_then(|n| n.parse().ok())

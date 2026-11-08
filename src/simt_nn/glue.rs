@@ -115,7 +115,7 @@ pub fn fused_rope_kv_fold_module(
     // carry no positional structure. `rope_dims == hd` is the full-rotation case every dense model
     // takes, and is byte-identical to what this emitted before the parameter existed.
     assert!(
-        rope_dims <= hd && rope_dims % 2 == 0,
+        rope_dims <= hd && rope_dims.is_multiple_of(2),
         "rope_dims {rope_dims} must be even and at most hd {hd}"
     );
     let d2 = rope_dims / 2;
@@ -217,8 +217,8 @@ pub fn fused_rope_kv_fold_module(
             let inv2pi = k.cf(1.0 / (2.0 * std::f32::consts::PI));
             let nr0 = k.fmul(ang0, inv2pi);
             let n = k.ext1(GLSL_ROUND, nr0);
-            let c1 = k.cf(6.283203125_f32); // 2π high part, exact in f32 (13 bits)
-            let c2 = k.cf(2.0 * std::f32::consts::PI - 6.283203125_f32); // 2π low part
+            let c1 = k.cf(6.283_203_f32); // 2π high part, exact in f32 (13 bits)
+            let c2 = k.cf(2.0 * std::f32::consts::PI - 6.283_203_f32); // 2π low part
             let nc1 = k.fmul(n, c1);
             let a1 = k.fsub(ang0, nc1);
             let nc2 = k.fmul(n, c2);
@@ -655,7 +655,7 @@ const OP_CONVERT_F_TO_U: u32 = 109;
 /// argmax_finish output) into `tokens_out[slot]` for host readback, and increments `params[0]` (the
 /// position) so the NEXT unrolled token-copy's embed/rope/attention see pos+1 — everything flows on
 /// the device. `slot` is baked per recorded copy (each copy gets its own pipeline). One invocation,
-/// dispatch (1,1,1). Bindings: 0 = params (rw u32: [0]=pos, [1]=token), 1 = tokens_out (u32[]).
+/// dispatch (1,1,1). Bindings: 0 = params (rw u32: `0`=pos, `1`=token), 1 = tokens_out (u32[]).
 pub fn commit_advance_module(slot: u32) -> Vec<u32> {
     let mut k = Kb::new();
     let params = k.ssbo_u(0);

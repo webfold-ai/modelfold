@@ -82,7 +82,7 @@ fn main() {
 
     // ── Anomaly scores on held-out test rows ──
     let t0 = Instant::now();
-    let scores = reader.anomaly_scores(&q, &norm_test, &vec![]);
+    let scores = reader.anomaly_scores(&q, &norm_test, &[]);
     let score_ms = t0.elapsed().as_millis();
 
     let normal_s: Vec<f64> = scores

@@ -24,10 +24,10 @@ fn tiling_defect(reads: &[(usize, usize)], n: usize) -> usize {
     v.sort_unstable();
     let (mut at, mut defect) = (0usize, 0usize);
     for (s, l) in v {
-        defect += if s > at { s - at } else { at - s };
+        defect += s.abs_diff(at);
         at = s + l;
     }
-    defect + if at < n { n - at } else { at - n }
+    defect + n.abs_diff(at)
 }
 
 pub fn samples(s: &mut Suite) {

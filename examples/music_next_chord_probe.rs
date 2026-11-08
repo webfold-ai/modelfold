@@ -83,14 +83,14 @@ fn main() {
     let test_prog = sample_chain(&mut rng_b, 1_000);
 
     // A short sanity check on the training set: show the chord distribution.
-    let mut counts = vec![0u32; VOCAB];
+    let mut counts = [0u32; VOCAB];
     for &t in &train_prog {
         if (t as usize) < VOCAB {
             counts[t as usize] += 1;
         }
     }
     let mut sorted: Vec<(usize, u32)> = counts.iter().copied().enumerate().collect();
-    sorted.sort_by(|a, b| b.1.cmp(&a.1));
+    sorted.sort_by_key(|b| std::cmp::Reverse(b.1));
     println!("training corpus: {} chords, top-5:", train_prog.len());
     for (i, c) in sorted.iter().take(5) {
         println!("  {} ({}): {}", chord_label(*i as u8), i, c);

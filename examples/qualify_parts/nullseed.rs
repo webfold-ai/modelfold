@@ -26,7 +26,7 @@ const SHIFT_CONTROL_MIN_GAP: f64 = 1e-3;
 /// Per-tensor `‖g_analytic(f32) − g_fd(f64)‖ / ‖g‖` bound. The f64 central difference (eps 1e-5) is exact to
 /// ~1e-9, so the gap is the f32 backward's rounding alone: measured 2.4e-7..3.7e-7 in both builds. 1e-4 keeps
 /// >250x headroom for that and still trips on a 0.2% error in any single backward term (the mutation control
-/// below injects one into every tensor in turn and requires the check to see it).
+/// > below injects one into every tensor in turn and requires the check to see it).
 const GRAD_L2_TOL: f64 = 1e-4;
 /// Size of the error the mutation control injects into each tensor's gradient. Must exceed `GRAD_L2_TOL` by 2x
 /// after the norm-relative scaling (a uniform 0.2% scale error reads as ~2e-3).

@@ -220,7 +220,7 @@ fn main() {
 
     // READ: per-(sub-slice, scale) logit W·f, max-pool over all scales and slices
     fn study_score(
-        s: &Vec<Vec<u8>>,
+        s: &[Vec<u8>],
         codebooks: &[VecCodebook],
         d: usize,
         offsets: &[usize],

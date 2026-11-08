@@ -60,7 +60,7 @@ pub fn gemv_dp4a_batch_rt_module(
     bt: u32,
     rt: u32,
 ) -> Vec<u32> {
-    assert!(k % 32 == 0, "chart carriers need k % 32 == 0");
+    assert!(k.is_multiple_of(32), "chart carriers need k % 32 == 0");
     assert!(carrier.is_chart(), "DP4A is a chart carrier (Q8/Q4/Q2)");
     assert!(bt >= 1 && rt >= 1, "both tiles must be >= 1");
     let codes_per_word = carrier.pack(); //   Q8 → 4, Q4 → 8, Q2 → 16
@@ -855,7 +855,7 @@ pub fn gemv_dp4a_sb_module_ex(
     pb: bool,
 ) -> Vec<u32> {
     assert!(
-        k % 128 == 0,
+        k.is_multiple_of(128),
         "the superblock chart needs k % 128 == 0 (q2sb_fits)"
     );
     assert!(bt >= 1 && rt >= 1, "both tiles must be >= 1");
@@ -1130,7 +1130,6 @@ pub fn gemv_dp4a_sb_module_ex(
     for phase in 0..nphase {
         let looped = phase == 0 && full > 0;
         let units = if looped { 2u32 } else { 1 };
-        let sb;
         let (b_ohdr, b_ochk, b_obody, b_ocont, b_omerge) = (id!(), id!(), id!(), id!(), id!());
         // the odd tail belongs to exactly ONE segment — the last — or it would be counted `segs` times
         let (b_tthen, b_tend) = (id!(), id!());
@@ -1139,7 +1138,7 @@ pub fn gemv_dp4a_sb_module_ex(
             e!((4 << 16) | OP_BRANCH_CONDITIONAL, sk_last, b_tthen, b_tend);
             e!((2 << 16) | OP_LABEL, b_tthen);
         }
-        if looped {
+        let sb = if looped {
             e!((3 << 16) | OP_STORE, cvar, sk_lo);
             e!((2 << 16) | OP_BRANCH, b_ohdr);
             e!((2 << 16) | OP_LABEL, b_ohdr);
@@ -1153,10 +1152,10 @@ pub fn gemv_dp4a_sb_module_ex(
             e!((2 << 16) | OP_LABEL, b_obody);
             let t = id!();
             e!((4 << 16) | OP_LOAD, uint, t, cvar);
-            sb = t;
+            t
         } else {
-            sb = c_full; // the tail superblock's index is a compile-time constant
-        }
+            c_full // the tail superblock's index is a compile-time constant
+        };
         // three bases per superblock; every access below is one of these plus a literal
         let (wsb, xsb, dsb_i) = (id!(), id!(), id!());
         e!((5 << 16) | OP_IMUL, uint, wsb, sb, c_16m);
@@ -1958,7 +1957,7 @@ mod two_level_chart_tests {
 /// Gated by `q3_planes_round_trip`: a layout that loses a bit here still produces finite logits.
 pub fn q3_planes_gpu_chart(codes: &[u8], m: usize, k: usize) -> Vec<u32> {
     assert_eq!(codes.len(), m * k, "codes is row-major [m][k]");
-    assert!(k % 32 == 0, "the 3-bit chart is per-32-block");
+    assert!(k.is_multiple_of(32), "the 3-bit chart is per-32-block");
     let blocks = k / 32;
     let a_len = (k / 16) * m;
     let mut out = vec![0u32; a_len + blocks * m];

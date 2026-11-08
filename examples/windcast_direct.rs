@@ -132,7 +132,7 @@ fn main() {
                         }
                     }
                     let v = mean(&verr);
-                    if best.as_ref().map_or(true, |b| v < b.0) {
+                    if best.as_ref().is_none_or(|b| v < b.0) {
                         best = Some((v, depth, alpha, ci, *name));
                     }
                 }

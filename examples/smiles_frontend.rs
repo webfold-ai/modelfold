@@ -247,7 +247,7 @@ fn main() {
         images.push(dir);
     } else if let Ok(entries) = std::fs::read_dir(&dir) {
         for e in entries.flatten() {
-            if e.path().extension().map_or(false, |x| x == "png") {
+            if e.path().extension().is_some_and(|x| x == "png") {
                 images.push(e.path().to_str().unwrap().to_string());
             }
         }

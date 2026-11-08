@@ -117,7 +117,7 @@ fn synth_transcript(step: usize) -> Vec<u8> {
         } else {
             28 + (((r - 0.85) / 0.15) * 10.0) as usize
         };
-        target.push(sym.min(44).max(1) as u8);
+        target.push(sym.clamp(1, 44) as u8);
     }
     target
 }
@@ -128,7 +128,6 @@ fn rss_kb() -> u64 {
     for line in status.lines() {
         if let Some(rest) = line.strip_prefix("VmRSS:") {
             return rest
-                .trim()
                 .split_whitespace()
                 .next()
                 .and_then(|n| n.parse().ok())

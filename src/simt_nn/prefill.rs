@@ -266,6 +266,7 @@ pub const ATTN_TILE_FUSE: bool = false;
 ///     denominator is bit-for-bit the untiled one;
 ///   * the value fold keeps one accumulator per (row, output dim) and walks keys ASCENDING, with the
 ///     per-key weight `p = (e/Σe)·vs[s]` formed before the multiply.
+///
 /// A key past a row's causal length contributes `fmax(·,−1e30)`, `+0.0` and `0.0·0.0` respectively —
 /// all three are exact identities on the accumulator, so masking a wider tile costs no bits.
 ///
@@ -294,19 +295,19 @@ pub fn attn_prefill_tiled_module(
         hd.is_power_of_two(),
         "the reduction tree needs a power-of-two head width"
     );
-    assert!(ct > 0 && hd % ct == 0, "ct must divide hd");
-    assert!(rts > 0 && rows % rts == 0, "rts must divide rows");
+    assert!(ct > 0 && hd.is_multiple_of(ct), "ct must divide hd");
+    assert!(rts > 0 && rows.is_multiple_of(rts), "rts must divide rows");
     let kt = hd; // key tile == hd, so lane p of the tile owns key t0+p and the stride-hd partials hold
     let kl = hd / ct; // key lanes in the score mapping
     let ss = rows / rts; // row slots in the score mapping
     let tsz = kl * ss; // workgroup size
     assert!(
-        tsz % hd == 0,
+        tsz.is_multiple_of(hd),
         "the value-fold mapping needs LocalSize divisible by hd"
     );
     let fslots = tsz / hd;
     assert!(
-        rows % fslots == 0,
+        rows.is_multiple_of(fslots),
         "the value fold needs rows divisible by LocalSize/hd"
     );
     let rtf = rows / fslots; // rows per thread in the value fold
@@ -452,7 +453,7 @@ pub fn attn_prefill_tiled_module(
     let d0 = k.udiv(tid, c_kt);
     let dstep = tsz / kt;
     assert!(
-        dstep > 0 && hd % dstep == 0,
+        dstep > 0 && hd.is_multiple_of(dstep),
         "the K stage needs LocalSize/hd to divide hd"
     );
     let c_dstep = k.cu(dstep);

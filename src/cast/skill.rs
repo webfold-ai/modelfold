@@ -155,6 +155,7 @@ mod tests {
 
     /// (3) Exact string match: header + separator + rows + win-rate line.
     #[test]
+    #[allow(clippy::field_reassign_with_default)] // builds the config field by field, as the test documents it
     fn ascii_table_exact_format() {
         let mut set = SkillSet::default();
         set.seasonal_naive = Skill {

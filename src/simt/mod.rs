@@ -24,7 +24,7 @@
 //! both ≥93% of the 960 spec). The wave face (ballot/shuffle — sanguine `SimtSelect.movemask`,
 //! proven), the four merges as atomics, and the nibble chart GEMV are named next rungs.
 //!
-//! **Builder families — the GPU primitive surface** (dispatched by [`crate::gpu::Gpu`], the
+//! **Builder families — the GPU primitive surface** (dispatched by `crate::gpu::Gpu`, the
 //! device-side parallel of the CPU `Table`). The public `_bytes` builders here are two families:
 //! the *op alphabet* ([`spv_bytes`] — one of the 12 ops as a one-invocation kernel) and *GEMM*
 //! ([`gemv_bytes`], [`gemv_dp4a_bytes`], [`gemv_dp4a_dyn_bytes`] — the quantized matmul, the
@@ -280,7 +280,7 @@ pub fn encode_op(op: Op, ty: u32, res: u32, a: u32, b: u32) -> Vec<u32> {
 fn lit_string(s: &str) -> Vec<u32> {
     let mut bytes: Vec<u8> = s.as_bytes().to_vec();
     bytes.push(0);
-    while bytes.len() % 4 != 0 {
+    while !bytes.len().is_multiple_of(4) {
         bytes.push(0);
     }
     bytes

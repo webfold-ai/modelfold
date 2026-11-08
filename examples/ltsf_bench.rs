@@ -119,7 +119,7 @@ fn origins(
         return (Vec::new(), 1);
     }
     let mut s = (n * chans * h).div_ceil(budget.max(1)).max(1);
-    while s > 1 && period > 1 && period % s == 0 {
+    while s > 1 && period > 1 && period.is_multiple_of(s) {
         s += 1;
     }
     ((0..n).step_by(s).map(|i| lo + i + l).collect(), s)
@@ -143,7 +143,7 @@ fn fold_parallel(
     // near-linear speedup, bounded footprint.
     let chunk = cols
         .len()
-        .div_ceil(rayon::current_num_threads().min(4).max(1))
+        .div_ceil(rayon::current_num_threads().clamp(1, 4))
         .max(1);
     let shards: Vec<DirectFold> = cols
         .par_chunks(chunk)
@@ -212,7 +212,7 @@ fn fold_kn(
 ) -> KnFold {
     let chunk = cols
         .len()
-        .div_ceil(rayon::current_num_threads().min(4).max(1))
+        .div_ceil(rayon::current_num_threads().clamp(1, 4))
         .max(1);
     let shards: Vec<KnFold> = cols
         .par_chunks(chunk)
@@ -319,12 +319,13 @@ fn fold_linear(
 /// A stride that keeps `n * chans` rows under `budget`, nudged off any factor shared with `period`.
 fn stride_for(n: usize, chans: usize, period: usize, budget: usize) -> usize {
     let mut s = (n * chans).div_ceil(budget.max(1)).max(1);
-    while s > 1 && period > 1 && period % s == 0 {
+    while s > 1 && period > 1 && period.is_multiple_of(s) {
         s += 1;
     }
     s
 }
 
+#[allow(clippy::absurd_extreme_comparisons, clippy::impossible_comparisons)] // KN_MAX is 0 today, so use_global is always false; kept as written, flagged for review
 fn main() {
     let dir = format!(
         "{}/projects/fold/castfold/data",
@@ -382,7 +383,7 @@ fn main() {
             // O(grid × small) instead of O(grid × split). The reported number is full test.
             let (mut val_os, _) = origins(b[1], l, h, chans, 1, VAL_CELLS);
             if val_os.len() > MAX_VAL_ORIGINS {
-                let keep = (val_os.len() + MAX_VAL_ORIGINS - 1) / MAX_VAL_ORIGINS;
+                let keep = val_os.len().div_ceil(MAX_VAL_ORIGINS);
                 val_os = val_os.into_iter().step_by(keep).collect();
             }
             let (test_os, test_st) = origins(b[2], l, h, chans, 1, EVAL_CELLS);
@@ -529,7 +530,7 @@ fn main() {
                     // channel's identity), and factors need no split (they already carry the panel),
                     // so only the useful corners of the grid are folded.
                     for (st, ng) in [(Structure::Shared, 0usize), (Structure::PerChannel, 0)] {
-                        if ng > 0 && (chans < 2 || chans > GLOB_MAX) {
+                        if ng > 0 && !(2..=GLOB_MAX).contains(&chans) {
                             continue;
                         }
                         // Per-channel is gated to narrow panels: the probe (Round 9) shows it wins

@@ -66,7 +66,7 @@ fn slice_token(px: &[u8], layer: &RandomLayer, cb: &VecCodebook) -> u32 {
 }
 
 /// one study's slice-token stream, in plane order
-fn study_tokens(s: &Vec<Vec<u8>>, layer: &RandomLayer, cb: &VecCodebook) -> Vec<u32> {
+fn study_tokens(s: &[Vec<u8>], layer: &RandomLayer, cb: &VecCodebook) -> Vec<u32> {
     let mut toks = Vec::new();
     for p in 0..PLANES {
         let sl = s[p].len() / (HW * HW);
@@ -216,7 +216,7 @@ fn main() {
 
     // 4: per-study representation = mean + max over its slices' embeddings
     fn study_rep(
-        s: &Vec<Vec<u8>>,
+        s: &[Vec<u8>],
         layer: &RandomLayer,
         cb: &VecCodebook,
         modes: &[Vec<f64>],
@@ -331,7 +331,7 @@ fn main() {
             ft.fold(&xtr32, &ytr, n_train);
             let w = ft.solve(None);
             let logits = w.predict(&xva32, n_val);
-            let scores: Vec<f64> = logits.chunks_exact(2).map(|row| row[1] as f64).collect();
+            let scores: Vec<f64> = logits.chunks_exact(2).map(|row| row[1]).collect();
             let a = auc(&scores, &validation_labels);
             if a > best_r.0 {
                 best_r = (a, lam);

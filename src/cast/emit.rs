@@ -1,4 +1,4 @@
-//! `emit` — conditional-mean emission over a [`modelfold::countlm::Reader`] distribution.
+//! `emit` — conditional-mean emission over a `modelfold::countlm::Reader` distribution.
 //!
 //! # Why this module exists
 //!
@@ -9,7 +9,7 @@
 //! persistence baseline on 65–76% of windows.
 //!
 //! The rebuild does not fix this with a patch. It fixes it by *not owning the counting*:
-//! [`modelfold::countlm::Reader::dist`] is a modified Kneser–Ney read whose discounts come from
+//! `modelfold::countlm::Reader::dist` is a modified Kneser–Ney read whose discounts come from
 //! the table's own count-of-counts, so a sparse context is already shrunk toward the model's
 //! unconditional distribution before this module sees it. Everything here is a **linear
 //! functional of that distribution**. If the distribution says "I don't know", the conditional
@@ -100,7 +100,7 @@
 //! `CASTFOLD_KN_CLAMP_FIX=1` (default **off**) replaces the lower clamp with the lower-order
 //! fallback the same function already applies when a bucket has no data at all — the derivation,
 //! the admissible range, why zero specifically is the wrong repair, and what KenLM and SRILM do
-//! instead are in [`modelfold::countlm::kn_discounts_cg`]'s docstring. `D_1 = Y ∈ (0,1)`
+//! instead are in `modelfold::countlm::kn_discounts_cg`'s docstring. `D_1 = Y ∈ (0,1)`
 //! identically, so the fallback chain always terminates strictly positive and `γ > 0` is guaranteed
 //! on **every** populated lane. Measured under the flag: 0 of 197 series collapse, and the largest
 //! emission move the repair produces is `0.456` in MASE units. `CountLM::reader_with(bool)` builds
@@ -144,7 +144,7 @@
 
 use crate::countlm::Reader;
 
-/// The floor / unconditional distribution of a [`Reader`]: `dist` with an empty context.
+/// The floor / unconditional distribution of a `Reader`: `dist` with an empty context.
 ///
 /// This is exact, not an approximation. `Reader::dist` initialises its running vector to the
 /// unigram floor and then refines it once per lane that resolves; with `ctx.len() == 0` every

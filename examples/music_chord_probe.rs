@@ -238,8 +238,8 @@ fn main() {
     let lift = CavityLift::new(SR, CavityConfig::default()).expect("CavityLift");
     if let Ok(features) = lift.transform(view) {
         println!(
-            "cavity lift: {} frames × {} features — {}",
-            features.frames, features.width, "OK"
+            "cavity lift: {} frames × {} features — OK",
+            features.frames, features.width
         );
     }
 

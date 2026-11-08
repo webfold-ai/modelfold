@@ -24,7 +24,9 @@
 //!   * `windows`: the old rule, non-overlapping `block` windows that restart context, whole batches only (a tail is
 //!     not scored; `scored_bytes` says how many). Kept for continuity with earlier numbers; it understates the model.
 //!   * `both`: scores both on the same trained model in one run; the primary number (`bits_per_byte`) is the strided one.
+//!
 //! Held byte 0 has no context and is scored by no model (CountLM skips it too), so the scored positions are held
+//!
 //! bytes `1..len` and `fold_scale --dump-nll` scores the very same ones. `windows` scores a prefix of them.
 //!
 //! `--dump-nll FILE` writes the probability of the TRUE byte at every scored position as little-endian f32 (not the
@@ -334,7 +336,7 @@ fn main() {
         }
         last_loss = m.step(&mut w, &x, &y, cur);
         steps += 1;
-        if steps % 200 == 0 {
+        if steps.is_multiple_of(200) {
             eprintln!(
                 "  step {steps} train {:.4} bits/byte lr {cur:.2e} {:.0}s",
                 last_loss / std::f64::consts::LN_2,

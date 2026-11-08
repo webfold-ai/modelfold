@@ -1,11 +1,11 @@
 //! modelfold — the ML primitives of `x = B/U`: **emit · carrier · fold**, standing on `hashtrinity`.
 //!
 //! Three faces, one Table underneath:
-//! - **emit** ([`simt`], [`simt_nn`], [`gpu`]) — a computation lowered to metal. The GPU kernel is a
+//! - **emit** ([`simt`], [`simt_nn`], `gpu`) — a computation lowered to metal. The GPU kernel is a
 //!   fold made parallel; the device is the Table's device-side parallel.
-//! - **carrier** ([`gptq`], [`seal`]) — weights as the Float3 chart: integer codes + a scale, the one
+//! - **carrier** (`gptq`, `seal`) — weights as the Float3 chart: integer codes + a scale, the one
 //!   float-op the final round.
-//! - **the fold** ([`foldtrain`], [`ridgefold`], [`foldnet`], [`finetune`], [`countlm`]) — training as
+//! - **the fold** ([`foldtrain`], `ridgefold`, `foldnet`, `finetune`, [`countlm`]) — training as
 //!   the order-free monoid accumulate (closed-form ridge / count merge): no SGD, exactly unfoldable.
 //!
 //! These are the reusable substrate; the serving application (`servefold`) composes them. Ported from
@@ -20,8 +20,8 @@ pub mod simt_nn;
 /// king/monarch relations recoverable in closed form.
 pub use crate::arch::speclane::{agree, band_code, cosine, SpectralEmbed, SpectralLane};
 
-/// The continuation finder — `ContinuationFinder` with a bounded G; plus `ColdStore`,
-/// the SAME finder with `G = ∞`: an unbounded hash chain, so recall is COMPLETE.
+// The continuation finder — `ContinuationFinder` with a bounded G; plus `ColdStore`,
+// the SAME finder with `G = ∞`: an unbounded hash chain, so recall is COMPLETE.
 
 /// Semantic storage — the surface-token position index built over `crate::runtime::finder::ColdStore`.
 pub use crate::runtime::finder::{ColdStore, ContinuationFinder};
@@ -30,10 +30,10 @@ pub use crate::runtime::finder::{ColdStore, ContinuationFinder};
 /// `tokenizer.json` through hashtrinity's own JSON parser.   CITATION-EXEMPT: HuggingFace `tokenizers` artifact, a data file, not a repo path
 pub use crate::text::bpe::{Bpe, Merge};
 
-/// The shared modified-Kneser–Ney core: the one [`crate::runtime::kn::kn_discounts`], the one
-/// [`crate::runtime::kn::kn_refine`] generic over dense/sparse posteriors, and the lossless-pack context packing
-/// that `countlm`/`tokenlm`/`token_countlm` each used to re-implement. The counters keep their
-/// unique machinery and call into this core.
+// The shared modified-Kneser–Ney core: the one [`crate::runtime::kn::kn_discounts`], the one
+// [`crate::runtime::kn::kn_refine`] generic over dense/sparse posteriors, and the lossless-pack context packing
+// that `countlm`/`tokenlm`/`token_countlm` each used to re-implement. The counters keep their
+// unique machinery and call into this core.
 
 /// The Table's *learning* face — `CountLM`, a byte LM trained by the count/accumulate merge (exact,
 /// order-free, exactly unfoldable), read by Kneser–Ney. The hashmap used as a learner.
@@ -47,24 +47,24 @@ pub use crate::data::dna::{base_bits, DnaFold, DnaReader};
 /// is the unit of generalization. Sparse (vocab ~50k) KNx read + the session two-table `genDistKN`.
 pub use countlm::{resonance_canon, resonance_code, CountLM, ResonanceLane};
 
-/// Multi-domain corpus training as a fold-and-merge: one seed per domain, sharded in parallel,
-/// combined bit-exactly, reweighted without refolding, and removable by exact unlearning.
+// Multi-domain corpus training as a fold-and-merge: one seed per domain, sharded in parallel,
+// combined bit-exactly, reweighted without refolding, and removable by exact unlearning.
 
-/// The search loop over `CountLM` genomes — the free energy `F = bits(M) + bits(D|M)` as one score,
-/// speed as a gate rather than a term, and revert-by-`unfold` (exact, O(delta), no snapshot).
-/// Executable face of `Song/Evolve` (UNVERIFIED: no such module on any `song` branch).
+// The search loop over `CountLM` genomes — the free energy `F = bits(M) + bits(D|M)` as one score,
+// speed as a gate rather than a term, and revert-by-`unfold` (exact, O(delta), no snapshot).
+// Executable face of `Song/Evolve` (UNVERIFIED: no such module on any `song` branch).
 
 /// Token-ID CountLM decoder for arbitrary vocabularies — the same count/freeze/generate path for
 /// ViT patch tokens, image codes, or any other `u32` token stream.
 pub use crate::arch::token_countlm::{FoldPhases, TokenCountLM};
 
-/// CTC forward–backward — the soft alignment `γ̂` an unaligned (image, transcript) pair needs before
-/// it can be folded. Vendored dep-free from `platonic`; see the module docs.
+// CTC forward–backward — the soft alignment `γ̂` an unaligned (image, transcript) pair needs before
+// it can be folded. Vendored dep-free from `platonic`; see the module docs.
 
 /// Byte-level BPE — the GPT-2/Llama scheme HuggingFace ships, lifted from `tokenizer.json` through   CITATION-EXEMPT: HuggingFace `tokenizers` artifact, a data file, not a repo path
 /// hashtrinity's own JSON parser. A *model* primitive, not a serving one: every token stream this
 /// crate folds (text, and the text half of a fused vision+text stream) is tokenized here, so the
-/// tokenizer sits at the same layer as [`countlm`]/[`token_countlm`] that consume it. `servefold`
+/// tokenizer sits at the same layer as [`countlm`]/`token_countlm` that consume it. `servefold`
 /// re-exports it unchanged.
 /// (2026-08-22: extracted from `text.rs`'s nested `pub mod tokenizer` to this top-level file — the
 /// extraction had been left half-done, with the old nested copy still live and this file's GGUF
@@ -73,10 +73,10 @@ pub use crate::arch::token_countlm::{FoldPhases, TokenCountLM};
 pub mod tokenizer;
 pub use crate::tokenizer::Tokenizer;
 
-/// Dependency-free safetensors checkpoint reads over exact `hashtrinity::Table` indexes — no
-/// vision dependency, plain tensor I/O. Every text-model loader (`lfm2`, `gemma3`, `needle`,
-/// `nht`) rides this directly; it used to live under `vision::safetensors` and drag those models
-/// behind the unrelated `vision-teachers` feature gate for no reason beyond directory placement.
+// Dependency-free safetensors checkpoint reads over exact `hashtrinity::Table` indexes — no
+// vision dependency, plain tensor I/O. Every text-model loader (`lfm2`, `gemma3`, `needle`,
+// `nht`) rides this directly; it used to live under `vision::safetensors` and drag those models
+// behind the unrelated `vision-teachers` feature gate for no reason beyond directory placement.
 
 /// Forward-only finetuning — `FoldAdapter`, a domain count-fold that refines a base model's
 /// distribution by Kneser–Ney lanes (exact, order-free, exactly unfoldable). Beats LoRA without a
@@ -85,14 +85,14 @@ pub use crate::train::finetune::FoldAdapter;
 
 pub mod media;
 pub mod quant;
-/// Activation-aware weight quantization — `Seal`, the proven `√τ` chart (`Numerics.lean §N5`) that
-/// minimizes the true forward distortion, producing the (code, d, m) chart the GPU gemv consumes.
+// Activation-aware weight quantization — `Seal`, the proven `√τ` chart (`Numerics.lean §N5`) that
+// minimizes the true forward distortion, producing the (code, d, m) chart the GPU gemv consumes.
 
-/// GPTQ-ternary — error-feedback quantization of an *existing* model to balanced trits, producing
-/// the `(code, d, m)` chart the DP4A carriers consume. The training fold ([`foldtrain`]) turned on
-/// quantization: reuses `foldtrain::solve_spd` for `H⁻¹`. Post-hoc 4-bit→3-trit within ~1% of fp16.
+// GPTQ-ternary — error-feedback quantization of an *existing* model to balanced trits, producing
+// the `(code, d, m)` chart the DP4A carriers consume. The training fold ([`foldtrain`]) turned on
+// quantization: reuses `foldtrain::solve_spd` for `H⁻¹`. Post-hoc 4-bit→3-trit within ~1% of fp16.
 
-/// The PrismML fork's `block_q1_0`/`block_q2_0` carriers (1.125 / 2.125 bits/weight), byte-exact.
+// The PrismML fork's `block_q1_0`/`block_q2_0` carriers (1.125 / 2.125 bits/weight), byte-exact.
 
 /// Nemotron-H 30B-A3B hybrid (Mamba2 + MoE + Attention) — the `.nht` seed format, the lift from
 /// a sharded BF16 safetensors checkpoint, and the CPU forward. Lowered to the q20 carrier.
@@ -101,33 +101,33 @@ pub mod quant;
 pub mod text;
 
 pub use crate::train::ridgefold::{RidgeFold, RidgeStream};
-/// The Nemotron-H CPU decode forward (Mamba2 + MoE + Attention).
+// The Nemotron-H CPU decode forward (Mamba2 + MoE + Attention).
 
-/// Nemotron-H 30B-A3B hybrid (Mamba2 + MoE + Attention) — the `.nht` seed format, the lift from
-/// a sharded BF16 safetensors checkpoint, and the CPU forward. Lowered to the q20 carrier.
+// Nemotron-H 30B-A3B hybrid (Mamba2 + MoE + Attention) — the `.nht` seed format, the lift from
+// a sharded BF16 safetensors checkpoint, and the CPU forward. Lowered to the q20 carrier.
 
-/// The Nemotron-H CPU decode forward (Mamba2 + MoE + Attention).
+// The Nemotron-H CPU decode forward (Mamba2 + MoE + Attention).
 
-/// LiquidAI LFM2 (hybrid short-conv + GQA attention) — real HF safetensors in, CPU forward out,
-/// correctness-first (f32, no quantization yet). See `examples/lfm2_bench.rs` for the parity
-/// check against a real `transformers` forward pass and the held-out bits/byte measurement.
-/// Loads via [`crate::data::safetensors::Checkpoint`] — plain tensor I/O, no vision dependency.
+// LiquidAI LFM2 (hybrid short-conv + GQA attention) — real HF safetensors in, CPU forward out,
+// correctness-first (f32, no quantization yet). See `examples/lfm2_bench.rs` for the parity
+// check against a real `transformers` forward pass and the held-out bits/byte measurement.
+// Loads via [`crate::data::safetensors::Checkpoint`] — plain tensor I/O, no vision dependency.
 
-/// LFM2.5-8B-A1B natively: the hybrid conv/attention stack with a routed MoE FFN, loaded from
-/// the real safetensors checkpoint. See the module doc for what is read vs. what is verified.
+// LFM2.5-8B-A1B natively: the hybrid conv/attention stack with a routed MoE FFN, loaded from
+// the real safetensors checkpoint. See the module doc for what is read vs. what is verified.
 
-/// Gemma3 (sandwich-norm + dual-RoPE GQA attention, `google/functiongemma-270m-it`) — same
-/// discipline as `lfm2`: real HF safetensors in, CPU forward out, `rayon`-parallel from the
-/// start. See `examples/gemma3_bench.rs` for the parity check and bits/byte measurement.
+// Gemma3 (sandwich-norm + dual-RoPE GQA attention, `google/functiongemma-270m-it`) — same
+// discipline as `lfm2`: real HF safetensors in, CPU forward out, `rayon`-parallel from the
+// start. See `examples/gemma3_bench.rs` for the parity check and bits/byte measurement.
 
-/// Needle (`Cactus-Compute/needle-hf`) — encoder-decoder, GQA attention with per-head Q/K
-/// RMSNorm and RoPE, sigmoid-gated residuals, **no MLP layer at all**. Real HF safetensors in,
-/// CPU forward out, `rayon`-parallel from the start. See `examples/needle_bench.rs`.
+// Needle (`Cactus-Compute/needle-hf`) — encoder-decoder, GQA attention with per-head Q/K
+// RMSNorm and RoPE, sigmoid-gated residuals, **no MLP layer at all**. Real HF safetensors in,
+// CPU forward out, `rayon`-parallel from the start. See `examples/needle_bench.rs`.
 
-/// Nemotron-H 30B-A3B hybrid (Mamba2 + MoE + Attention) — the `.nht` seed format, the lift from
-/// a sharded BF16 safetensors checkpoint, and the CPU forward. Lowered to the q20 carrier.
+// Nemotron-H 30B-A3B hybrid (Mamba2 + MoE + Attention) — the `.nht` seed format, the lift from
+// a sharded BF16 safetensors checkpoint, and the CPU forward. Lowered to the q20 carrier.
 
-/// The Nemotron-H CPU decode forward (Mamba2 + MoE + Attention), correctness-first.
+// The Nemotron-H CPU decode forward (Mamba2 + MoE + Attention), correctness-first.
 
 /// Closed-form ridge head adapter — `RidgeFold`, the weight-update finetune: accumulate the ridge
 /// normal equations over a domain and solve the anchored head in closed form (`Train.lean`), exact
@@ -153,14 +153,14 @@ pub use crate::runtime::registry::{
 };
 pub use foldtrain::{fit_logistic, one_hot, CpuBackend, FoldTrainer, GramBackend, LinearHead};
 
-/// Deep, streaming, multimodal training by the fold — random nonlinear feature layers + a
-/// fold-trained ridge readout ([`crate::arch::foldnet::FoldNet`]). The three rungs from a linear head up to
-/// training arbitrary models on one node: nonlinear depth, streaming/shardable state, per-modality
-/// adapters into one shared head. Any layer serves at fp16/4-bit/3-trit.
+// Deep, streaming, multimodal training by the fold — random nonlinear feature layers + a
+// fold-trained ridge readout ([`crate::arch::foldnet::FoldNet`]). The three rungs from a linear head up to
+// training arbitrary models on one node: nonlinear depth, streaming/shardable state, per-modality
+// adapters into one shared head. Any layer serves at fp16/4-bit/3-trit.
 
-/// The NullSeed native-ternary from-scratch trainer — the six-ops cell char-LM whose weight is
-/// born in the trinity `{−1,0,+1}·scale` (§18), trained by STE; the Rust re-stand of
-/// `experiments/seed/train_nullcell.py` against the Model.lean §5h record (the SGD REFERENCE row).
+// The NullSeed native-ternary from-scratch trainer — the six-ops cell char-LM whose weight is
+// born in the trinity `{−1,0,+1}·scale` (§18), trained by STE; the Rust re-stand of
+// `experiments/seed/train_nullcell.py` against the Model.lean §5h record (the SGD REFERENCE row).
 
 /// The fold-trained NullSeed — `foldlm`: suffix one-hots + a seed-regenerable random mix, the
 /// ridge readout solved closed-form, ternary-collapsed by `gptq` on the trainer's own drag. No
@@ -208,14 +208,14 @@ pub mod plant;
 
 /// The cross-moment encoder — `C = Σ x yᵀ` accumulated, then SVD'd RAW (unwhitened), giving PAIRED
 /// projections so BOTH views are learned rather than one. This is PLS, the cheap `O(dx+dy)`
-/// first rung; see [`cca`] for the whitened form with a proven `[0,1]` correlation bound. This is
+/// first rung; see `cca` for the whitened form with a proven `[0,1]` correlation bound. This is
 /// the closed form of JEPA's own stated objective, and it removes the fixed-random-context-encoder
 /// ceiling that `foldjepa`'s docs identify as the limit on every contestant (SGD, Adam and a
 /// transformer all tie at it). Order-free, shard-mergeable and exactly unfoldable — proven in
 /// `Song/Moments` (UNVERIFIED: no such module on any `song` branch) §6 (`cca_is_a_fold`, `cca_shards_in_any_order`, `cca_unfolds_exactly`).
 pub use crate::train::crossmoment::{CrossEncoder, CrossMoment};
 
-/// Real CCA — the whitened rung above [`crossmoment`]'s PLS: `Sxx⁻ᐟ² Sxy Syy⁻ᐟ²`, closed-form,
+/// Real CCA — the whitened rung above `crossmoment`'s PLS: `Sxx⁻ᐟ² Sxy Syy⁻ᐟ²`, closed-form,
 /// via the two moments [`foldtrain::FoldTrainer`] already accumulates for ridge (no new O(d²)
 /// mechanism) and the same power-iteration idiom [`spectral`] uses for the eigensolve. Its
 /// singular values are canonical CORRELATIONS, provably in `[0,1]` — the bound PLS cannot give,

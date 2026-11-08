@@ -132,7 +132,6 @@ fn rss_kb() -> u64 {
     for line in status.lines() {
         if let Some(rest) = line.strip_prefix("VmRSS:") {
             return rest
-                .trim()
                 .split_whitespace()
                 .next()
                 .and_then(|n| n.parse().ok())
@@ -193,7 +192,7 @@ fn main() {
         let img = load_scaled(tp, size);
         for py in 0..g {
             for px in 0..g {
-                if (py * g + px) % 8 == 0 {
+                if (py * g + px).is_multiple_of(8) {
                     flat.extend(patch_vec(&img, size, p, px, py));
                 }
             }

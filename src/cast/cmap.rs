@@ -152,7 +152,7 @@ mod tests {
     #[test]
     fn featurize_window_56_features() {
         let window = vec![vec![1.0; 24]; 30];
-        let feats = featurize_window(&window, &CMAPSS_INFORMATIVE_SENSORS);
+        let feats = featurize_window(&window, CMAPSS_INFORMATIVE_SENSORS);
         assert_eq!(feats.len(), 56);
         assert!((feats[0] - 1.0).abs() < 1e-12);
         assert!((feats[3] - 1.0).abs() < 1e-12); // last-value of sensor 1
@@ -160,7 +160,7 @@ mod tests {
 
     #[test]
     fn featurize_window_rejects_short_and_empty() {
-        assert!(featurize_window(&vec![vec![1.0; 24]; 3], &CMAPSS_INFORMATIVE_SENSORS).is_empty());
+        assert!(featurize_window(&vec![vec![1.0; 24]; 3], CMAPSS_INFORMATIVE_SENSORS).is_empty());
         assert!(featurize_window(&vec![vec![1.0; 24]; 30], &[]).is_empty());
     }
 

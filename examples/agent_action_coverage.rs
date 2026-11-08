@@ -133,7 +133,7 @@ fn main() {
     rows.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
 
     println!("\n═══ top {top_n} ACTIONS (Level::Shape) — each is one callable function ═══");
-    println!("{:>8} {:>9}  {}", "calls", "distinct", "action signature");
+    println!("{:>8} {:>9}  action signature", "calls", "distinct");
     for (key, n, var) in rows.iter().take(top_n) {
         println!("{n:>8} {var:>9}  {key}");
     }

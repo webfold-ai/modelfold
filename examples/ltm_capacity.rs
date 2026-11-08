@@ -117,7 +117,7 @@ fn main() {
         "#4 LTM capacity law (RidgeFiltration): d={d}, fixed {d}² state, closed-form, NO training."
     );
     println!("  proof: read_point_mass ⇒ exact within capacity; over_capacity_crosstalk ⇒ ≤ d bindings.\n");
-    println!("  {:>7}  {:>9}   {}", "nbind", "recall", "(nbind/d)");
+    println!("  {:>7}  {:>9}   (nbind/d)", "nbind", "recall");
     for &frac in &[0.25f64, 0.5, 0.75, 1.0, 1.5, 2.0, 3.0] {
         let nbind = ((d as f64 * frac) as usize).max(1);
         let r = recall(nbind, d, 300, &mut rng);

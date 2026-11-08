@@ -69,7 +69,7 @@ impl PlantSurface {
     // ──────────────────────────────────────────────────────────────
 
     /// Fold one row's sensor vector against a one-hot failure-mode label into the CCA.
-    /// After folding, [`Cca::canonical_correlations`] reveals which sensor axes carry
+    /// After folding, `Cca::canonical_correlations` reveals which sensor axes carry
     /// which failure signal — the mechanism the data itself exposes, no physics assumed.
     pub fn observe(&mut self, sensors: &[f32], failure_mode: usize) {
         self.cca.fold_onehot(sensors, failure_mode);

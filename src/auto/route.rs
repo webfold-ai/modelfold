@@ -63,7 +63,7 @@
 //! Dropping the cache is not enough for those two, because the unseen writer is still running
 //! while the cache refills. Once `Task` / `Agent` / a background `Bash` has been observed, the
 //! content cache **stops answering for the rest of the session** — see
-//! [`starts_concurrent_writer`], whose granularity was set by a measured failure and not by taste.
+//! `starts_concurrent_writer`, whose granularity was set by a measured failure and not by taste.
 //!
 //! The content cache deliberately survives [`Router::reset_episode`] while the *resolver* does
 //! not: a human taking a turn changes what the agent may claim to have **seen**, and changes
@@ -445,7 +445,7 @@ impl Router {
                             by: BY_TOOL_REGISTRY,
                         };
                     }
-                    if self.static_registry && self.registry.len() > 0 {
+                    if self.static_registry && !self.registry.is_empty() {
                         return Answer::Served {
                             value: self.registry_listing(),
                             by: BY_STATIC_REGISTRY,
@@ -516,7 +516,7 @@ impl Router {
     /// Drop the whole cache — the answer whenever the router cannot derive *which* file a call may
     /// have written.
     fn forget_all(&mut self) {
-        if self.cache.len() > 0 {
+        if !self.cache.is_empty() {
             self.stats.invalidations += 1;
             self.stats.invalidations_wide += 1;
         }

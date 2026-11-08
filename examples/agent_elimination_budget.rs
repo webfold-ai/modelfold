@@ -263,8 +263,8 @@ fn main() {
         total_bytes as f64 / 1_048_576.0
     );
     println!(
-        "{:<28} {:>7} {:>8} {:>9} {:>8}  {}",
-        "class", "calls", "%calls", "output MB", "%bytes", "mechanism"
+        "{:<28} {:>7} {:>8} {:>9} {:>8}  mechanism",
+        "class", "calls", "%calls", "output MB", "%bytes"
     );
 
     let mut sub_calls = 0i64;
@@ -279,7 +279,7 @@ fn main() {
             )
         })
         .collect();
-    rows.sort_by(|a, b| b.1.cmp(&a.1));
+    rows.sort_by_key(|b| std::cmp::Reverse(b.1));
 
     for (c, n, b) in &rows {
         if *n == 0 {

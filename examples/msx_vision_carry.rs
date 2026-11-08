@@ -79,7 +79,7 @@ fn main() {
     fn study_states(rotor: &RotorLM, s: &[Vec<u8>], d: usize) -> Vec<f64> {
         let mut mean = vec![0.0f64; d * PLANES];
         let mut max = vec![f64::NEG_INFINITY; d * PLANES];
-        let mut cnt = vec![0usize; PLANES];
+        let mut cnt = [0usize; PLANES];
         let patch = HW / 16;
         for p in 0..PLANES {
             let sl = s[p].len() / (HW * HW);
@@ -451,7 +451,7 @@ fn main() {
         let tr_logits = w.predict(&p32, n_train);
         let mut bits_d = 0.0f64;
         for (i, row) in tr_logits.chunks_exact(2).enumerate() {
-            let (a, b) = (row[0] as f64, row[1] as f64);
+            let (a, b) = (row[0], row[1]);
             let m = a.max(b);
             let z = (a - m).exp() + (b - m).exp();
             let lp = (if train_labels[i] == 1 { b } else { a }) - m - z.ln();
@@ -470,7 +470,7 @@ fn main() {
 
         // reported for transparency only — NOT used to select
         let logits = w.predict(&v32, n_val);
-        let scores: Vec<f64> = logits.chunks_exact(2).map(|row| row[1] as f64).collect();
+        let scores: Vec<f64> = logits.chunks_exact(2).map(|row| row[1]).collect();
         let va = auc(&scores, &validation_labels);
 
         // Print only the turning point and the endpoints — 49 rows of a smooth curve is noise.
@@ -483,7 +483,7 @@ fn main() {
         }
         prev_f = f;
         // `stepOne`: take the proposal iff it STRICTLY lowers the free energy.
-        if best.map_or(true, |(_, bf, _, _, _, _)| f < bf) {
+        if best.is_none_or(|(_, bf, _, _, _, _)| f < bf) {
             best = Some((lam, f, bm, bd, df, va));
         }
     }

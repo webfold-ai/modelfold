@@ -456,7 +456,7 @@ pub fn fold(s: &mut Suite) {
         (dev, m.signature().to_bits() == whole.signature().to_bits())
     };
     s.run("fold", "foldlm_ledger_merge_order_free_exact_on_integer_features", "non-bit-exact trials", Tol::AtMost(COUNT_MISMATCHES), || {
-        let bad = (0..60u64).filter(|&t| led_trial(&phi_i, 900 + t).1 == false).count();
+        let bad = (0..60u64).filter(|&t| !led_trial(&phi_i, 900 + t).1).count();
         Out::Measured(bad as f64, "60 random partitions/merge trees of small-integer features (f32 gemm exact); ledger signature bitwise vs the single fold".into())
     });
     s.run("fold", "foldlm_ledger_merge_order_on_real_features_solved_head", "max rel deviation of W", Tol::AtMost(1e-5), || {

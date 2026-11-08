@@ -23,6 +23,7 @@
 //! DER (Diarization Error Rate) on a held-out mixture, reported alongside:
 //!   - the random-cluster baseline (random speaker assignment per frame, same K)
 //!   - the "oracle K" baseline (best K known from ground truth)
+//!
 //! If DER ≥ random, the rung has no signal and the architecture is drag. If DER
 //! improves on random by less than 2×, no claim is made. Three columns, same data.
 
@@ -146,7 +147,7 @@ pub fn diarize(audio: AudioView<'_>, cfg: DiarizeConfig) -> Result<Vec<SpeakerTu
             std[i] += d * d;
         }
     }
-    for (_i, s) in std.iter_mut().enumerate() {
+    for s in std.iter_mut() {
         *s = (*s / frames_iter.len() as f64).sqrt().max(1e-8);
     }
     let mut normed: Vec<Vec<f32>> = Vec::with_capacity(frames_iter.len());

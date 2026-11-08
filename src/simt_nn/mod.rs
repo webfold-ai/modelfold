@@ -17,7 +17,7 @@
 //! bounds read `pos` on the device). Every opcode below is cited from the local Khronos grammars
 //! (`spirv.core.grammar.json`, `extinst.glsl.std.450.grammar.json`), never from memory.
 //!
-//! **Builder families — the GPU primitive surface** (dispatched by [`crate::gpu::Gpu`]).
+//! **Builder families — the GPU primitive surface** (dispatched by `crate::gpu::Gpu`).
 //! GEMM+norm fusion: [`gemv_norm_bytes`] (rmsnorm co-reduced into the gemv, carrier the dial —
 //! F16 direct or chart DP4A in one kernel).
 //! Reduction: [`rmsnorm_fused_bytes`], [`argmax_partial_bytes`] / [`argmax_finish_bytes`].
@@ -148,7 +148,7 @@ const GLSL_UNPACK_HALF2X16: u32 = 62;
 fn lit_string(s: &str) -> Vec<u32> {
     let mut bytes: Vec<u8> = s.as_bytes().to_vec();
     bytes.push(0);
-    while bytes.len() % 4 != 0 {
+    while !bytes.len().is_multiple_of(4) {
         bytes.push(0);
     }
     bytes

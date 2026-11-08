@@ -171,12 +171,10 @@ pub struct TuneSpec {
 }
 
 impl PipelineConfig {
-    #[must_use]
     pub fn from_yaml(text: &str) -> Result<Self, String> {
         Self::from_surface(Surface::Yaml, text)
     }
 
-    #[must_use]
     pub fn from_surface(surface: Surface, text: &str) -> Result<Self, String> {
         let term = parse_surface(surface, text).map_err(|e| format!("{e:?}"))?;
         PipelineConfig::from_term(&term).map_err(|e| format!("{e:?}"))
@@ -198,7 +196,7 @@ pub struct PipelineReport {
     /// (`train:`) path, since nothing was searched there. The speed column of `REG-1` for a tuned
     /// run.
     pub candidates_tried: Option<usize>,
-    /// The tuned winner's stability across [`REPEATED_HOLDOUT_TRIALS`] resampled holdout splits —
+    /// The tuned winner's stability across `REPEATED_HOLDOUT_TRIALS` resampled holdout splits —
     /// the "high scrutinization" this crate can do automatically, not one lucky split reported as
     /// if it were the whole story. `None` on the exact-hyperparameters (`train:`) path — pinning
     /// exact hyperparameters is the caller declaring they already know what they want; this
@@ -225,7 +223,6 @@ const SELECT_HOLDOUT_FRAC: f64 = 0.25;
 /// format — a real format decision, not a placeholder; JSONL support is real future scope.
 /// `label` names the source in error text — pure, so [`DataSource::Tsv`] and a bedrock-side
 /// lorelake bridge (outside this crate — see [`DataSource::Pairs`]) can both read through it.
-#[must_use]
 pub fn parse_tsv_corpus(text: &str, label: &str) -> Result<Vec<(String, String)>, String> {
     let mut out = Vec::new();
     for (n, line) in text.lines().enumerate() {
@@ -423,7 +420,7 @@ pub fn run(cfg: &PipelineConfig) -> Result<(ModelRegistry, PipelineReport), Stri
             });
             let mut registry = ModelRegistry::new();
             registry.install_champion(&spec.id, champion);
-            let baseline = report.baseline.clone();
+            let baseline = report.baseline;
             let holdout_accuracy = match report.champion {
                 "auto" => report.auto_holdout_accuracy,
                 "boost" => report.boost_holdout_accuracy,

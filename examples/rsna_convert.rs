@@ -213,7 +213,7 @@ fn to_slice_u8(px: &[u16], rows: usize, cols: usize) -> Vec<u8> {
             let (mut sum, mut cnt) = (0u32, 0u32);
             for sy in yb[y]..yb[y + 1] {
                 for sx in xb[x]..xb[x + 1] {
-                    sum += ((px[sy * cols + sx] as u32 - mn as u32) * 255 / span) as u32;
+                    sum += (px[sy * cols + sx] as u32 - mn as u32) * 255 / span;
                     cnt += 1;
                 }
             }
@@ -228,7 +228,7 @@ fn write_msxs1(path: &str, studies: &[(String, Vec<Vec<u8>>)]) -> std::io::Resul
     let mut out = Vec::new();
     out.extend_from_slice(b"MSXS1");
     out.extend_from_slice(&(studies.len() as u32).to_le_bytes());
-    for (_idx, (_, planes)) in studies.iter().enumerate() {
+    for (_, planes) in studies.iter() {
         let lens = [
             planes[0].len() / (HW * HW),
             planes[1].len() / (HW * HW),
@@ -414,7 +414,7 @@ fn main() {
                                     let img = to_slice_u8(&px, rows, cols);
                                     plane_slices[plane].push(img);
                                     plane_hand[plane].push(
-                                        msx::hand_features_10(&plane_slices[plane].last().unwrap())
+                                        msx::hand_features_10(plane_slices[plane].last().unwrap())
                                             .to_vec(),
                                     );
                                     ok = true;

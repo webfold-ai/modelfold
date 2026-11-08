@@ -176,7 +176,7 @@ fn main() {
         ft.fold(&Xtr, &ytr, n_train);
         let head = ft.solve(None);
         let logits = head.predict(&Xva, n_val);
-        let scores: Vec<f64> = logits.chunks_exact(2).map(|row| row[1] as f64).collect();
+        let scores: Vec<f64> = logits.chunks_exact(2).map(|row| row[1]).collect();
         let val_auc = auc(&scores, &validation_labels);
         let total = started.elapsed().as_secs_f64();
 

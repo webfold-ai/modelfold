@@ -108,7 +108,7 @@ fn main() {
         let date_str = f[10].trim();
         let parts: Vec<&str> = date_str.split('-').collect();
         let year = parts
-            .get(0)
+            .first()
             .and_then(|s| s.parse::<i32>().ok())
             .unwrap_or(0);
         let month = parts

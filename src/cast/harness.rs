@@ -7,7 +7,7 @@
 //!   [`stamp_of`]        — date/time → calendar stamp fields
 //!   [`fit_fold`]        — Window → Quantizer → CastFold → reader (the 5-line pipeline)
 //!   [`eval_forecast`]   — MAE/RMSE vs persistence over the test origins
-//!   [`Ontology`]        — parse_surface walk → task/record/context/action
+//!   `Ontology`        — parse_surface walk → task/record/context/action
 //!   [`FoldGenome`]      — the hyperparameter genome + Evolve-style tuning
 //!
 //! Standing on the framework's own primitives: `parse_surface` (one term tree, any
@@ -409,7 +409,12 @@ pub fn score_genome_gift(
         return f64::MAX;
     }
     let train_imputed = crate::cast::gift::impute_forward(train);
-    let w = Window::fit(&[train_imputed.clone()], 0, train_imputed.len(), CLIP);
+    let w = Window::fit(
+        std::slice::from_ref(&train_imputed),
+        0,
+        train_imputed.len(),
+        CLIP,
+    );
     let norm_train = w.apply(&[train_imputed]);
     let q = Quantizer::fit(&norm_train, g.k1, g.k2, LLOYD_ITERS, g.coding);
     let mut model = CastFold::with_order(&q, g.hist, g.order_cap);
@@ -518,7 +523,7 @@ pub fn fit_pooled_quantizer(set: &crate::cast::gift::SeriesSet, genome: &FoldGen
             continue; // too short to contribute meaningfully
         }
         let start = train.len() - cap; // most recent `cap` points — closest to what test windows look like
-        let w = Window::fit(&[train.clone()], start, cap, CLIP);
+        let w = Window::fit(std::slice::from_ref(&train), start, cap, CLIP);
         pool.extend(train[start..].iter().map(|&x| w.norm(0, x)));
     }
     if pool.is_empty() {

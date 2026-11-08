@@ -29,8 +29,8 @@ fn main() {
     let horizon = 48usize;
 
     // SECURITY
-    let operator = vec![Cap::Read, Cap::Check];
-    let dispatcher = vec![Cap::Fire];
+    let operator = [Cap::Read, Cap::Check];
+    let dispatcher = [Cap::Fire];
 
     // RECORD: stream the CSV, fold each row
     let file = std::fs::File::open(csv).unwrap();
@@ -65,7 +65,6 @@ fn main() {
 
     // CONTEXT: neighbor regime (the traversal)
     let n = series.len();
-    let mut stamps = stamps;
     let all_cols: Vec<Vec<f64>> = vec![series.clone()];
     let _ = &all_cols;
     add_context_stamps(&mut stamps, &[series.clone()], 0, n);

@@ -201,7 +201,7 @@ mod tests {
         // Take the inverse DFT of a sparse spectrum: 4 bins at known indices with amplitude 1.
         // The forward FFT of this signal should recover the 4-bin sparse spectrum exactly.
         let n = 64;
-        let support = vec![3_usize, 7, 15, 31];
+        let support = [3_usize, 7, 15, 31];
         let amps = [1.0_f64, 2.0, 0.5, -1.5];
         // Build via IDFT: x[t] = Σ_k a_k · exp(2πi · k · t / n)
         let mut signal = vec![0.0_f64; n];
@@ -240,7 +240,7 @@ mod tests {
                 if 2 * k >= n {
                     continue;
                 }
-                let support: Vec<usize> = (1..=k).map(|j| (j * n / (k + 1)) as usize).collect();
+                let support: Vec<usize> = (1..=k).map(|j| j * n / (k + 1)).collect();
                 let mut signal = vec![0.0f64; n];
                 for t in 0..n {
                     let mut s = 0.0;

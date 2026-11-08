@@ -125,10 +125,9 @@ fn main() {
         click.extend(tone(880.0, 0.05, sr));
         click.extend(vec![0.0_f32; ((beat_s - 0.05) * sr as f64) as usize]);
     }
-    let padded: Vec<f32> = std::iter::repeat(0.0_f32)
-        .take(sr as usize)
+    let padded: Vec<f32> = std::iter::repeat_n(0.0_f32, sr as usize)
         .chain(click.iter().copied())
-        .chain(std::iter::repeat(0.0_f32).take(sr as usize))
+        .chain(std::iter::repeat_n(0.0_f32, sr as usize))
         .collect();
     let padded_view = AudioView::new(sr, 1, &padded).unwrap();
     let onsets =
@@ -277,7 +276,7 @@ fn main() {
 
     // Inline dispatch test: call the same logic via the public API.
     // (The full TCP server lives in examples/foldmusicd.rs.)
-    let mock_chroma = vec![vec![
+    let mock_chroma = [vec![
         1.0_f32, 0.0, 0.0, 0.0, 0.6, 0.0, 0.0, 0.6, 0.0, 0.0, 0.0, 0.0,
     ]];
     let mock_frames: Vec<f32> = mock_chroma.iter().flat_map(|r| r.iter().copied()).collect();

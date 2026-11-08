@@ -476,9 +476,7 @@ pub mod voxgen {
         pub fn roll_out(&self, seed_z0: &[u32]) -> Vec<u32> {
             let g = self.g;
             let mut codes = vec![0u32; g * g * g];
-            for i in 0..g * g {
-                codes[i] = seed_z0[i];
-            }
+            codes[..g * g].copy_from_slice(&seed_z0[..g * g]);
             let r = self.lm.reader();
             for z in 1..g {
                 for y in 0..g {

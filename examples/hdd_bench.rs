@@ -114,7 +114,7 @@ fn main() {
     for fname in normal_drives.iter().take(train_n) {
         if let Ok(csv) = Csv::read(&format!("{drives_dir}/{fname}")) {
             let cols = csv.select(&ATTRS);
-            if cols.iter().all(|c| c.len() >= hist + 1) {
+            if cols.iter().all(|c| c.len() > hist) {
                 model.fold(&q, &w.apply(&cols));
                 trained += 1;
             }
@@ -136,8 +136,8 @@ fn main() {
     for fname in normal_drives.iter().skip(test_start).take(5000) {
         if let Ok(csv) = Csv::read(&format!("{drives_dir}/{fname}")) {
             let cols = csv.select(&ATTRS);
-            if cols.iter().all(|c| c.len() >= hist + 1) {
-                let scores = reader.anomaly_scores(&q, &w.apply(&cols), &vec![]);
+            if cols.iter().all(|c| c.len() > hist) {
+                let scores = reader.anomaly_scores(&q, &w.apply(&cols), &[]);
                 normal_scores.push(mean(&scores));
             }
         }
@@ -145,8 +145,8 @@ fn main() {
     for fname in &failed_drives {
         if let Ok(csv) = Csv::read(&format!("{drives_dir}/{fname}")) {
             let cols = csv.select(&ATTRS);
-            if cols.iter().all(|c| c.len() >= hist + 1) {
-                let scores = reader.anomaly_scores(&q, &w.apply(&cols), &vec![]);
+            if cols.iter().all(|c| c.len() > hist) {
+                let scores = reader.anomaly_scores(&q, &w.apply(&cols), &[]);
                 fail_scores.push(mean(&scores));
             }
         }

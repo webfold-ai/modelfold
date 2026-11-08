@@ -19,7 +19,7 @@ use hashtrinity::Dense;
 /// bit-exact. The corpus law behind that sentence is named in the section below; it was carried
 /// here as prose for the whole of this module's life.
 ///
-/// # Which face of the basis this is — [`Dense`], the identity address function
+/// # Which face of the basis this is — `Dense`, the identity address function
 ///
 /// This is **not** an exception to hashtrinity; it is one of its faces. The crate's own header says
 /// *"the key is its own address when it can be"*, and `[global, deviation, phase, horizon]` is
@@ -273,7 +273,7 @@ pub(crate) fn moment_alpha(b: f64, sn2: f64, k: u64, psq: f64, psum: f64, pcnt: 
     let sigma2 = ssw / (nn - kf);
     let n0 = (nn - sn2 / nn) / (kf - 1.0);
     let tau2 = (ssb / (kf - 1.0) - sigma2) / n0;
-    if !(tau2 > 0.0) || !tau2.is_finite() {
+    if !matches!(tau2.partial_cmp(&0.0), Some(std::cmp::Ordering::Greater)) || !tau2.is_finite() {
         return f64::INFINITY;
     }
     sigma2 / tau2

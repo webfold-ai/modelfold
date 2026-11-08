@@ -24,6 +24,7 @@ use crate::cast::phasefold::{DfConfig, DirectFold};
 use crate::cast::quantize::Quantizer;
 
 /// One of the three forecasting heads, each already folded over an initial range.
+#[allow(clippy::large_enum_variant)] // the Direct variant carries the fitted fold by value; boxing it would change every match site
 pub enum ForecastHead {
     /// Discretize-and-generate (the Kronos class): Lloyd codebook + Kneser-Ney count fold.
     Cast {
@@ -67,7 +68,7 @@ impl ForecastHead {
 
     /// Fit a direct head over `history[lo..hi]`.
     pub fn direct(history: &[f64], season: usize, cfg: DfConfig, lo: usize, hi: usize) -> Self {
-        let fold = DirectFold::fit(&history[lo..hi], season, cfg.clone());
+        let fold = DirectFold::fit(&history[lo..hi], season, cfg);
         ForecastHead::Direct { fold, cfg, season }
     }
 
@@ -100,7 +101,7 @@ impl ForecastHead {
                 fold.fold_tokens(&toks, lo, hi);
             }
             ForecastHead::Direct { fold, cfg, season } => {
-                let window = DirectFold::fit(&history_or_norm[0][lo..hi], *season, cfg.clone());
+                let window = DirectFold::fit(&history_or_norm[0][lo..hi], *season, *cfg);
                 fold.merge(&window);
             }
             ForecastHead::Ridge { fold, .. } => {
@@ -119,7 +120,7 @@ impl ForecastHead {
                 fold.unfold(&tmp);
             }
             ForecastHead::Direct { fold, cfg, season } => {
-                let window = DirectFold::fit(&history_or_norm[0][lo..hi], *season, cfg.clone());
+                let window = DirectFold::fit(&history_or_norm[0][lo..hi], *season, *cfg);
                 fold.unlearn(&window);
             }
             ForecastHead::Ridge { fold, .. } => {

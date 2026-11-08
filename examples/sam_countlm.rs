@@ -171,9 +171,8 @@ fn gen_image(seed: u64) -> (Vec<f64>, String) {
                 || dx > cw - 4
                 || (dx > cw / 3 && dx < cw / 3 + 2)
                 || (dx > 2 * cw / 3 && dx < 2 * cw / 3 + 2)
+                || (y > cy + ch_h * 2 / 3 && dx < cw * 2 / 3)
             {
-                0.0
-            } else if y > cy + ch_h * 2 / 3 && dx < cw * 2 / 3 {
                 0.0
             } else {
                 1.0
@@ -259,7 +258,7 @@ fn main() {
                 stream.extend_from_slice(&embed);
                 // Character label as token (offset by 3 for the 3 ternary levels)
                 // Find which character of the synthetic text this corresponds to
-                let stream_char = text.as_bytes()[(i as usize) % text.len()];
+                let stream_char = text.as_bytes()[i % text.len()];
                 let label = 3 + (stream_char as u32 % 64); // map to 64-char vocab
                 stream.push(label);
                 gt_tokens.push(label);

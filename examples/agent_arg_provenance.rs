@@ -249,7 +249,7 @@ fn main() {
         .map(|(k, n)| (k.to_string(), *n))
         .collect();
     rows.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
-    println!("{:>7} {:>9} {:>9}  {}", "calls", "args", "novel", "action");
+    println!("{:>7} {:>9} {:>9}  action", "calls", "args", "novel");
     for (action, calls) in rows.iter().take(top_n) {
         let tot: i64 = order
             .iter()

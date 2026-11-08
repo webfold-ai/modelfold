@@ -42,7 +42,7 @@
 //! [`crate::foldtrain::FoldTrainer`] was sitting in this crate the whole time — one Gram
 //! accumulate, one Cholesky solve, [`crate::foldtrain::FoldTrainer::loo`] for exact held-out
 //! predictions with no per-round anything. That is now the primary mechanism below.
-//! [`cross_fit_nuisances_boosted`] is kept ONLY as the explicitly-sanctioned second lift, for a
+//! `cross_fit_nuisances_boosted` is kept ONLY as the explicitly-sanctioned second lift, for a
 //! capacity ablation — never called by default, never the paper's headline number.
 //!
 //! ## Mechanism (primary — closed-form ridge, `FoldTrainer`)
@@ -490,7 +490,7 @@ pub fn aipw_ato(
 /// `evals/generate_synthetic_plm_data.py` (`make_partially_linear_data`'s `model="plm"` branch —
 /// the identity-link case only; `model="logistic"` is a different link function, not built here).
 /// The heteroskedasticity-robust (HC0 sandwich) SE below is **Implemented**, not **Formal**, same
-/// status as [`ci_from_psi`]'s variance.
+/// status as `ci_from_psi`'s variance.
 ///
 /// Exact leave-one-out RMSE for a `FoldTrainer` (optionally [`crate::RandomLayer`]-expanded) fit of
 /// `y` on `x_cols` — capacity selection (hidden width, ridge) WITHOUT peeking at a downstream
@@ -645,7 +645,7 @@ mod tests {
     fn recovers_known_ate_under_confounding() {
         const TRUE_ATE: f64 = 2.0;
         const N: usize = 4000;
-        let mut rng = Rng(0x5EED_C0FF_EE);
+        let mut rng = Rng(0x005E_EDC0_FFEE);
 
         let mut x1 = vec![0.0; N];
         let mut x2 = vec![0.0; N];

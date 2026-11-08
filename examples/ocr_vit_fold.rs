@@ -114,7 +114,7 @@ fn render_line(
 
     // Crop to the used width, rounded up to a PATCH multiple so the grid is clean.
     let used_w = pen.round().max(1.0) as usize;
-    let mut effective_w = ((used_w + PATCH - 1) / PATCH) * PATCH;
+    let mut effective_w = used_w.div_ceil(PATCH) * PATCH;
     if effective_w == 0 {
         effective_w = PATCH;
     }
@@ -175,7 +175,7 @@ fn char_strips(grid: &[u32], effective_w: usize, char_ranges: &[(usize, usize)])
             continue;
         }
         let col_lo = (x_start / PATCH).min(n_cols.saturating_sub(1));
-        let col_hi_excl = (((x_end + PATCH - 1) / PATCH).min(n_cols)).max(col_lo + 1);
+        let col_hi_excl = (x_end.div_ceil(PATCH).min(n_cols)).max(col_lo + 1);
         let mut strip = Vec::with_capacity((col_hi_excl - col_lo) * n_rows);
         for row in 0..n_rows {
             for col in col_lo..col_hi_excl {
@@ -201,7 +201,7 @@ fn line_stream(strips: &[Vec<u32>], text: &[u8]) -> Vec<u32> {
 
 /// Token id → character byte (inverse of CHAR_BASE + c).
 fn token_to_char(tok: u32) -> Option<u8> {
-    if tok >= CHAR_BASE && tok < CHAR_BASE + 256 {
+    if (CHAR_BASE..CHAR_BASE + 256).contains(&tok) {
         Some((tok - CHAR_BASE) as u8)
     } else {
         None
@@ -370,7 +370,7 @@ fn main() {
     for i in 0..n_lines {
         let line = base_lines[i % base_lines.len()];
         let h = mix(i as u64);
-        let font_idx = (i % fonts.len()) as usize;
+        let font_idx = i % fonts.len();
         // px varies in [18, 24] per line; held-out uses a shifted font cycle + px.
         let px = 18.0 + ((h >> 33) % 7) as f32;
         let (buf, eff_w, ranges) =
@@ -385,7 +385,7 @@ fn main() {
         } else {
             // Held-out: use a DIFFERENT font (shifted by fonts.len()/2) and a fresh px
             // so the strip shape is not a training-time duplicate.
-            let hold_font_idx = ((font_idx + fonts.len() / 2) % fonts.len()) as usize;
+            let hold_font_idx = (font_idx + fonts.len() / 2) % fonts.len();
             let hold_px = 18.0 + ((mix(h) >> 33) % 7) as f32;
             let (b2, w2, r2) = render_line(
                 &fonts[hold_font_idx],

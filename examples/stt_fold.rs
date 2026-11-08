@@ -47,7 +47,6 @@ fn rss_kb() -> u64 {
     for line in status.lines() {
         if let Some(rest) = line.strip_prefix("VmRSS:") {
             return rest
-                .trim()
                 .split_whitespace()
                 .next()
                 .and_then(|n| n.parse().ok())
@@ -128,7 +127,7 @@ fn main() {
             .unwrap_or(0)
             .min(codes.len().saturating_sub(1));
         for w in codes[start..].windows(3) {
-            lm_word.fold_labeled(&w, word, 1);
+            lm_word.fold_labeled(w, word, 1);
         }
     }
     let t_fold = t0.elapsed();
@@ -143,7 +142,7 @@ fn main() {
             .unwrap_or(0)
             .min(codes.len().saturating_sub(1));
         // the utterance's posterior: argmax Σ log p(word | adjacent code triple)
-        let mut scores = vec![0.0f64; N_WORDS];
+        let mut scores = [0.0f64; N_WORDS];
         for w in codes[start..].windows(3) {
             if w[0] == w[1] && w[1] == w[2] && w[0] == 0 {
                 continue; // pure-silence triples carry no word evidence

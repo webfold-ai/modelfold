@@ -23,7 +23,7 @@
 //! ```
 //!
 //! The trailer is verified before any length field is trusted, so a truncated or flipped blob is an `Err`. An
-//! old `FOLD` blob has no trailer and still unpacks ([`Integrity::Unchecked`]): its lengths are validated,
+//! old `FOLD` blob has no trailer and still unpacks (`Integrity::Unchecked`): its lengths are validated,
 //! and its lineage tail must hold every line `to_tsv` writes, but a flipped byte inside a tensor or the final
 //! value of the tail cannot be told from valid data.
 //!
@@ -53,7 +53,7 @@ use std::path::Path;
 
 /// The narrow Lorelake contract this adapter requires. `bedrock::sangdb::Lorelake` satisfies
 /// every method via its existing `commit`/`commit_with`/`checkout`/`log`/etc. surface — a
-/// downstream bridge `impl` wires the two sides. Tests use [`TestLake`](self::tests::TestLake),
+/// downstream bridge `impl` wires the two sides. Tests use `TestLake`,
 /// a hashtrinity-only mock.
 pub trait LorelakeApi {
     /// Commit `data` under `ref_name`, returning the version hash. Identical re-commits dedup to
@@ -326,7 +326,7 @@ pub struct Unpacked {
     pub data: Vec<u8>,
     /// The parsed run lineage.
     pub meta: Lineage,
-    /// [`Integrity::Verified`] for an `FLD2` blob whose trailer matched; [`Integrity::Unchecked`] for an old
+    /// [`Integrity::Verified`] for an `FLD2` blob whose trailer matched; `Integrity::Unchecked` for an old
     /// `FOLD` blob, which has none (its structure is validated, its payload bytes cannot be).
     pub integrity: Integrity,
 }
@@ -705,7 +705,7 @@ pub fn append_to_log<L: LorelakeApi>(
 
 #[allow(dead_code)]
 fn read_manifest_str(p: &Path) -> io::Result<String> {
-    Ok(fs::read_to_string(p)?)
+    fs::read_to_string(p)
 }
 
 // ── tests ──────────────────────────────────────────────────────────────────────────────────────
@@ -859,6 +859,7 @@ mod tests {
             .collect()
     }
 
+    #[allow(clippy::approx_constant)] // arbitrary test metrics, not mathematical constants
     fn sample_lineage() -> Lineage {
         Lineage {
             run_id: "exp-1".into(),

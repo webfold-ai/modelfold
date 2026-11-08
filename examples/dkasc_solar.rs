@@ -150,9 +150,9 @@ fn parse_ts(ts: &str) -> Option<(u32, u32, u32, u32)> {
     let yr: u32 = parts[2].parse().ok()?;
     let hr: u32 = parts[3].parse().ok()?;
     // Day first (DKASC convention)
-    if d1 >= 1 && d1 <= 31 && d2 >= 1 && d2 <= 12 {
+    if (1..=31).contains(&d1) && (1..=12).contains(&d2) {
         Some((yr, d2, d1, hr))
-    } else if d2 >= 1 && d2 <= 31 && d1 >= 1 && d1 <= 12 {
+    } else if (1..=31).contains(&d2) && (1..=12).contains(&d1) {
         Some((yr, d1, d2, hr))
     } else {
         Some((yr, 1, d1.min(31), hr))

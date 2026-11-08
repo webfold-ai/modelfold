@@ -20,7 +20,7 @@ use super::*;
 ///
 /// An empty code — which happens whenever the marginal has an atom, since duplicate quantiles
 /// collapse cuts — takes its lower cut as its level. That keeps `levels` non-decreasing, which
-/// [`CodeBook::fit`] asserts, and which every quantile readout depends on.
+/// `CodeBook::fit` asserts, and which every quantile readout depends on.
 #[derive(Debug, Clone, PartialEq)]
 pub struct CodeBook {
     /// `k − 1` interior cut points, non-decreasing.

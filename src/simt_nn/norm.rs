@@ -112,7 +112,7 @@ pub fn rmsnorm_module(
 ///
 /// **Carrier is the dial — one kernel, every precision.** Chart carriers (Q8/Q4/Q2) fold in the
 /// DP4A chart (`k % 32 == 0`, binding 4 = DM). Direct carriers (F16/F32) skip the quantize and
-/// [`Kb::direct_fold`] the f32 `nrm` against the weight (F16 = `UnpackHalf2x16`, lane `r % 2`) —
+/// `Kb::direct_fold` the f32 `nrm` against the weight (F16 = `UnpackHalf2x16`, lane `r % 2`) —
 /// no DM binding, so `residual`'s res/x_out shift to bindings 4/5. `m % pack == 0`.
 #[allow(clippy::too_many_arguments)]
 pub fn gemv_norm_module(
@@ -153,8 +153,14 @@ pub fn gemv_norm_module_sc(
         "the two-level scale face is a CHART face — carrier {} has no (d, lo) to split",
         carrier.name()
     );
-    assert!(!chart || k % 32 == 0, "chart carriers need k % 32 == 0");
-    assert!(m % carrier.pack() == 0, "m must divide the carrier pack");
+    assert!(
+        !chart || k.is_multiple_of(32),
+        "chart carriers need k % 32 == 0"
+    );
+    assert!(
+        m.is_multiple_of(carrier.pack()),
+        "m must divide the carrier pack"
+    );
     let _ = local; // WG forced to 256 to byte-match rmsnorm_fused's reduction tree
     const WG: u32 = 256;
     let n = k; // the norm/reduction dimension (`k` the builder is captured in closures)
@@ -362,7 +368,7 @@ pub fn gemv_actq_module_sc(
         chart,
         "gemv_actq is the chart (DP4A) path — the f16 carrier has no activation chart"
     );
-    assert!(k % 32 == 0, "chart carriers need k % 32 == 0");
+    assert!(k.is_multiple_of(32), "chart carriers need k % 32 == 0");
     const WG: u32 = 256;
     let n = k;
     let dpw = carrier.pack() / 4;

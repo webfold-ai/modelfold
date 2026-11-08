@@ -99,8 +99,8 @@ fn random_line(seed: u64) -> Vec<u8> {
     for _ in 0..line_len {
         let mut r = rng() % total_w;
         let mut pool = 0;
-        while r >= pool_weights[pool] as u64 {
-            r -= pool_weights[pool] as u64;
+        while r >= pool_weights[pool] {
+            r -= pool_weights[pool];
             pool += 1;
         }
         let p = pools[pool];
@@ -197,7 +197,7 @@ fn main() {
     for i in 0..n_lines {
         let line = random_line(i as u64);
         let h = mix(i as u64);
-        let font_idx = (i % fonts.len()) as usize;
+        let font_idx = i % fonts.len();
         let px = 18.0 + ((h >> 33) % 7) as f32;
 
         if i < n_train {
@@ -209,7 +209,7 @@ fn main() {
                 net.fold(&px_vec, &yoh, 1, 0);
             }
         } else {
-            let hold_font_idx = ((font_idx + fonts.len() / 3) % fonts.len()) as usize;
+            let hold_font_idx = (font_idx + fonts.len() / 3) % fonts.len();
             let hold_px = 18.0 + ((mix(h) >> 33) % 7) as f32;
             for &c in &line {
                 let px_vec = char_pixels(&fonts[hold_font_idx], c as char, hold_px);

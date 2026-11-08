@@ -426,7 +426,7 @@ fn synthetic(n_sites: usize, per_site: usize, hw: usize) -> SliceCache {
             for (k, l) in labels.iter_mut().enumerate() {
                 let thresh = 60 + (k as u64 * 9) % 90;
                 *l = i8::from(u64::from(brightness) > thresh);
-                if rng.next() % 7 == 0 {
+                if rng.next().is_multiple_of(7) {
                     *l = -1; // masked: uncertain / not-mentioned
                 }
             }

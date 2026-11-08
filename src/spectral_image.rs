@@ -147,7 +147,7 @@ impl SpectralImage {
         let img_files: Vec<_> = std::fs::read_dir(div2k_dir)
             .unwrap()
             .filter_map(|e| e.ok())
-            .filter(|e| e.path().extension().map_or(false, |ex| ex == "png"))
+            .filter(|e| e.path().extension().is_some_and(|ex| ex == "png"))
             .collect();
         let img_files = &img_files;
 
@@ -436,7 +436,7 @@ pub fn run_bench(cbsd68_dir: &Path, div2k_dir: &Path) {
     let files: Vec<_> = std::fs::read_dir(&orig_dir)
         .unwrap()
         .filter_map(|e| e.ok())
-        .filter(|e| e.path().extension().map_or(false, |ex| ex == "png"))
+        .filter(|e| e.path().extension().is_some_and(|ex| ex == "png"))
         .collect();
 
     for entry in &files {

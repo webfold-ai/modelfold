@@ -142,8 +142,10 @@ impl Foundation {
             let (train, tail) = (&z[..split], &z[split..]);
 
             // Direct at default.
-            let mut cfg = DfConfig::default();
-            cfg.max_horizon = horizon;
+            let cfg = DfConfig {
+                max_horizon: horizon,
+                ..DfConfig::default()
+            };
             let d = DirectFold::fit(train, season, cfg);
             let d_pred = d.forecast(train, horizon);
             let (d_mae, d_sse, d_n) = mae_sse(&d_pred, tail);
@@ -195,7 +197,13 @@ impl Foundation {
                     mean: true,
                 };
                 let tail_ctx: Vec<f64> = norm[0][split - (hist + 1).min(split)..].to_vec();
-                let f = reader.forecast(&q, &[tail_ctx.clone()], tail_ctx.len(), horizon, &opt);
+                let f = reader.forecast(
+                    &q,
+                    std::slice::from_ref(&tail_ctx),
+                    tail_ctx.len(),
+                    horizon,
+                    &opt,
+                );
                 let pred: Vec<f64> = (0..horizon).map(|h| w.denorm(0, f.steps[h][0])).collect();
                 let (mae, sse, nn) = mae_sse(&pred, tail);
                 let bits =
@@ -238,8 +246,10 @@ impl Foundation {
         let n = self.z.len();
         match self.head {
             Head::Direct => {
-                let mut cfg = DfConfig::default();
-                cfg.max_horizon = self.horizon;
+                let cfg = DfConfig {
+                    max_horizon: self.horizon,
+                    ..DfConfig::default()
+                };
                 self.direct = Some(DirectFold::fit(&self.z, self.season, cfg));
             }
             Head::Ridge => {
@@ -251,14 +261,14 @@ impl Foundation {
                     false,
                     0,
                 );
-                lf.fold(&[self.z.clone()], &[], 0, n, 1);
+                lf.fold(std::slice::from_ref(&self.z), &[], 0, n, 1);
                 let read = lf.solve(ridge_lambda);
                 self.ridge = Some((lf, read, lookback, ridge_lambda));
             }
             Head::Cast => {
                 let hist = 168usize.clamp(1, n.saturating_sub(2).max(1));
-                let w = Window::fit(&[self.z.clone()], 0, n, CLIP);
-                let norm = w.apply(&[self.z.clone()]);
+                let w = Window::fit(std::slice::from_ref(&self.z), 0, n, CLIP);
+                let norm = w.apply(std::slice::from_ref(&self.z));
                 let q = Quantizer::fit(&norm, 32, 8, 8, Coding::Level);
                 let mut cf = CastFold::with_order(&q, hist, 8);
                 cf.fold(&q, &norm);
@@ -305,7 +315,7 @@ impl Foundation {
             Head::Cast => {
                 let (q, cf, w, hist) = self.cast.as_ref().expect("fitted");
                 let reader = cf.reader();
-                let norm = w.apply(&[self.z.clone()]);
+                let norm = w.apply(std::slice::from_ref(&self.z));
                 let tail_len = (*hist + 1).min(norm[0].len());
                 let tail: Vec<f64> = norm[0][norm[0].len() - tail_len..].to_vec();
                 let opt = Sampling {
@@ -418,7 +428,7 @@ impl Foundation {
                 Head::Cast => {
                     let (q, cf, w, hist) = self.cast.as_ref().expect("fitted");
                     let reader = cf.reader();
-                    let norm = w.apply(&[self.z.clone()]);
+                    let norm = w.apply(std::slice::from_ref(&self.z));
                     let tail_len = (*hist + 1).min(o);
                     let tail: Vec<f64> = norm[0][o - tail_len..o].to_vec();
                     let opt = Sampling {

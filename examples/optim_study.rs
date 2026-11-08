@@ -471,7 +471,7 @@ fn run_lstsq(
     seed: u64,
     decay: bool,
 ) -> RunOut {
-    let total_steps = epochs * ((t.n + 31) / 32);
+    let total_steps = epochs * t.n.div_ceil(32);
     let mut step_i = 0usize;
     let mut lr: f32; // set at the head of every step below
     const BS: usize = 32;
@@ -837,7 +837,7 @@ fn part1(decay: bool, which: &str) {
                 if f.is_nan() {
                     continue;
                 }
-                if best.map_or(true, |b| f < b.train[epochs].0) {
+                if best.is_none_or(|b| f < b.train[epochs].0) {
                     best = Some(r);
                 }
             }
@@ -1295,7 +1295,7 @@ fn train_mlp(
         }
         step += 1;
         if let Head::Ridge(k) = arm.head {
-            if step % k == 0 {
+            if step.is_multiple_of(k) {
                 let t = Instant::now();
                 ridge_resolve(&mut m, data, CTX, ntrain, ridge_s, 1e-2, &mut rng);
                 last_resolve = t.elapsed().as_secs_f64();
@@ -1305,7 +1305,7 @@ fn train_mlp(
         }
     }
     if let Head::Ridge(k) = arm.head {
-        if step % k != 0 {
+        if !step.is_multiple_of(k) {
             let t = Instant::now();
             ridge_resolve(&mut m, data, CTX, ntrain, ridge_s, 1e-2, &mut rng);
             resolve_secs += t.elapsed().as_secs_f64();

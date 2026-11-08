@@ -1205,7 +1205,7 @@ pub mod report {
                     && qr.columns.contains(&"status".to_string()),
                 "columns must include run_id and status"
             );
-            assert!(qr.rows.len() >= 1, "at least one row");
+            assert!(!qr.rows.is_empty(), "at least one row");
             let rid_col = qr.columns.iter().position(|c| c == "run_id").unwrap();
             let status_col = qr.columns.iter().position(|c| c == "status").unwrap();
             assert_eq!(qr.rows[0][rid_col], "alpha");

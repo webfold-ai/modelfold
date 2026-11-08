@@ -413,7 +413,7 @@ fn main() {
             // the cast head reads the CLOSE series only (2 slots): the KN count table is
             // `positions × slots × order` live keys, and 5 channels × order-170 is multi-GB —
             // the corpus's own kronos castfold was close-only too. Order 18 = hist 8 × 2 slots.
-            "cast" => ForecastHead::cast(&vec![closes(&bars)], (0, train_end), 0, 32, 8, 12, 8),
+            "cast" => ForecastHead::cast(&[closes(&bars)], (0, train_end), 0, 32, 8, 12, 8),
             "direct" => ForecastHead::direct(&cols, (0, train_end), 3, direct_cfg()),
             _ => ForecastHead::ridge(&cols, (0, train_end), 3, 96, 1, 24, 1),
         };
@@ -564,7 +564,7 @@ fn catalogue_mode(bars: &[Bar], out_dir: &str) {
         );
         if best
             .as_ref()
-            .map_or(true, |(_, b)| eq.total_return() > b.total_return())
+            .is_none_or(|(_, b)| eq.total_return() > b.total_return())
         {
             best = Some((spec.clone(), eq));
         }

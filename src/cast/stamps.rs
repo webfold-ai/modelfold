@@ -5,7 +5,7 @@
 //! the week before Christmas" or "this is a Light-Load steel shift". This module wires the EXISTING
 //! stamp primitives — [`crate::cast::harness::stamp_of`] (date+time parser) — plus a tiny ontology
 //! loader, so plantfold can pass real context stamps to [`crate::cast::harness::fit_fold`] /
-//! [`crate::cast::model::anomaly_scores`].
+//! `crate::cast::model::anomaly_scores`.
 //!
 //! The model consumes stamps positionally: `stamps[t]` is one `Vec<u32>` whose entries are field
 //! values, and [`CastFold::stamp_tok`](crate::cast::model::CastFold::stamp_tok)`(field, value)`
@@ -125,7 +125,7 @@ fn calendar_one(s: &str) -> Vec<u32> {
         return unix_stamp(secs);
     }
     // Split date / time on the first 'T' or space (T- or space-separated ISO).
-    let (date, time) = match s.find(|c: char| c == 'T' || c == ' ') {
+    let (date, time) = match s.find(['T', ' ']) {
         Some(idx) => (s[..idx].trim(), s[idx + 1..].trim()),
         None => (s, ""), // date-only
     };

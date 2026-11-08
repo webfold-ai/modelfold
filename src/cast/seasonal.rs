@@ -219,14 +219,14 @@ fn fractional_peaks(series: &[f64], lo: f64, hi: f64, max_k: usize) -> Vec<f64> 
 /// Autocorrelation-based dominant periods of `series`.
 ///
 /// For each candidate lag `p` on a fine grid (`step 0.25`) over `[2, n/3]` the fractional-lag
-/// autocorrelation `r(p)` (see [`autocorr_frac`]) is evaluated. Candidate periods are the **local
-/// maxima** of `r(p)` that clear [`PERIOD_THRESHOLD`] — a local maximum, not the global one,
+/// autocorrelation `r(p)` (see `autocorr_frac`) is evaluated. Candidate periods are the **local
+/// maxima** of `r(p)` that clear `PERIOD_THRESHOLD` — a local maximum, not the global one,
 /// because a trend inflates every small-lag `r` monotonically and would otherwise swamp the true
 /// period's peak. Each grid maximum is refined to sub-grid precision by parabolic interpolation,
-/// then [`fractional_peaks`]'s harmonic de-dup keeps the **fundamental**: the smallest period of
+/// then `fractional_peaks`'s harmonic de-dup keeps the **fundamental**: the smallest period of
 /// a harmonic family survives and its integer multiples (`28 = 4·7`, `24.84 = 2·12.42`) are
 /// rejected, so a pure weekly cycle returns `7`, not `28/35`, and the M2 tide returns `12.42`.
-/// Up to `max_k` lags are returned, capped at [`MAX_PERIODS_CAP`], ascending.
+/// Up to `max_k` lags are returned, capped at `MAX_PERIODS_CAP`, ascending.
 ///
 /// Returns empty for a series shorter than six samples, a constant series, or one whose only
 /// structure is a monotone trend (no periodic peak).
@@ -290,9 +290,9 @@ fn profile_interp(profile: &[f64], pos: f64) -> f64 {
 /// [`seasonality_for_freq`] (the gluonts-exact integer period — `H→24`, `M→12`, `15T→96`, …) and
 /// the fractional search refines around it over `[seed/2, seed·3/2]`, picking the strongest
 /// fundamental — so `--freq H` on a tide still lands on `12.42`, not the seeded `24`; otherwise
-/// [`dominant_periods`] extracts up to [`MAX_PERIODS_CAP`] periods from the autocorrelation. For
+/// [`dominant_periods`] extracts up to `MAX_PERIODS_CAP` periods from the autocorrelation. For
 /// each fractional period `p`, a length-`round(p)` phase profile is built by interpolated phase
-/// binning ([`seasonal_profile`]) and tiled back via [`profile_interp`] at the fractional phase
+/// binning (`seasonal_profile`) and tiled back via `profile_interp` at the fractional phase
 /// `(t/p) mod 1`; the profiles are summed across periods into `seasonal`, and
 /// `residual = series − climatology − seasonal`.
 ///

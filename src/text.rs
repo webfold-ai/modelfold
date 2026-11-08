@@ -21,7 +21,7 @@ pub mod bpe {
     //! chars/token and the UTF-8 byte tax is reported separately (it is the encoding layer, not the linguistic).
     //!
     //! **Every keyed accumulator here is a `hashtrinity` fold.** An adjacent pair `(a,b)` packs into one
-    //! `u64` coordinate ([`pk`], injective on `u32×u32`), so the pair counts, the pair→word inverted index
+    //! `u64` coordinate (`pk`, injective on `u32×u32`), so the pair counts, the pair→word inverted index
     //! and the encode-time merge ranks are all `CoordMap` — the key regenerates from the slot and is never
     //! stored, and the read is an exact coordinate compare instead of `SipHash13` over 8 bytes. Gated and
     //! measured by `examples/bpe_trinity_ab.rs`, which runs the pre-conversion implementation beside this   CITATION-EXEMPT: deleted by `d84bda3`, 25 crates → 12
@@ -385,7 +385,7 @@ pub mod bpe {
                 for i in 0..ids.len().saturating_sub(1) {
                     // the hot read: one packed coordinate per adjacent pair, no key compare, no SipHash.
                     if let Some(&nid) = self.merge_rank.get(&pk(ids[i], ids[i + 1])) {
-                        if best.map_or(true, |(b, _)| nid < b) {
+                        if best.is_none_or(|(b, _)| nid < b) {
                             best = Some((nid, i));
                         }
                     }
@@ -565,7 +565,7 @@ pub mod ctc {
         let lp = log_softmax_rows(logits);
         let s_len = 2 * u + 1;
         let lab = |s: usize| -> usize {
-            if s % 2 == 0 {
+            if s.is_multiple_of(2) {
                 BLANK
             } else {
                 target[s / 2]

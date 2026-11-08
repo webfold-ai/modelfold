@@ -66,7 +66,7 @@ pub struct DirectFold {
     /// The `L4` unconditional histogram: every folded row's code, once. Equal, cell for cell, to
     /// the column sums of `l3.hist`, and carried separately so a merge is one operation per field.
     ///
-    /// The same Count face as [`Table`]'s columns — a [`Dense`] keyed by code, so its merge and its
+    /// The same Count face as [`Table`]'s columns — a `Dense` keyed by code, so its merge and its
     /// group inverse come from [`Dense::fuse`]/[`Dense::unfuse`] rather than from a loop here. The
     /// law those two stand on (and the ℕ side condition on the inverse) is named in [`Table`]'s doc.
     phist: Dense<u64>,
@@ -516,7 +516,7 @@ impl DirectFold {
             let nf = f64::from(ni);
             let mean = cs[i] / nf;
             let dn = cq[i] - nf * mean * mean;
-            if !(dn > 0.0) {
+            if !matches!(dn.partial_cmp(&0.0), Some(std::cmp::Ordering::Greater)) {
                 continue;
             }
             let nu = cl[i] - (nf - 1.0) * mean * mean;

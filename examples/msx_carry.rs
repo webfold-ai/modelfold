@@ -203,7 +203,7 @@ fn main() {
         ft.fold(&Xtr, &ytr, n_train);
         let w = ft.solve(None);
         let logits = w.predict(&Xva, n_val);
-        let scores: Vec<f64> = logits.chunks_exact(2).map(|row| row[1] as f64).collect();
+        let scores: Vec<f64> = logits.chunks_exact(2).map(|row| row[1]).collect();
         println!(
             "  Carry+ridge lambda={lam:>8.0}  AUC {:.4}   (MRNet ACL incumbent 0.965)",
             auc(&scores, &validation_labels)
@@ -213,7 +213,7 @@ fn main() {
     ft.fold(&Xtr, &ytr, n_train);
     let w = ft.solve(None);
     let logits = w.predict(&Xva, n_val);
-    let scores: Vec<f64> = logits.chunks_exact(2).map(|row| row[1] as f64).collect();
+    let scores: Vec<f64> = logits.chunks_exact(2).map(|row| row[1]).collect();
     let best = auc(&scores, &validation_labels);
     println!(
         "best: AUC {best:.4} vs MRNet 0.965  (total {:.1}s)",

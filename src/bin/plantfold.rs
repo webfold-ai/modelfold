@@ -11,6 +11,7 @@
 //!   - **NB (0)**: the regime-break gate (`cast::regime::RegimeGate`) on the residual's per-window
 //!     NLL; when its confidence is low it blends the forecast back toward the throne instead of
 //!     extrapolating a break (the COVID / curtailment fix).
+//!
 //! So a forecast reconstructs `climatology + seasonal + residual_forecast`, gated by confidence.
 //!
 //!   plantfold ingest  <csv> --id NAME --cols c1,c2,.. --task forecast|detect [--horizon H]
@@ -372,7 +373,7 @@ fn cmd_train(mut pm: PlantModel, args: &[String]) -> PlantModel {
     let residual = pm.decomp.residual.clone();
     let (best, mae) = harness::tune(
         &pm.genome,
-        &[residual.clone()],
+        std::slice::from_ref(&residual),
         &[],
         &residual,
         pm.horizon.min(48),

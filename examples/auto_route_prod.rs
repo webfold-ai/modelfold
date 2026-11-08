@@ -441,7 +441,7 @@ fn main() {
             .iter()
             .map(|(k, v)| (k.to_string(), *v))
             .collect();
-        mechs.sort_by(|a, b| b.1.cmp(&a.1));
+        mechs.sort_by_key(|b| std::cmp::Reverse(b.1));
         for (m, n) in &mechs {
             let w = l.by_mech_wrong.count(m);
             println!("  {m:<20} {n:>9} {w:>9} {:>9.3}%", pct(w, *n));
@@ -458,7 +458,7 @@ fn main() {
         println!("  argument provenance (full reconstructions only — a basename never qualifies):");
         let mut provs: Vec<(String, i64)> =
             l.by_prov.iter().map(|(k, v)| (k.to_string(), *v)).collect();
-        provs.sort_by(|a, b| b.1.cmp(&a.1));
+        provs.sort_by_key(|b| std::cmp::Reverse(b.1));
         for (p, n) in &provs {
             println!(
                 "    {p:<16} {n:>8}  {:>6.2}% of arguments",

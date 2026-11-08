@@ -1,13 +1,13 @@
 //! Audio models on the fold substrate.
 //!
 //! The module separates three concerns:
-//! - [`AudioView`] is the canonical borrowed PCM boundary. Codecs and microphones live outside
+//! - `AudioView` is the canonical borrowed PCM boundary. Codecs and microphones live outside
 //!   `modelfold` and provide interleaved `f32` samples here.
-//! - [`CavityLift`] turns arbitrary-length waveforms into fixed-width source/filter features.
-//! - [`AudioClassificationFold`] accumulates those features into the same closed-form,
+//! - `CavityLift` turns arbitrary-length waveforms into fixed-width source/filter features.
+//! - `AudioClassificationFold` accumulates those features into the same closed-form,
 //!   shard-mergeable, exactly unfoldable normal equations used by other model domains.
 //!
-//! TTS, ASR, captioning, enhancement, and separation are task contracts in [`model`]. A trait is
+//! TTS, ASR, captioning, enhancement, and separation are task contracts in `model`. A trait is
 //! not a claim that a production-quality model ships in this module; implementations must report
 //! their own quality and complexity. PCM traversal and waveform generation are necessarily linear
 //! in the number of input or output samples. The fold state is bounded in dataset length once the

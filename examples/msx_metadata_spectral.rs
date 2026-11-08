@@ -243,7 +243,7 @@ fn gen_synthetic(rng: &mut Lcg) -> (Vec<SeriesMeta>, Vec<Vec<u8>>) {
         // Research §4b: fluid-sensitive fat-suppressed series in all three planes for
         // ~91% of studies; the rest carry a mixed protocol.
         let fs_all = rng.next() % 100 < 91;
-        let field = if site % 2 == 0 { "3t" } else { "1.5t" };
+        let field = if site.is_multiple_of(2) { "3t" } else { "1.5t" };
         let scanner = format!("site_{site:02}_m{}", i % 3);
         let planes: [(String, bool, bool); 3] = if fs_all {
             [
@@ -651,7 +651,7 @@ fn ridge_read(
     for &lam in lams {
         let w = ft.solve(Some(lam));
         let logits = w.predict(&xva32, nva);
-        let scores: Vec<f64> = logits.chunks_exact(2).map(|row| row[1] as f64).collect();
+        let scores: Vec<f64> = logits.chunks_exact(2).map(|row| row[1]).collect();
         let a = auc(&scores, lva);
         if a > best.0 {
             best = (a, scores);

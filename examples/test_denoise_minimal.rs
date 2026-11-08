@@ -58,10 +58,7 @@ fn main() {
         "deno:  min={:.4} max={:.4} mean={:.4}",
         d_min, d_max, d_mean
     );
-    println!(
-        "{}: raw={:.2}dB  spec={:.2}dB",
-        "0001.png", raw_psnr, spec_psnr
-    );
+    println!("0001.png: raw={:.2}dB  spec={:.2}dB", raw_psnr, spec_psnr);
 
     // Check first 10 pixels
     println!("\nFirst 10 orig vs noisy vs denoised:");

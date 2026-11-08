@@ -236,7 +236,7 @@ pub fn seasonality_for_freq(freq: &str) -> usize {
         _ => 1,
     };
     let n = n.max(1) as u64;
-    if base_seasonality % n == 0 {
+    if base_seasonality.is_multiple_of(n) {
         (base_seasonality / n) as usize
     } else {
         1

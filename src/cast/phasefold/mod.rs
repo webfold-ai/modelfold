@@ -6,13 +6,13 @@
 //! declaration, so `check-citations` passed over it vacuously — a green gate that had not looked.
 //! Three of its claims are proof-shaped, and each now carries a warrant where it is made:
 //!
-//! * the **merge-and-unlearn** monoid-and-group law behind [`Table::merge`]/[`Table::unlearn`] —
+//! * the **merge-and-unlearn** monoid-and-group law behind `Table::merge`/`Table::unlearn` —
 //!   **Proved (riding)** on `Substrate/Collapse.streaming_law`, `MirasCountLM.hebb_comm` /
 //!   `forget_hebb` and `HashTrinityCore.merge_BU` / `fusion_is_commutative_monoid`, with the ℕ
-//!   partial-subtraction and f64 caveats stated. See [`Table`]'s doc.
-//! * [`level_alpha`]'s *"the null, reached exactly, with no threshold"* — the no-threshold half is
+//!   partial-subtraction and f64 caveats stated. See `Table`'s doc.
+//! * `level_alpha`'s *"the null, reached exactly, with no threshold"* — the no-threshold half is
 //!   checkable in the function body; the reading of `τ̂² ≤ 0` as *"this level says nothing"* is
-//!   **Asserted (not proved)**. See [`level_alpha`]'s doc.
+//!   **Asserted (not proved)**. See `level_alpha`'s doc.
 //! * the quantile anchor-shift identity `Q_q(a + R) = a + Q_q(R)` — **Asserted (not proved)**;
 //!   `prior-art.sh quantile` finds one `def` and zero theorems in the four corpora. See
 //!   [`DirectFold::forecast_dist`]'s body.
@@ -491,7 +491,7 @@
 //! exactly as an empty cell is skipped. That is the null-reaching property, and it is structural
 //! rather than tuned: **when no level knows anything, every `w` is zero, `prior_weight = ∏(1 − w)`
 //! is 1, and the ladder emits the prior.** Note the ladder already *terminates* in the
-//! unconditional — [`DirectFold::blend`] seeds `est` with `prior_coded()` — so no rung had to be
+//! unconditional — `DirectFold::blend` seeds `est` with `prior_coded()` — so no rung had to be
 //! added. The prior was always rung 4; what was missing was a weight rule under which any mass
 //! could ever arrive there.
 //!
@@ -805,7 +805,7 @@
 //!
 //! `18dec6f` deleted `α = 8.0` by observing that `w = n/(n+α)` is the *correct form with the
 //! constant left unestimated*: the one-way random-effects posterior weight is `n/(n + σ²/τ_l²)`, so
-//! `α` is a **functional of the table**, and [`level_alpha`] estimates it per level by method of
+//! `α` is a **functional of the table**, and `level_alpha` estimates it per level by method of
 //! moments. `69e48dc` then measured the seasonal-naive anchor, lost 0.9659 to 0.8906, and named
 //! the remaining constant in its own diagnosis: the anchor is an EMA whose halflife is **hard-set
 //! to one seasonal period**, and the grid says the anchor's *variance*, not its bias, is what the
@@ -837,7 +837,7 @@
 //!
 //! `q → ∞` (no observation noise) gives `a → 1`: the anchor **is** the last observation, halflife
 //! 0. `q → 0` (a level that never moves) gives `a → 0`: the anchor never updates. Both limits are
-//! reached exactly, with no threshold, exactly as `τ̂² ≤ 0` is in [`level_alpha`].
+//! reached exactly, with no threshold, exactly as `τ̂² ≤ 0` is in `level_alpha`.
 //!
 //! **2. `q` is identified by method of moments, from the seasonal difference.** `Δ_S y_t =
 //! y_t − y_{t−S}` annihilates `s_{t mod S}` and leaves `(μ_t − μ_{t−S}) + ε_t − ε_{t−S}`. The level
@@ -862,7 +862,7 @@
 //! length**, because an EMA whose halflife exceeds its own history cannot be distinguished from one
 //! that never updates, and the history length is a property of the table rather than a chosen
 //! number. When `Δ_S y` cannot be formed at all or is constant, the rule returns `None` and the
-//! halflife falls back to the shipped `season`, exactly as an unidentified level in [`level_alpha`]
+//! halflife falls back to the shipped `season`, exactly as an unidentified level in `level_alpha`
 //! falls back to `prior_weight = 1`.
 //!
 //! **Why estimated and not chosen.** Every quantity above is a count or a moment of `history`. If
@@ -1245,7 +1245,7 @@
 //! The **clustered** form is a different object and the distinction is the whole point:
 //! `n_eff = n/(1 + (n−1)ρ)` is **bounded above by `1/ρ`**, so `w → (1/ρ)/((1/ρ) + α) = 1/(1 + αρ)`
 //! **and does not saturate at 1**. That is the weight the pooling diagnosis asked for. It is
-//! reached from the *same* between/within decomposition [`level_alpha`] already computes, read on
+//! reached from the *same* between/within decomposition `level_alpha` already computes, read on
 //! the series axis: `ρ_ICC = τ̂²/(τ̂² + σ̂²) = 1/(1 + α_l)`.
 //!
 //! ## What `ρ` is here, and how it is estimated from the table
@@ -1308,7 +1308,7 @@
 //! > interquartile range of the per-cell `ρ̂` ≥ 0.25. *Predicted: the spread is large but it is
 //! > sampling noise on `n_i ≈ 15`, not signal — `sd(ρ̂) ≈ 1/√n ≈ 0.26` under the null — so the
 //! > spread cannot be distinguished from noise and cannot be spent.* This is the same null
-//! > [`level_alpha`] reaches with `τ̂² ≤ 0`.
+//! > `level_alpha` reaches with `τ̂² ≤ 0`.
 //!
 //! > **K2 HEADLINE.** Pooled geometric MASE÷SN on FAST28 must beat **0.8906** by more than 0.010.
 //! > *Predicted: not reached, and not run if K1 fails.*
@@ -1391,7 +1391,7 @@
 //! the effect it is looking for cannot be spent**, and that is true independently of what `ρ` is.
 //! K1b's escape hatch dies on the same fact: the per-cell `ρ̂` interquartile range clears the
 //! registered 0.25 on nearly every config (`solar/H` −0.112/+0.821), but at `n̄ ≈ 3–30` that spread
-//! is exactly what sampling noise alone produces. It is the null [`level_alpha`] reaches at
+//! is exactly what sampling noise alone produces. It is the null `level_alpha` reaches at
 //! `τ̂² ≤ 0`, reached again on a different axis.
 //!
 //! **K4, THE C4 CONFIGS, ANSWERED AND AGAINST THE MECHANISM.** `solar/H` (S=24) `φ_k1 = 0.867`,
@@ -1422,10 +1422,10 @@
 //! `n_eff = n/(1 + (n−1)ρ_ICC)` is **bounded by `1/ρ`**, so `w → 1/(1 + αρ)` and **does not
 //! saturate at 1** — which is precisely what `aefbc59`/`fb9413b` demanded of a fix for pooling and
 //! what no serial form can supply. It needs no lag product and no new pair statistic: `ρ_ICC` is
-//! `τ̂²/(τ̂² + σ̂²) = 1/(1 + α_l)`, read off the between/within decomposition [`level_alpha`] already
+//! `τ̂²/(τ̂² + σ̂²) = 1/(1 + α_l)`, read off the between/within decomposition `level_alpha` already
 //! computes from `sum`, `cnt` and `psq` — all row sums, all bit-exact under merge and unlearn. Read
 //! on the SERIES axis rather than the level axis it is the clustered deflation for pooling; read on
-//! the level axis as it already stands it is a one-line change to [`DirectFold::lambda`] with no
+//! the level axis as it already stands it is a one-line change to `DirectFold::lambda` with no
 //! new state at all. **Nothing in this commit's refutation touches it, and it should be measured
 //! against the pooling arm's +31.9%, not against the solo headline.**
 //!
@@ -1438,7 +1438,7 @@
 //! **That is a derivation error and it is retracted here before it is measured.** The
 //! non-saturation is real; it is bought by charging the same variance component twice.
 //!
-//! [`level_alpha`] fits the one-way random-effects model `y_ij = μ + a_i + e_ij`, `var(a) = τ²`,
+//! `level_alpha` fits the one-way random-effects model `y_ij = μ + a_i + e_ij`, `var(a) = τ²`,
 //! `var(e) = σ²`, `α = σ²/τ²`. The posterior mean of `a_i` given the cell's `n` observations has
 //! precision `1/τ² + n/σ²`, so the weight on the cell mean is
 //!
@@ -1486,11 +1486,11 @@
 //! ```
 //!
 //! This is **not** self-referential: `ρ` comes from the CHILD level's decomposition and `α` from
-//! the parent's, so no variance component is charged twice. It needs no new state — [`level_alpha`]
+//! the parent's, so no variance component is charged twice. It needs no new state — `level_alpha`
 //! already reads `sum`, `cnt` and `psq`, all row sums, all bit-exact under merge and unlearn, and
 //! `C_i` is a count of occupied children, also a row-derived quantity. `α_{l−1} = ∞` (the child
 //! level explains nothing) gives `ρ = 0` and no deflation at all — **the null reached exactly, with
-//! no threshold**, the same edge [`level_alpha`] already has.
+//! no threshold**, the same edge `level_alpha` already has.
 //!
 //! Substituting `m̄ = n/C` and letting `n → ∞` at fixed `C`:
 //!

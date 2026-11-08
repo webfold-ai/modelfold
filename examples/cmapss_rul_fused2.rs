@@ -96,7 +96,7 @@ fn collect(path: &str) -> (Vec<[f32; 56]>, Vec<f64>, Vec<f64>, usize) {
             return;
         }
         n_eng += 1;
-        let is_val = n_eng % 5 == 0;
+        let is_val = n_eng.is_multiple_of(5);
         let max_cycle = rows.last().unwrap().cycle as f64;
         for start in 0..=(rows.len() - WINDOW) {
             let window = &rows[start..start + WINDOW];

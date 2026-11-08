@@ -430,7 +430,7 @@ pub mod gptq {
     /// CURRENT (error-fed) block — the SAME chart the naive pack builds, but each column's residual is
     /// pushed onto the remaining columns through `H⁻¹`, so the codes minimize the OUTPUT distortion.
     ///
-    /// `levels = carrier.qmask()` (Q8→255, Q4→15, Q2→3). Reuses [`feedback_hi`] (shared with
+    /// `levels = carrier.qmask()` (Q8→255, Q4→15, Q2→3). Reuses `feedback_hi` (shared with
     /// [`gptq_ternary`]). `TernaryDP4A.residual_bound` bounds the per-code drop.
     #[must_use]
     pub fn gptq_affine(
@@ -666,7 +666,7 @@ pub mod lqquant {
     /// normalized `[-1,1]` scale (see [`lloyd_fit_anchored`]), not the raw weight scale. `w` flat
     /// row-major.
     /// One fused streaming pass — normalize, assign, dequantize, per block — writing straight into
-    /// `out`. Deliberately does NOT call [`block_normalize`] first: that would materialize a whole
+    /// `out`. Deliberately does NOT call `block_normalize` first: that would materialize a whole
     /// second `w.len()`-sized copy (`normed`) alive at the same time as `out`, doubling peak memory
     /// for no reason on a large tensor (this is what actually OOM-killed the process on Gemma3's
     /// 262144×640 embed — confirmed by process RSS climbing then the process vanishing with exit 137
@@ -689,7 +689,7 @@ pub mod lqquant {
 
     /// **THE ANCHORED LLOYD FIT** — `Model.lean`'s `lloydFit`/`lloydStep`: the same Lloyd mechanics
     /// `VecCodebook::fit` already proves (`dim=1`, SELECT → ACCUMULATE → centroid), run on a sample
-    /// that must ALREADY be per-block-normalized (build it by [`block_normalize`]-ing real blocks and
+    /// that must ALREADY be per-block-normalized (build it by `block_normalize`-ing real blocks and
     /// concatenating their normalized halves — so the fit sees the same `[-1,1]`-ish scale `cb_floor`
     /// applies levels at), then pin the throne: force the min/max centroid to exactly `-1.0`/`1.0` and
     /// whichever level lands nearest zero to exactly `0.0` (NF4's own design — zero must be exactly
@@ -809,7 +809,7 @@ pub mod lqquant {
     /// row-major. Shared by every real model in this crate. Returns `(f32_bytes, packed_bytes)` (the
     /// per-tensor `s` scale vector counted in the packed size too).
     pub fn floor_awq_inplace(
-        w: &mut Vec<f32>,
+        w: &mut [f32],
         in_dim: usize,
         out_dim: usize,
         act_mag: &[f32],
@@ -919,7 +919,7 @@ pub mod lqquant {
         for &(bits, k) in &LEVELS {
             let cb = VecCodebook::fit(&smp, 1, k, 6);
             let idx: Vec<u32> = smp.iter().map(|&v| cb.assign(&[v])).collect();
-            if recon_rms(&smp, &cb.centroids(), &idx) <= tau {
+            if recon_rms(&smp, cb.centroids(), &idx) <= tau {
                 chosen = Some((bits, k));
                 break;
             }
@@ -957,7 +957,7 @@ pub mod lqquant {
             }
         }
 
-        /// The dequantized weights (recovery: bf16 passthrough is exact; else cb[idx]).
+        /// The dequantized weights (recovery: bf16 passthrough is exact; else cb`idx`).
         #[must_use]
         pub fn decode(&self) -> Vec<f32> {
             if self.bits == 16 {
@@ -1043,10 +1043,17 @@ pub mod lqquant {
 
         #[test]
         fn noise_tensor_passes_through_bf16() {
-            let vals: Vec<f32> = (0u32..2000)
+            // Zero-mean noise. The metric is relative (`recon_rms` divides by the norm of the
+            // values), so an un-centred tensor with a large mean is reconstructed well by few
+            // levels whatever its entropy: the uncentred version of this input passes at 6 bits
+            // (relative error 0.0078 with ideal Lloyd centroids). Centred, the best level (8 bits)
+            // has relative error ~0.004, so a budget of 0.001 is below every level: bf16.
+            let raw: Vec<f32> = (0u32..2000)
                 .map(|i| (i.wrapping_mul(2654435761) % 1000) as f32 / 17.0)
                 .collect();
-            let qt = pick_level(&vals, 0.01);
+            let mean = raw.iter().sum::<f32>() / raw.len() as f32;
+            let vals: Vec<f32> = raw.iter().map(|v| v - mean).collect();
+            let qt = pick_level(&vals, 0.001);
             assert_eq!(
                 qt.bits, 16,
                 "high-entropy tensor at a tight budget → bf16 passthrough"
@@ -1104,7 +1111,7 @@ pub mod q20 {
     /// offset (j%4)·2.
     pub fn q2_0_quantize(x: &[f32]) -> Vec<u8> {
         assert!(
-            x.len() % QK_PRISM == 0,
+            x.len().is_multiple_of(QK_PRISM),
             "q2_0 rows are multiples of {QK_PRISM}, got {}",
             x.len()
         );
@@ -1128,7 +1135,7 @@ pub mod q20 {
     /// Decode `block_q2_0` bytes back to f32 — `dequantize_row_q2_0`: `(q − 1) · f16(d)`.
     pub fn q2_0_dequantize(bytes: &[u8], out: &mut [f32]) {
         assert!(
-            bytes.len() % Q2_0_BLOCK_BYTES == 0
+            bytes.len().is_multiple_of(Q2_0_BLOCK_BYTES)
                 && out.len() == bytes.len() / Q2_0_BLOCK_BYTES * QK_PRISM
         );
         for (blk, ob) in bytes
@@ -1212,7 +1219,7 @@ pub mod q20 {
     #[must_use]
     pub fn q4_0_quantize(x: &[f32]) -> Vec<u8> {
         assert!(
-            x.len() % QK_PRISM == 0,
+            x.len().is_multiple_of(QK_PRISM),
             "q4_0 rows are multiples of {QK_PRISM}, got {}",
             x.len()
         );
@@ -1238,7 +1245,7 @@ pub mod q20 {
     /// Decode `block_q4_0` back to f32: `d·q + lo`.
     pub fn q4_0_dequantize(bytes: &[u8], out: &mut [f32]) {
         assert!(
-            bytes.len() % Q4_0_BLOCK_BYTES == 0
+            bytes.len().is_multiple_of(Q4_0_BLOCK_BYTES)
                 && out.len() == bytes.len() / Q4_0_BLOCK_BYTES * QK_PRISM
         );
         for (blk, ob) in bytes
@@ -1259,7 +1266,7 @@ pub mod q20 {
     /// `x[j] >= 0` (so exact zeros decode to `+d`, as in the reference).
     pub fn q1_0_quantize(x: &[f32]) -> Vec<u8> {
         assert!(
-            x.len() % QK_PRISM == 0,
+            x.len().is_multiple_of(QK_PRISM),
             "q1_0 rows are multiples of {QK_PRISM}, got {}",
             x.len()
         );
@@ -1285,7 +1292,7 @@ pub mod q20 {
     /// Decode `block_q1_0` bytes back to f32 — `dequantize_row_q1_0`: bit ? `+d` : `−d`.
     pub fn q1_0_dequantize(bytes: &[u8], out: &mut [f32]) {
         assert!(
-            bytes.len() % Q1_0_BLOCK_BYTES == 0
+            bytes.len().is_multiple_of(Q1_0_BLOCK_BYTES)
                 && out.len() == bytes.len() / Q1_0_BLOCK_BYTES * QK_PRISM
         );
         for (blk, ob) in bytes
@@ -1322,7 +1329,7 @@ pub mod q20 {
     /// the FORMAT's ceiling on dense weights, as distinct from the reference packer's.
     pub fn q2_0_quantize_fit(x: &[f32]) -> Vec<u8> {
         assert!(
-            x.len() % QK_PRISM == 0,
+            x.len().is_multiple_of(QK_PRISM),
             "q2_0 rows are multiples of {QK_PRISM}, got {}",
             x.len()
         );
@@ -1986,7 +1993,7 @@ pub mod seal {
 
 pub mod veccode {
     //! `veccode` — a LEARNED discrete visual vocabulary, closed-form. The generalisation of
-    //! [`boostfold::quant::fit`] (`Song/BoostKernel` (on song's unmerged branch `clay/song-boost-tabular-integer-grid`, `4dec433`)'s `lloydFit`) from a 1-D scalar to an
+    //! `boostfold::quant::fit` (`Song/BoostKernel` (on song's unmerged branch `clay/song-boost-tabular-integer-grid`, `4dec433`)'s `lloydFit`) from a 1-D scalar to an
     //! arbitrary-dimensional feature vector: SELECT nearest centroid → ACCUMULATE per cluster →
     //! centroid = `x = B/U`, to a fixed point. Same law, same three-step closed form, no gradient,
     //! one pass over the data (plus a handful of Lloyd refinement sweeps) — not a new mechanism, the
@@ -2040,11 +2047,11 @@ pub mod veccode {
             &self.centroids[i..i + self.dim]
         }
 
-        /// Nearest centroid by squared Euclidean distance (Song `cbAssign`, generalised from a scalar
-        /// gap to a vector norm — the SELECT half of the Lloyd step).
-        #[must_use]
-        /// All centroids, flat `[k, dim]` — the codebook's full content (the carrier's chart).
+        // Nearest centroid by squared Euclidean distance (Song `cbAssign`, generalised from a scalar
+        // gap to a vector norm — the SELECT half of the Lloyd step).
 
+        /// All centroids, flat `[k, dim]` — the codebook's full content (the carrier's chart).
+        #[must_use]
         pub fn centroids(&self) -> &[f32] {
             &self.centroids
         }
@@ -2071,7 +2078,7 @@ pub mod veccode {
         /// If `k == 0`, `dim == 0`, or `flat` is empty or not a multiple of `dim`.
         #[must_use]
         pub fn fit(flat: &[f32], dim: usize, k: usize, iters: usize) -> VecCodebook {
-            assert!(k >= 1 && dim >= 1 && !flat.is_empty() && flat.len() % dim == 0);
+            assert!(k >= 1 && dim >= 1 && !flat.is_empty() && flat.len().is_multiple_of(dim));
             let n = flat.len() / dim;
             let k = k.min(n);
 

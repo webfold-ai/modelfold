@@ -790,7 +790,12 @@ fn build_report(rows: &[Row], only: &Option<String>, wall: f64) -> String {
     let (gm_all, gm_n) = geomean_ratio(ok.iter().copied());
     let (gm_nc, gm_nc_n) =
         geomean_ratio(ok.iter().copied().filter(|r| r.dataset != "covid_deaths"));
-    let (gm_key, gm_key_n) = geomean_ratio(ok.iter().copied().filter(|r| !(r.backoff > 0.8)));
+    let (gm_key, gm_key_n) = geomean_ratio(ok.iter().copied().filter(|r| {
+        !matches!(
+            r.backoff.partial_cmp(&0.8),
+            Some(std::cmp::Ordering::Greater)
+        )
+    }));
     o.push_str("## GIFT-Eval comparable — the normalized geometric mean\n\n");
     let _ = writeln!(
         o,

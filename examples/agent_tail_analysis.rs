@@ -1097,7 +1097,7 @@ fn main() {
             .filter(|(k, _)| k.starts_with(&format!("{p}\u{1}")))
             .map(|(k, v)| (k.split('\u{1}').nth(1).unwrap_or("?").to_string(), *v))
             .collect();
-        vs.sort_by(|a, b| b.1.cmp(&a.1));
+        vs.sort_by_key(|b| std::cmp::Reverse(b.1));
         let line: Vec<String> = vs.iter().map(|(v, n)| format!("{v}={n}")).collect();
         println!("     verdict: {}", line.join("  |  "));
     }
@@ -1211,7 +1211,7 @@ fn main() {
     let singles: Vec<&(String, i64)> = tail_rows.iter().filter(|(_, n)| *n == 1).collect();
     let want = 60usize.min(singles.len());
     if want > 0 {
-        let step = (singles.len() / want).max(1);
+        let step = singles.len().checked_div(want).unwrap_or(0).max(1);
         for s in singles.iter().step_by(step).take(want) {
             println!("── {}", s.0);
             for ex in examples.neighbors(&s.0) {

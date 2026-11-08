@@ -46,13 +46,13 @@
 //! * **Flat RAM** — the per-study accumulator is `routes × (2·dim + 1)` floats and is allocated
 //!   once. A study with 500 slices and a study with 12 use the *same* bytes. Pixels are read
 //!   through the mmap and never materialised.
-//! * **Streaming** — [`Pool`] is a commutative monoid, so slices may arrive in any order, split
-//!   across any number of threads or machines, and merge with [`Pool::merge`]. Downstream,
+//! * **Streaming** — `Pool` is a commutative monoid, so slices may arrive in any order, split
+//!   across any number of threads or machines, and merge with `Pool::merge`. Downstream,
 //!   [`crate::foldtrain::FoldTrainer::merge`] is the same law one level up, so the *whole model*
 //!   is one associative reduction over the corpus.
 //! * **Arbitrary context length** — "context" here is the slice stack. Nothing in the encoder is
 //!   indexed by position-in-stack or bounded by a window; a 12-slice study and a 5,000-slice study
-//!   produce the same-width row. [`Pool::add_slice`] is the only entry point and it takes one
+//!   produce the same-width row. `Pool::add_slice` is the only entry point and it takes one
 //!   slice at a time.
 //!
 //! These are asserted, not asserted-in-prose: see `pool_is_a_commutative_monoid`,
@@ -243,7 +243,7 @@ impl Pool {
             out.push(f64::from(n).ln_1p());
             if n == 0.0 {
                 // An absent route reads as the identity, never as NaN.
-                out.extend(std::iter::repeat(0.0).take(self.dim * FEATS_PER_UNIT));
+                out.extend(std::iter::repeat_n(0.0, self.dim * FEATS_PER_UNIT));
                 continue;
             }
             let inv = 1.0 / f64::from(n);

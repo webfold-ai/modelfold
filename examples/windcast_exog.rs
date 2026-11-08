@@ -148,7 +148,7 @@ fn main() {
                     for lambda in [1e-2f64, 1.0, 10.0, 100.0] {
                         let rd = m.solve(lambda);
                         let v = validate(&rd, &train_files, max_rows, lookback, horizon, exog);
-                        if best.as_ref().map_or(true, |b| v < b.0) {
+                        if best.as_ref().is_none_or(|b| v < b.0) {
                             best = Some((v, lookback, anchor, lambda, ename, exog.to_vec()));
                         }
                     }

@@ -40,7 +40,7 @@ fn to_ids(text: &[u8], chars: &[u8]) -> Vec<usize> {
 fn sweep(data: &[usize], bsz: usize, block: usize, mut f: impl FnMut(&[usize], &[usize])) {
     let m = bsz * block;
     let mut at = 0usize;
-    while at + m + 1 <= data.len() {
+    while at + m < data.len() {
         let x = &data[at..at + m];
         let y = &data[at + 1..at + m + 1];
         f(x, y);

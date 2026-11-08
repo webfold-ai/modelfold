@@ -310,7 +310,6 @@ fn rss_kb() -> u64 {
     for line in status.lines() {
         if let Some(rest) = line.strip_prefix("VmRSS:") {
             return rest
-                .trim()
                 .split_whitespace()
                 .next()
                 .and_then(|n| n.parse().ok())
@@ -349,11 +348,11 @@ fn main() {
     for (name, html) in &pages {
         let tokens = tokenize_dom(html);
         println!(
-            "  {:>12}  {:>6} bytes → {:>6} tokens ({} tok/byte)",
+            "  {:>12}  {:>6} bytes → {:>6} tokens ({:.1} tok/byte)",
             name,
             html.len(),
             tokens.len(),
-            format!("{:.1}", tokens.len() as f64 / html.len() as f64)
+            tokens.len() as f64 / html.len() as f64
         );
         all_tokens.push(tokens);
     }
@@ -540,7 +539,7 @@ fn token_name(t: u32) -> String {
         3 => "TEXT".to_string(),
         n if n >= 4 && n < 4 + TAGS.len() as u32 => TAGS[(n - 4) as usize].to_string(),
         n if n >= 60 && n < 60 + ATTRS.len() as u32 => ATTRS[(n - 60) as usize].to_string(),
-        n if n >= 100 && n < 1124 => format!(".cls{}", n - 100),
+        n if (100..1124).contains(&n) => format!(".cls{}", n - 100),
         n if n >= 1124 => format!("txt{}", n - 1124),
         _ => "?".to_string(),
     }
@@ -575,7 +574,7 @@ fn decode_tokens(tokens: &[u32]) -> String {
             }
             TEXT => {
                 if i + 1 < tokens.len() {
-                    out.push_str(&format!("[txt] ",));
+                    out.push_str("[txt] ");
                     i += 2;
                 } else {
                     i += 1;

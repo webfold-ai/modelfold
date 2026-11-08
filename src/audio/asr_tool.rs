@@ -31,7 +31,7 @@
 //! ## Why a closure and not a fold-trained head at v0
 //!
 //! The fold-native character head needs `(mel_frame, char)` pairs — those require a
-//! labelled ASR corpus, and the AsrFold example ([`examples/asr_fold.rs`]) measures
+//! labelled ASR corpus, and the AsrFold example (`examples/asr_fold.rs`) measures
 //! this exact pipeline on real LibriSpeech. v0 ships the recognizer shape so the
 //! agent surface compiles; v1 wires the head the AsrFold example already measures.
 
@@ -85,7 +85,7 @@ impl LexiconAsr {
     /// Construct a Parakeet-profile recognizer with a custom frame read.
     ///
     /// The Parakeet profile is locked to 16 kHz (`MelConfig::parakeet`'s contract).
-    /// For a non-Parakeet profile, call [`Self::new`] with a custom `MelConfig`.
+    /// For a non-Parakeet profile, call `Self::new` with a custom `MelConfig`.
     pub fn new_parakeet<F>(n_mels: usize, vocab: Vec<char>, read: F) -> Result<Self, AsrError>
     where
         F: Fn(&[f32]) -> usize + Send + Sync + 'static,

@@ -136,7 +136,7 @@ fn main() {
     let mut trainer_embed =
         modelfold::FoldTrainer::<modelfold::CpuBackend>::new(EMBED_DIM, EMBED_DIM, 1e-4, false);
     for i in 0..200 {
-        let noise = ((i as f32 * 17.3).sin() * 0.05) as f32;
+        let noise = (i as f32 * 17.3).sin() * 0.05;
         let noisy_embed: Vec<f32> = embed.iter().map(|&v| v + noise).collect();
         trainer_embed.fold(&noisy_embed, &embed, 1);
     }

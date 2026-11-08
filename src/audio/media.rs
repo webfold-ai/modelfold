@@ -38,7 +38,11 @@ impl<'a> AudioView<'a> {
         if self.samples.is_empty() {
             return Err(AudioViewError::EmptyAudio);
         }
-        if self.samples.len() % usize::from(self.channels) != 0 {
+        if !self
+            .samples
+            .len()
+            .is_multiple_of(usize::from(self.channels))
+        {
             return Err(AudioViewError::IncompleteFrame {
                 samples: self.samples.len(),
                 channels: self.channels,

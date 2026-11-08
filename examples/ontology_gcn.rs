@@ -255,7 +255,7 @@ fn main() {
         let mut best_acc = 0.0;
         for epoch in 0..epochs {
             // Forward
-            let pred = gcn_forward(&x, &a, &w0, &w1);
+            let pred = gcn_forward(&x, a, &w0, &w1);
             let loss = cross_entropy(&pred, &labels);
             let acc = accuracy(&pred, &labels);
 
@@ -265,9 +265,9 @@ fn main() {
                 for j in 0..h {
                     let old = w0[i][j];
                     w0[i][j] = old + eps;
-                    let loss_p = cross_entropy(&gcn_forward(&x, &a, &w0, &w1), &labels);
+                    let loss_p = cross_entropy(&gcn_forward(&x, a, &w0, &w1), &labels);
                     w0[i][j] = old - eps;
-                    let loss_m = cross_entropy(&gcn_forward(&x, &a, &w0, &w1), &labels);
+                    let loss_m = cross_entropy(&gcn_forward(&x, a, &w0, &w1), &labels);
                     w0[i][j] = old - lr * (loss_p - loss_m) / (2.0 * eps);
                 }
             }
@@ -275,9 +275,9 @@ fn main() {
                 for j in 0..c {
                     let old = w1[i][j];
                     w1[i][j] = old + eps;
-                    let loss_p = cross_entropy(&gcn_forward(&x, &a, &w0, &w1), &labels);
+                    let loss_p = cross_entropy(&gcn_forward(&x, a, &w0, &w1), &labels);
                     w1[i][j] = old - eps;
-                    let loss_m = cross_entropy(&gcn_forward(&x, &a, &w0, &w1), &labels);
+                    let loss_m = cross_entropy(&gcn_forward(&x, a, &w0, &w1), &labels);
                     w1[i][j] = old - lr * (loss_p - loss_m) / (2.0 * eps);
                 }
             }
@@ -365,7 +365,7 @@ fn main() {
     println!("| Ontology LinkTypes | – | explicit (declared) |");
     println!("| Random edges | – | baseline (chance) |");
     println!("| Self-loops only (MLP) | – | ablated (no graph) |");
-    println!("");
+    println!();
     println!("Key manipulation: removing ontology LinkTypes collapses GCN → MLP,");
     println!("proving the ontology's LinkType graph carries the structural signal.");
     println!("Adding spurious edges tests whether the ontology's graph is minimal.");

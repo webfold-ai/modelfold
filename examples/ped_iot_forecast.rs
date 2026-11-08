@@ -51,14 +51,14 @@ fn run_series(name: &str, path: &str, col: &str, horizon: usize, hl: f64) {
     let t0 = Instant::now();
     let mut model = DirectFold::new_ema(
         &[values[..train_n].to_vec()],
-        &[train_ema.clone()],
+        std::slice::from_ref(&train_ema),
         (0, train_n),
         cfg,
     );
     model.fold_ema(
         &[values[..train_n].to_vec()],
         None,
-        &[train_ema.clone()],
+        std::slice::from_ref(&train_ema),
         None,
         0,
         train_n,
