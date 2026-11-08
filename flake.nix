@@ -73,6 +73,9 @@
         cleanSource = false;
         # Library workspace: no binaries to build, so no `bins` packages.
         bins = { };
+        # The repository's own cargo-deny policy: the advisory ignores (also used by the audit gate)
+        # and the license allow-list.
+        denyConfig = ./deny.toml;
         gitInputs = {
           "https://github.com/Ptyktos/guardfold" = guardfold;
           "https://github.com/webfold-ai/transcode" = transcode;
