@@ -76,6 +76,4 @@ can be CycloneDX-bumped on request by
 
 ## License
 
-This policy applies to `modelfold` under [FSL-1.1-ALv2](./LICENSE).
-It will convert to Apache 2.0 on 2030-01-01 alongside the rest of
-the project.
+This policy applies to `modelfold` under [Apache-2.0](./LICENSE).

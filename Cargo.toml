@@ -2,7 +2,7 @@
 name = "modelfold"
 version = "0.1.0"
 edition = "2021"
-license = "FSL-1.1-ALv2"
+license = "Apache-2.0"
 description = "The ML primitives of x = B/U — emit (GPU kernel-gen), carrier (quantization), and the fold (closed-form training) — standing on the hashtrinity Table. The reusable substrate a serving application composes."
 
 # Rust Implementation Standard clause 4.2 / Annex E.2. The gates read this field to
