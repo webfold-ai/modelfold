@@ -863,6 +863,7 @@ fn metrics(truth: &[usize], pred: &[usize], classes: usize) -> Metrics {
 }
 
 /// Lambda selection on the spatial held-out block of the train split, then one test evaluation.
+#[allow(clippy::too_many_arguments)] // the probe protocol takes its inputs explicitly
 fn evaluate(
     name: &str,
     dim: usize,
@@ -904,7 +905,7 @@ fn evaluate(
             yval.len()
         );
         sweep.push(json!({"lambda": lam, "val_acc": m.acc, "val_macro_f1": m.macro_f1}));
-        if best.map_or(true, |(f, _)| m.macro_f1 > f) {
+        if best.is_none_or(|(f, _)| m.macro_f1 > f) {
             best = Some((m.macro_f1, lam));
         }
     }
@@ -1001,7 +1002,7 @@ fn train_mae(train_norm: &[Vec<f32>], cfg: &VitConfig, secs: f64) -> MaeRun {
         let loss = vit.mae_step(&batch, MAE_MASK, MAE_LR, step) as f64;
         block_sum += loss;
         block_n += 1;
-        if step % MAE_LOG_EVERY == 0 {
+        if step.is_multiple_of(MAE_LOG_EVERY) {
             let mean = block_sum / block_n as f64;
             curve.push((step, mean));
             eprintln!(
