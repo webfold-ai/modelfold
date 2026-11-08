@@ -4,7 +4,7 @@ Input: 12-band S2 L2A chips dumped by `eo_probe --dump-s2-12` (DN, 10 m, [band][
 Output: per chip, per 16 px patch (row-major, 8x8 per chip), the student location tokens
 (128-d, and the 64-d Matryoshka prefix), averaged over the 4x4 encoder tokens in each patch.
 """
-import json, sys, time
+import json, os, sys, time
 import numpy as np
 import torch
 from olmoearth_pretrain.model_loader import load_model_from_path
@@ -16,6 +16,7 @@ CKPT = sys.argv[3]
 CHIP, PATCH_SIZE, PPS = 128, 4, 8          # encoder token = 4 px = 40 m; 16 px patch = 4x4 tokens
 BATCH = 8
 DATES = {"train": (15, 5, 2024), "test": (7, 6, 2024)}   # (day, zero-indexed month, year)
+os.makedirs(OUT, exist_ok=True)
 torch.set_num_threads(4)
 
 model = load_model_from_path(CKPT, load_weights=True).eval()

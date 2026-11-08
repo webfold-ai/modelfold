@@ -98,8 +98,8 @@
   "commands": [
     "cargo build --release --example eo_probe",
     "cargo run --release --example eo_probe -- --data-only",
-    "cargo run --release --example eo_probe -- --mae-secs 0 > results/run.log 2>&1",
-    "(this run) eo_probe target/release/examples/eo_probe --olmo-dir /tmp/claude-0/-home-user/9a141e9a-2e3b-591b-882f-e0535e7e065d/scratchpad/olmo/feats --mae-secs 0"
+    "cargo run --release --example eo_probe -- --mae-secs 900 > results/run.log 2>&1",
+    "(this run) eo_probe target/release/examples/eo_probe --olmo-dir /tmp/claude-0/-home-user/9a141e9a-2e3b-591b-882f-e0535e7e065d/scratchpad/olmo/feats"
   ],
   "features": {
     "olmo_student128": {
@@ -540,29 +540,7 @@
     "procedure": "standardise with fit-block stats; fit on train chips with col < 12; choose lambda by held-out macro-F1 on train chips with col >= 13 (col 12 unused); then refit on all train patches and evaluate on test once"
   },
   "mae": {
-    "batch": 8,
-    "checkpoint": "/home/user/modelfold/eo/results/h2h/mae_checkpoint.bin",
-    "checkpoint_reload_max_embedding_diff": 0.0,
-    "config": {
-      "bands": 4,
-      "decoder_depth": 1,
-      "decoder_dim": 32,
-      "depth": 2,
-      "dim": 64,
-      "heads": 4,
-      "img": 128,
-      "mlp_dim": 128,
-      "patch": 16
-    },
-    "init_seed": 1,
-    "loss_curve": [],
-    "lr": 0.0010000000474974513,
-    "mask_ratio": 0.75,
-    "step_seed": "step index (fresh per step)",
-    "steps": 0,
-    "train_chips": 255,
-    "train_seconds": 4.8e-7,
-    "wall_budget_seconds": 0.0
+    "skipped": "olmo-dir run: the OlmoEarth features replace the MAE"
   },
   "network": {
     "bytes": null,
@@ -619,6 +597,6 @@
     }
   },
   "timing_seconds": {
-    "total": 38.63586969
+    "total": 37.807361102
   }
 }

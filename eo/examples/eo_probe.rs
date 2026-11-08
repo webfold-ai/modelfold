@@ -1260,33 +1260,59 @@ fn main() -> Res<()> {
         vit0.num_params()
     );
 
-    let train_norm: Vec<Vec<f32>> = train
-        .chips
-        .iter()
-        .map(|c| normalise_chip(&c.data, BANDS, CHIP * CHIP))
-        .collect();
-    let mae = train_mae(&train_norm, &cfg, mae_secs);
-    eprintln!(
-        "[mae] done: {} steps in {:.1}s on {} train chips",
-        mae.steps,
-        mae.seconds,
-        train_norm.len()
-    );
-    let ckpt_path = results_dir.join("mae_checkpoint.bin");
-    mae.vit.save(&ckpt_path)?;
-    let reloaded = Vit::load(&ckpt_path)?;
-    let probe_chip = &test.chips[0].data;
-    let max_diff = mae
-        .vit
-        .embed(probe_chip)
-        .iter()
-        .zip(reloaded.embed(probe_chip))
-        .map(|(a, b)| (a - b).abs())
-        .fold(0f32, f32::max);
-    eprintln!("[mae] checkpoint saved and reloaded, max embedding diff {max_diff}");
+    // The MAE is trained only for the committed run. With --olmo-dir the OlmoEarth features replace
+    // it, so the MAE is skipped entirely: no training, no embedding, no checkpoint.
+    let (mae_tr, mae_te, mae_json): (Vec<Vec<f32>>, Vec<Vec<f32>>, Value) = if olmo_dir.is_none() {
+        let train_norm: Vec<Vec<f32>> = train
+            .chips
+            .iter()
+            .map(|c| normalise_chip(&c.data, BANDS, CHIP * CHIP))
+            .collect();
+        let mae = train_mae(&train_norm, &cfg, mae_secs);
+        eprintln!(
+            "[mae] done: {} steps in {:.1}s on {} train chips",
+            mae.steps,
+            mae.seconds,
+            train_norm.len()
+        );
+        let ckpt_path = results_dir.join("mae_checkpoint.bin");
+        mae.vit.save(&ckpt_path)?;
+        let reloaded = Vit::load(&ckpt_path)?;
+        let probe_chip = &test.chips[0].data;
+        let max_diff = mae
+            .vit
+            .embed(probe_chip)
+            .iter()
+            .zip(reloaded.embed(probe_chip))
+            .map(|(a, b)| (a - b).abs())
+            .fold(0f32, f32::max);
+        eprintln!("[mae] checkpoint saved and reloaded, max embedding diff {max_diff}");
 
-    let mae_tr: Vec<Vec<f32>> = train.chips.iter().map(|c| mae.vit.embed(&c.data)).collect();
-    let mae_te: Vec<Vec<f32>> = test.chips.iter().map(|c| mae.vit.embed(&c.data)).collect();
+        let mae_tr: Vec<Vec<f32>> = train.chips.iter().map(|c| mae.vit.embed(&c.data)).collect();
+        let mae_te: Vec<Vec<f32>> = test.chips.iter().map(|c| mae.vit.embed(&c.data)).collect();
+        let mae_json = json!({
+                "config": {"bands": cfg.bands, "img": cfg.img, "patch": cfg.patch, "dim": cfg.dim, "depth": cfg.depth, "heads": cfg.heads, "mlp_dim": cfg.mlp_dim, "decoder_dim": cfg.decoder_dim, "decoder_depth": cfg.decoder_depth},
+                "init_seed": VIT_SEED,
+                "train_chips": train_norm.len(),
+                "batch": MAE_BATCH,
+                "mask_ratio": MAE_MASK,
+                "lr": MAE_LR,
+                "steps": mae.steps,
+                "train_seconds": mae.seconds,
+                "wall_budget_seconds": mae_secs,
+                "step_seed": "step index (fresh per step)",
+                "loss_curve": mae.curve.iter().map(|(s, l)| json!({"step": s, "mean_masked_mse": l})).collect::<Vec<_>>(),
+                "checkpoint": ckpt_path.display().to_string(),
+                "checkpoint_reload_max_embedding_diff": max_diff,
+        });
+        (mae_tr, mae_te, mae_json)
+    } else {
+        (
+            Vec::new(),
+            Vec::new(),
+            json!({"skipped": "olmo-dir run: the OlmoEarth features replace the MAE"}),
+        )
+    };
 
     // 5. Probes
     let ytr: Vec<usize> = train_pats.iter().map(|p| index_of(p.2).unwrap()).collect();
@@ -1305,16 +1331,20 @@ fn main() -> Res<()> {
             gather_patches(&vit0_tr, dim_vit, &train_pats),
             gather_patches(&vit0_te, dim_vit, &test_pats),
         ),
-        (
-            "vit_mae",
-            dim_vit,
-            gather_patches(&mae_tr, dim_vit, &train_pats),
-            gather_patches(&mae_te, dim_vit, &test_pats),
-        ),
     ];
+    if olmo_dir.is_none() {
+        feats.insert(
+            2,
+            (
+                "vit_mae",
+                dim_vit,
+                gather_patches(&mae_tr, dim_vit, &train_pats),
+                gather_patches(&mae_te, dim_vit, &test_pats),
+            ),
+        );
+    }
     if let Some(dir) = &olmo_dir {
         // OlmoEarth student location tokens, one [NPATCH x dim] block per chip, in chip order.
-        feats.retain(|f| f.0 != "vit_mae");
         for (name, dim) in [("olmo_student128", 128usize), ("olmo_student64", 64)] {
             let file = |split: &str| dir.join(format!("olmo_{split}_{name}.f32"));
             let tr = read_f32(&file("train"))?;
@@ -1416,21 +1446,7 @@ fn main() -> Res<()> {
         "features_unstandardised_ablation": unstandardised,
         "baseline_majority": baseline,
         "sanity_beats_majority": sanity,
-        "mae": {
-            "config": {"bands": cfg.bands, "img": cfg.img, "patch": cfg.patch, "dim": cfg.dim, "depth": cfg.depth, "heads": cfg.heads, "mlp_dim": cfg.mlp_dim, "decoder_dim": cfg.decoder_dim, "decoder_depth": cfg.decoder_depth},
-            "init_seed": VIT_SEED,
-            "train_chips": train_norm.len(),
-            "batch": MAE_BATCH,
-            "mask_ratio": MAE_MASK,
-            "lr": MAE_LR,
-            "steps": mae.steps,
-            "train_seconds": mae.seconds,
-            "wall_budget_seconds": mae_secs,
-            "step_seed": "step index (fresh per step)",
-            "loss_curve": mae.curve.iter().map(|(s, l)| json!({"step": s, "mean_masked_mse": l})).collect::<Vec<_>>(),
-            "checkpoint": ckpt_path.display().to_string(),
-            "checkpoint_reload_max_embedding_diff": max_diff,
-        },
+        "mae": mae_json,
         "network": {
             "requests": null,
             "bytes": null,
@@ -1451,6 +1467,20 @@ fn main() -> Res<()> {
         md_path.display()
     );
     Ok(())
+}
+
+/// The feature rows this run evaluated, in table order.
+fn feature_names(results: &Value) -> Vec<&'static str> {
+    [
+        "raw_pixel_meanstd",
+        "vit_untrained",
+        "vit_mae",
+        "olmo_student128",
+        "olmo_student64",
+    ]
+    .into_iter()
+    .filter(|n| !results["features"][*n].is_null())
+    .collect()
 }
 
 fn build_summary(
@@ -1520,7 +1550,7 @@ fn build_summary(
     ));
 
     s.push_str("## Test results (one evaluation, lambda chosen on the held-out train block)\n\n| features | dim | chosen lambda | val macro-F1 | test accuracy | test macro-F1 | beats majority |\n|---|---|---|---|---|---|---|\n");
-    for name in ["raw_pixel_meanstd", "vit_untrained", "vit_mae"] {
+    for name in feature_names(results) {
         let r = &results["features"][name];
         s.push_str(&format!(
             "| {name} | {} | {} | {} | {} | {} | {} |\n",
@@ -1541,7 +1571,7 @@ fn build_summary(
     ));
 
     s.push_str("### Ablation: features not standardised (same lambda grid and selection)\n\n| features | chosen lambda | test accuracy | test macro-F1 |\n|---|---|---|---|\n");
-    for name in ["raw_pixel_meanstd", "vit_untrained", "vit_mae"] {
+    for name in feature_names(results) {
         let r = &results["features_unstandardised_ablation"][name];
         s.push_str(&format!(
             "| {name} | {} | {} | {} |\n",
@@ -1553,24 +1583,28 @@ fn build_summary(
     s.push('\n');
 
     let m = &results["mae"];
-    s.push_str("## MAE pretraining\n\n");
-    s.push_str(&format!(
-        "- Config: {} bands, {} px, patch {}, dim {}, depth {}, heads {}, mlp {}, decoder dim {} depth {}; init seed {VIT_SEED}.\n",
-        m["config"]["bands"], m["config"]["img"], m["config"]["patch"], m["config"]["dim"], m["config"]["depth"], m["config"]["heads"], m["config"]["mlp_dim"], m["config"]["decoder_dim"], m["config"]["decoder_depth"]
-    ));
-    s.push_str(&format!(
-        "- Trained on the {} train chips only, batch {MAE_BATCH}, mask ratio {MAE_MASK}, lr {MAE_LR}, fixed budget {mae_secs} s.\n",
-        m["train_chips"]
-    ));
-    s.push_str(&format!(
-        "- Steps: {}, training time: {:.1} s.\n",
-        m["steps"],
-        m["train_seconds"].as_f64().unwrap_or(0.0)
-    ));
-    s.push_str(&format!(
-        "- Checkpoint: `{}`.\n\n",
-        m["checkpoint"].as_str().unwrap_or("")
-    ));
+    if m.get("skipped").is_some() {
+        s.push_str("## MAE pretraining\n\nSkipped in this run: `--olmo-dir` replaces the MAE with OlmoEarth features.\n\n");
+    } else {
+        s.push_str("## MAE pretraining\n\n");
+        s.push_str(&format!(
+            "- Config: {} bands, {} px, patch {}, dim {}, depth {}, heads {}, mlp {}, decoder dim {} depth {}; init seed {VIT_SEED}.\n",
+            m["config"]["bands"], m["config"]["img"], m["config"]["patch"], m["config"]["dim"], m["config"]["depth"], m["config"]["heads"], m["config"]["mlp_dim"], m["config"]["decoder_dim"], m["config"]["decoder_depth"]
+        ));
+        s.push_str(&format!(
+            "- Trained on the {} train chips only, batch {MAE_BATCH}, mask ratio {MAE_MASK}, lr {MAE_LR}, fixed budget {mae_secs} s.\n",
+            m["train_chips"]
+        ));
+        s.push_str(&format!(
+            "- Steps: {}, training time: {:.1} s.\n",
+            m["steps"],
+            m["train_seconds"].as_f64().unwrap_or(0.0)
+        ));
+        s.push_str(&format!(
+            "- Checkpoint: `{}`.\n\n",
+            m["checkpoint"].as_str().unwrap_or("")
+        ));
+    }
 
     s.push_str("## Network\n\nNot reported: `eofold::io` does not expose the request or byte counters for `read_window` or `read_bands`.\n\n");
 

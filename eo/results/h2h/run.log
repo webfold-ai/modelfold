@@ -1,15 +1,15 @@
     Finished `release` profile [optimized] target(s) in 0.04s
-     Running `target/release/examples/eo_probe --olmo-dir /tmp/claude-0/-home-user/9a141e9a-2e3b-591b-882f-e0535e7e065d/scratchpad/olmo/feats --mae-secs 0`
+     Running `target/release/examples/eo_probe --olmo-dir /tmp/claude-0/-home-user/9a141e9a-2e3b-591b-882f-e0535e7e065d/scratchpad/olmo/feats`
 [stac] train split: S2B_55GCP_20240615_0_L2A (datetime 2024-06-15T00:18:37.948000Z, cloud Some(0.099064)) found among 11 results
 [stac] test split: S2A_55GEP_20240707_0_L2A (datetime 2024-07-07T00:08:34.673000Z, cloud Some(1.85223)) found among 9 results
-[s2] train: read 2048x2048 px x 4 bands + SCL in 16.9s (EPSG 32755, origin 344800.0,5355240.0)
-[worldcover] S45E144: window 3078x1557 px at (13444,0), georef verified, 1.20s
-[worldcover] S42E144: window 3078x750 px at (13444,35250), georef verified, 1.25s
-[train] candidates 256, failed S2 QC 1, kept chips 255, patches total 16320, valid 15727 (nodata 0, share<0.6 593); 21.0s
-[s2] test: read 1280x1280 px x 4 bands + SCL in 10.5s (EPSG 32755, origin 544780.0,5355240.0)
-[worldcover] S45E147: window 1918x850 px at (6459,0), georef verified, 1.12s
-[worldcover] S42E147: window 1918x592 px at (6459,35408), georef verified, 1.05s
-[test] candidates 100, failed S2 QC 0, kept chips 100, patches total 6400, valid 6112 (nodata 0, share<0.6 288); 13.3s
+[s2] train: read 2048x2048 px x 4 bands + SCL in 16.4s (EPSG 32755, origin 344800.0,5355240.0)
+[worldcover] S45E144: window 3078x1557 px at (13444,0), georef verified, 1.18s
+[worldcover] S42E144: window 3078x750 px at (13444,35250), georef verified, 1.18s
+[train] candidates 256, failed S2 QC 1, kept chips 255, patches total 16320, valid 15727 (nodata 0, share<0.6 593); 20.4s
+[s2] test: read 1280x1280 px x 4 bands + SCL in 10.9s (EPSG 32755, origin 544780.0,5355240.0)
+[worldcover] S45E147: window 1918x850 px at (6459,0), georef verified, 1.25s
+[worldcover] S42E147: window 1918x592 px at (6459,35408), georef verified, 1.21s
+[test] candidates 100, failed S2 QC 0, kept chips 100, patches total 6400, valid 6112 (nodata 0, share<0.6 288); 14.0s
 [classes] kept 5: [10, 30, 60, 80, 90]
 [classes]   10 Tree cover         train 7263 test 3778 mean red    68.6 nir  1716.0
 [classes]   30 Grassland          train 992 test 2280 mean red   135.5 nir  1688.4
@@ -18,8 +18,6 @@
 [classes]   90 Herbaceous wetland train 55 test 0 mean red    97.4 nir  1791.6
 [patches] train kept 15727 / test kept 6076 (test excluded for non-kept class: 36)
 [features] raw and untrained-ViT features computed (ViT params 187488)
-[mae] done: 0 steps in 0.0s on 255 train chips
-[mae] checkpoint saved and reloaded, max embedding diff 0
 [baseline] majority: {"majority_class_index":3,"test_accuracy":0.0029624753127057276,"test_macro_f1":0.001969149983590417,"train_share":0.46226235137025495}
 [probe] raw_pixel_meanstd lambda 0.1: val acc 0.1384 macro-F1 0.0934 (fit 11732 rows, val 3005 rows)
 [probe] raw_pixel_meanstd lambda 1: val acc 0.1384 macro-F1 0.0934 (fit 11732 rows, val 3005 rows)
@@ -57,4 +55,4 @@
 [sanity] vit_untrained: test acc 0.4055 vs majority 0.0030 -> beats majority
 [sanity] olmo_student128: test acc 0.6685 vs majority 0.0030 -> beats majority
 [sanity] olmo_student64: test acc 0.6486 vs majority 0.0030 -> beats majority
-[done] wrote /home/user/modelfold/eo/results/h2h/results.json and /home/user/modelfold/eo/results/h2h/summary.md in 38.6s
+[done] wrote /home/user/modelfold/eo/results/h2h/results.json and /home/user/modelfold/eo/results/h2h/summary.md in 37.8s
