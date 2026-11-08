@@ -38,4 +38,4 @@ cargo build --release
 
 ## License
 
-FSL-1.1-ALv2 (Functional Source License 1.1, Apache 2.0 Change License). Free for internal, educational, and research use; prohibits competing commercial services. Automatically converts to Apache-2.0 two years after publication. Ptyktos substrate (fold-extracted).
+Apache-2.0 (see [LICENSE](./LICENSE)). Third-party attributions for the pretrained-model ports are kept in [licenses/NOTICE](./licenses/NOTICE). Ptyktos substrate (fold-extracted).

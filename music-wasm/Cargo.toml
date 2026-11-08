@@ -3,7 +3,7 @@ name = "foldmusic-wasm"
 version = "0.1.0"
 edition = "2021"
 description = "wasm-bindgen wrapper around the fold music module for browser/PWA use"
-license = "MIT OR Apache-2.0"
+license = "Apache-2.0"
 
 [lib]
 crate-type = ["cdylib", "rlib"]
