@@ -301,7 +301,7 @@ fn norm_freq_str(alias: &str) -> String {
 /// # Examples
 ///
 /// ```
-/// use castfold::gluonts::season_for_freq;
+/// use modelfold::cast::gluonts::season_for_freq;
 /// assert_eq!(season_for_freq("H"), 24);
 /// assert_eq!(season_for_freq("5T"), 288);
 /// assert_eq!(season_for_freq("D"), 1); // gluonts says 1, not 7
@@ -541,7 +541,7 @@ fn check_level(q: f64) -> f64 {
 /// # Examples
 ///
 /// ```
-/// use castfold::gluonts::pinball_loss;
+/// use modelfold::cast::gluonts::pinball_loss;
 /// // Under-forecasting at a high quantile is penalised heavily.
 /// assert_eq!(pinball_loss(10.0, 8.0, 0.9), 0.9 * 2.0);
 /// // Over-forecasting at the same level is cheap.
@@ -950,7 +950,7 @@ pub fn count_quantile_crossings(predicted: &[&[f64]], levels: &[f64]) -> usize {
 /// # Examples
 ///
 /// ```
-/// use castfold::gluonts::{GiftEvalCrps, GIFT_EVAL_QUANTILE_LEVELS};
+/// use modelfold::cast::gluonts::{GiftEvalCrps, GIFT_EVAL_QUANTILE_LEVELS};
 /// let mut acc = GiftEvalCrps::new(&GIFT_EVAL_QUANTILE_LEVELS);
 /// let actual = [10.0, 20.0];
 /// // A perfect deterministic forecast: every level sits on the truth.
@@ -1041,7 +1041,7 @@ impl GiftEvalCrps {
     /// # Examples
     ///
     /// ```
-    /// use castfold::gluonts::{GiftEvalCrps, GIFT_EVAL_QUANTILE_LEVELS};
+    /// use modelfold::cast::gluonts::{GiftEvalCrps, GIFT_EVAL_QUANTILE_LEVELS};
     /// let actual = [10.0, 20.0];
     /// let row: &[f64] = &[9.0, 21.0];
     /// let rows = vec![row; 9];

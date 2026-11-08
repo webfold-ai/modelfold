@@ -1,9 +1,9 @@
 //! `gift_eval_direct` — run castfold's [`DirectFold`] (`cast::phasefold`) over the full 97-task
-//! official GIFT-Eval suite, instead of [`CastFold`]'s autoregressive rollout.
+//! official GIFT-Eval suite, instead of `CastFold`'s autoregressive rollout.
 //!
 //! # Why this binary exists
 //!
-//! `gift_eval.rs` uses [`crate::cast::model::CastFold`] — an n-gram-keyed autoregressive rollout,
+//! `gift_eval.rs` uses `crate::cast::model::CastFold` — an n-gram-keyed autoregressive rollout,
 //! the right machine at Kronos's horizon of ~8 bars. `cast::phasefold`'s own module doc measured
 //! *why* it is the wrong one here: on real GIFT-Eval data, **>99% of order-8 contexts are unique**,
 //! so the Kneser–Ney read backs off to the unconditional prior 65–80% of the time. `DirectFold`
@@ -45,7 +45,7 @@ fn quantile_request() -> Vec<f64> {
 }
 
 /// Score one already-loaded [`SeriesSet`] into a [`GiftRow`] using [`DirectFold`] — the structured
-/// direct forecaster — instead of `gift_eval.rs::score_task`'s [`CastFold`] rollout. One
+/// direct forecaster — instead of `gift_eval.rs::score_task`'s `CastFold` rollout. One
 /// `DirectFold::fit` per series (on `train` alone), then one `forecast_quantiles` read per test
 /// window from that window's own growing context — no autoregressive state, no rollout decay.
 fn score_task(set: &SeriesSet) -> GiftRow {

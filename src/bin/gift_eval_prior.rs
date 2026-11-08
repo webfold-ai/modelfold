@@ -13,7 +13,7 @@
 //!    aligning the one landmark both series share.
 //! 3. **α-saturation / occupied-cell pollution** ("the table gets fuller and the forecast gets
 //!    worse"): the prior is NEVER merged into the target's table. It is a **gated fallback**,
-//!    blended per step by the target's own [`DfStep::prior_weight`] — the share of the forecast
+//!    blended per step by the target's own `DfStep::prior_weight` — the share of the forecast
 //!    that already degraded to "I know nothing". Where the target's ladder has evidence, the
 //!    prior's contribution is structurally zero; it can only displace ignorance, never knowledge.
 //!    This is the Kneser–Ney shape (`tabular.rs`: "the reserved NB mass flows to the

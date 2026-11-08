@@ -1,4 +1,4 @@
-//! `toto_diag` — find the cells that dominate MSE[mean] on hospital/M/short (diagnostic).
+//! `toto_diag` — find the cells that dominate MSE`mean` on hospital/M/short (diagnostic).
 #![allow(clippy::needless_range_loop, clippy::manual_is_multiple_of)]
 use modelfold::cast::gift::SeriesSet;
 use modelfold::cast::toto::{Group, Toto, WeightFormat};

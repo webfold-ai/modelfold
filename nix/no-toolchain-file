@@ -1,0 +1,1 @@
+# modelfold pins its compiler in flake.nix (rustChannel); this file only keeps the layer from reading a toolchain.

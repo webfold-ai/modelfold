@@ -1,6 +1,6 @@
 //! nht_bench — load a `.nht` seed, run decode, measure tok/s.
 //!
-//!   cargo run --release -p modelfold --bin nht_bench -- <model.nht> <prompt> [n_tokens]
+//!   cargo run --release -p modelfold --bin nht_bench -- <model.nht> `<prompt>` `n_tokens`
 //!
 //! Prints the generated text and tok/s. Sanity-only: no chat template, greedy argmax after a
 //! fixed warm-up prompt.

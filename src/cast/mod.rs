@@ -37,7 +37,7 @@
 //! ## The pipeline
 //!
 //! ```
-//! use crate::cast::{model::{CastFold, Sampling}, quantize::Quantizer, series::Window, Coding};
+//! use modelfold::cast::{model::{CastFold, Sampling}, quantize::Quantizer, series::Window, Coding};
 //! # let raw: Vec<Vec<f64>> = (0..6).map(|v| (0..600).map(|i| ((i + v) as f64 * 0.05).sin()).collect()).collect();
 //! // 1. normalize a context window exactly as KronosPredictor does (per-column z-score, clip ±5)
 //! let w = Window::fit(&raw, 0, 512, 5.0);

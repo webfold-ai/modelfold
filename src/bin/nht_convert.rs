@@ -1,6 +1,6 @@
 //! nht_convert — the lift: sharded BF16 safetensors → quantized `.nht` seed.
 //!
-//!   cargo run --release -p modelfold --bin nht_convert -- <ckpt-dir> <out.nht>
+//!   cargo run --release -p modelfold --bin nht_convert -- `<ckpt-dir>` <out.nht>
 //!
 //! `<ckpt-dir>` is the directory holding `model.safetensors.index.json` + shards (the HF download
 //! dir). Reads each tensor via `crate::data::safetensors::Checkpoint` (BF16 → f32), quantizes to q2_0

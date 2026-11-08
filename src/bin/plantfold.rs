@@ -14,14 +14,14 @@
 //!
 //! So a forecast reconstructs `climatology + seasonal + residual_forecast`, gated by confidence.
 //!
-//!   plantfold ingest  <csv> --id NAME --cols c1,c2,.. --task forecast|detect [--horizon H]
+//!   plantfold ingest  `<csv>` --id NAME --cols c1,c2,.. --task forecast|detect [--horizon H]
 //!                        [--target T] [--freq H|D|15T|..] [--ontology PATH]
-//!   plantfold train   <id> [--iters N]          # FoldGenome tunes itself on the RESIDUAL
-//!   plantfold forecast <id> --steps N           # three-faces: throne + residual fold
-//!   plantfold detect  <id> --csv FILE           # per-window NLL, threshold = the RegimeGate
-//!   plantfold bench   <id>                      # persistence/throne/three-faces/seasonal/clim + faces chart
-//!   plantfold save    <id> --out DIR            # = data + genome + throne + gate (rebuild is bit-exact)
-//!   plantfold load    <id> --in DIR
+//!   plantfold train   `<id>` [--iters N]          # FoldGenome tunes itself on the RESIDUAL
+//!   plantfold forecast `<id>` --steps N           # three-faces: throne + residual fold
+//!   plantfold detect  `<id>` --csv FILE           # per-window NLL, threshold = the RegimeGate
+//!   plantfold bench   `<id>`                      # persistence/throne/three-faces/seasonal/clim + faces chart
+//!   plantfold save    `<id>` --out DIR            # = data + genome + throne + gate (rebuild is bit-exact)
+//!   plantfold load    `<id>` --in DIR
 //!
 //! Streaming discipline: load_csv reads the raw text once, never resident; the fold accumulates
 //! into a fixed table; the genome tunes on validation. Memory is O(vocab·slots·order), not O(rows).
@@ -60,7 +60,7 @@ struct PlantModel {
     train_n: usize,
     /// The throne (B): closed-form seasonal+climatology of the target.
     decomp: Decomposition,
-    /// Calendar (+ optional ontology) stamps, one Vec<u32> per row.
+    /// Calendar (+ optional ontology) stamps, one Vec`<u32>` per row.
     stamps: Vec<Vec<u32>>,
     /// The NB gate: per-run-calibrated median/MAD threshold over the residual's NLL.
     gate: RegimeGate,

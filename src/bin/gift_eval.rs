@@ -5,7 +5,7 @@
 //!
 //! Each test window forecasts from **only the last `hist` points of its context** — a small,
 //! bounded slice cloned and normalized fresh per window — never the whole growing history back
-//! to series start. [`CastFold::ensemble`] would otherwise re-tokenize the entire slice handed to
+//! to series start. `CastFold::ensemble` would otherwise re-tokenize the entire slice handed to
 //! it on every single ensemble member, so passing the full context (thousands to tens of
 //! thousands of points, growing with every later window) would make each window's cost scale
 //! with how deep into the series it sits, not with `hist`. One window's ensemble is reduced into
@@ -103,7 +103,7 @@ fn fold_with_maintenance(
 
 /// Score one already-loaded [`SeriesSet`] (one `dataset/freq/term` task) into a [`GiftRow`].
 ///
-/// Tunes one [`FoldGenome`] for the whole task ([`tune_genome_for_task`]), fits one shared
+/// Tunes one `FoldGenome` for the whole task ([`tune_genome_for_task`]), fits one shared
 /// [`Quantizer`] over a pooled sample ([`fit_pooled_quantizer`]), then per series: fold a fresh
 /// [`CastFold`] on `train` alone against that shared quantizer (GIFT-Eval is a
 /// zero-shot-per-series protocol here — no cross-series pretraining of the *count model*, but the

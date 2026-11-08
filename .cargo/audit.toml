@@ -19,22 +19,10 @@ ignore = [
     "RUSTSEC-2024-0436",
 ]
 
-# Database source: the official RustSec advisory database.
-# The `git-fetch-with-cli = true` setting in ~/.cargo/config.toml means cargo-audit
-# uses the git CLI to fetch this repo, which authenticates over HTTPS to
-# GitHub. Without it, libgit2 fails to authenticate to gitlab.tas.twn.network
-# (the private mirror we use for some substrate crates) and the audit step
-# fails with "authentication required" instead of producing a result.
-database.source = "https://github.com/rustsec/advisory-db.git"
-database.fetch_delay = "time::duration::hours=12"
+# The advisory database is supplied by the build layer (offline, pinned); no database source is
+# configured here.
 
 # The `informational_warnings` setting means `cargo audit` exits 0 even if
 # unmaintained warnings are present (those are not vulnerabilities, just
 # project-state advisories). Vulnerabilities still fail the build.
 informational_warnings = ["unmaintained", "notice"]
-
-# Dataflow surface: list the crates whose transitive deps include
-# known-vulnerable-but-accepted-risk advisories. caretakers records these
-# in the dependency graph and surfaces them in the supply-chain evidence
-# stream.
-dataflow = ["light"]

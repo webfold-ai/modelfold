@@ -21,7 +21,7 @@
 //!   leaderboard row of Chronos-2 (B = 100)**; without it each item is its own group. Forecasts then depend on the
 //!   batch partition by design.
 //! * The 9 quantiles are the model's native 0.1..0.9 outputs; the "mean" channel fed to `MSE[mean]` is the median (the
-//!   reference returns the median as its point forecast, which is why the leaderboard's MSE[mean] equals MSE[0.5]).
+//!   reference returns the median as its point forecast, which is why the leaderboard's MSE`mean` equals MSE[0.5]).
 //!   MSIS needs the 0.025 / 0.975 levels, which are linearly interpolated from the model's 0.01 / 0.05 and 0.95 / 0.99
 //!   quantiles exactly as `Chronos2Pipeline.predict_quantiles` interpolates levels it was not trained on.
 //! * Model name column: `chronos-2-modelfold` for fp32, `chronos-2-modelfold-<fmt>` for weight-quantised runs.
