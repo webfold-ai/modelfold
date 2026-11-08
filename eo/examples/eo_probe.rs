@@ -56,6 +56,59 @@ const MAE_LR: f32 = 1e-3;
 const MAE_LOG_EVERY: u64 = 1000;
 const VIT_SEED: u64 = 1;
 
+/// The 12 Sentinel-2 L2A bands in OlmoEarth's band order: (band, Earth Search asset key, resolution
+/// factor relative to 10 m).
+const S2_12: [(&str, &str, usize); 12] = [
+    ("B02", "blue", 1),
+    ("B03", "green", 1),
+    ("B04", "red", 1),
+    ("B08", "nir", 1),
+    ("B05", "rededge1", 2),
+    ("B06", "rededge2", 2),
+    ("B07", "rededge3", 2),
+    ("B8A", "nir08", 2),
+    ("B11", "swir16", 2),
+    ("B12", "swir22", 2),
+    ("B01", "coastal", 6),
+    ("B09", "nir09", 6),
+];
+
+/// All 12 S2 L2A bands for `win` (10 m pixel coordinates), in OlmoEarth's band order, resampled to
+/// the 10 m grid. Each band is read on its own grid; a 10 m pixel (X, Y) takes the asset pixel
+/// (X / f, Y / f), i.e. nearest neighbour. Output is [band][row][col], row-major.
+fn read_s2_12(item: &Item, win: PixelWindow) -> Res<Vec<f32>> {
+    let (h, w) = (win.h as usize, win.w as usize);
+    let mut out = vec![0f32; S2_12.len() * h * w];
+    for (b, &(_, key, f)) in S2_12.iter().enumerate() {
+        let href = asset(item, key)?;
+        let f32f = f as u32;
+        let (x0, y0) = (win.x0 / f32f, win.y0 / f32f);
+        let x1 = (win.x0 + win.w).div_ceil(f32f);
+        let y1 = (win.y0 + win.h).div_ceil(f32f);
+        let src = cog::read_window(&href, PixelWindow { x0, y0, w: x1 - x0, h: y1 - y0 }, &[0])?;
+        if src.h != (y1 - y0) as usize || src.w != (x1 - x0) as usize {
+            return Err(format!("{key}: window is clipped by the raster edge").into());
+        }
+        for i in 0..h {
+            let sy = (win.y0 as usize + i) / f - y0 as usize;
+            for j in 0..w {
+                let sx = (win.x0 as usize + j) / f - x0 as usize;
+                out[(b * h + i) * w + j] = src.data[sy * src.w + sx];
+            }
+        }
+        eprintln!("[s2-12] {} ({key}) read at factor {f}", S2_12[b].0);
+    }
+    Ok(out)
+}
+
+fn read_f32(path: &std::path::Path) -> Res<Vec<f32>> {
+    let b = fs::read(path)?;
+    if b.len() % 4 != 0 {
+        return Err(format!("{} is not a whole number of f32 values", path.display()).into());
+    }
+    Ok(b.chunks_exact(4).map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect())
+}
+
 struct SplitSpec {
     name: &'static str,
     item_id: &'static str,
@@ -434,6 +487,7 @@ fn wc_canvas(epsg: u32, ox: f64, oy: f64, w: usize, h: usize) -> Res<Canvas> {
 // ---------------------------------------------------------------------------------------------
 
 struct Chip {
+    row: usize,
     col: usize,
     /// Raw reflectance, CHW (blue, green, red, nir), 128 x 128.
     data: Vec<f32>,
@@ -585,6 +639,7 @@ fn load_split(spec: &SplitSpec, item: Item) -> Res<SplitData> {
                 }
             }
             chips.push(Chip {
+                row: r,
                 col: c,
                 data,
                 ox: rox + (c * CHIP) as f64 * 10.0,
@@ -930,6 +985,8 @@ fn main() -> Res<()> {
     let args: Vec<String> = std::env::args().collect();
     let mut mae_secs = 900.0f64;
     let mut data_only = false;
+    let mut dump_dir: Option<PathBuf> = None;
+    let mut olmo_dir: Option<PathBuf> = None;
     let mut i = 1;
     while i < args.len() {
         match args[i].as_str() {
@@ -944,11 +1001,21 @@ fn main() -> Res<()> {
                 data_only = true;
                 i += 1;
             }
+            "--dump-s2-12" => {
+                dump_dir = Some(PathBuf::from(args.get(i + 1).ok_or("--dump-s2-12 needs a directory")?));
+                i += 2;
+            }
+            "--olmo-dir" => {
+                olmo_dir = Some(PathBuf::from(args.get(i + 1).ok_or("--olmo-dir needs a directory")?));
+                i += 2;
+            }
             other => return Err(format!("unknown argument {other}").into()),
         }
     }
     let total = Instant::now();
-    let results_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("results");
+    // Head-to-head runs write to results/h2h so the committed MAE results are not overwritten.
+    let results_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join(if olmo_dir.is_some() { "results/h2h" } else { "results" });
     fs::create_dir_all(&results_dir)?;
 
     // 1. Scenes
@@ -1045,6 +1112,70 @@ fn main() -> Res<()> {
         test.pats.len() - test_pats.len()
     );
 
+    if let Some(dir) = &dump_dir {
+        fs::create_dir_all(dir)?;
+        for (name, sp, spec, pats) in [
+            ("train", &train, &TRAIN, &train_pats),
+            ("test", &test, &TEST, &test_pats),
+        ] {
+            let win = PixelWindow {
+                x0: spec.x0,
+                y0: spec.y0,
+                w: (spec.cols * CHIP) as u32,
+                h: (spec.rows * CHIP) as u32,
+            };
+            let full = read_s2_12(&sp.item, win)?;
+            let (fh, fw) = (spec.rows * CHIP, spec.cols * CHIP);
+            let mut out = Vec::with_capacity(sp.chips.len() * S2_12.len() * CHIP * CHIP);
+            let mut mismatch = 0usize;
+            for chip in &sp.chips {
+                for b in 0..S2_12.len() {
+                    for i in 0..CHIP {
+                        let src = b * fh * fw + (chip.row * CHIP + i) * fw + chip.col * CHIP;
+                        out.extend_from_slice(&full[src..src + CHIP]);
+                    }
+                }
+                // The first four bands must match the 4-band chips the probe already uses.
+                for b in 0..4 {
+                    for i in 0..CHIP {
+                        for j in 0..CHIP {
+                            let a = chip.data[(b * CHIP + i) * CHIP + j];
+                            let c = full[(b * fh + chip.row * CHIP + i) * fw + chip.col * CHIP + j];
+                            if a != c {
+                                mismatch += 1;
+                            }
+                        }
+                    }
+                }
+            }
+            if mismatch != 0 {
+                return Err(format!("{name}: {mismatch} 4-band values differ from the probe chips").into());
+            }
+            let mut bytes = Vec::with_capacity(out.len() * 4);
+            for v in &out {
+                bytes.extend_from_slice(&v.to_le_bytes());
+            }
+            fs::write(dir.join(format!("s2_12_{name}.f32")), bytes)?;
+            let rows: Vec<Value> = pats
+                .iter()
+                .map(|&(k, p, code)| json!([k, p, index_of(code).unwrap()]))
+                .collect();
+            fs::write(
+                dir.join(format!("pats_{name}.json")),
+                serde_json::to_string(&json!({
+                    "chips": sp.chips.len(),
+                    "bands": S2_12.iter().map(|b| b.0).collect::<Vec<_>>(),
+                    "chip_px": CHIP,
+                    "classes": kept,
+                    "pats": rows,
+                }))?,
+            )?;
+            eprintln!("[dump] {name}: {} chips x 12 bands, {} patches", sp.chips.len(), pats.len());
+        }
+        eprintln!("[done] dumped to {}", dir.display());
+        return Ok(());
+    }
+
     if data_only {
         eprintln!("[done] data-only in {:.1}s", total.elapsed().as_secs_f64());
         return Ok(());
@@ -1094,7 +1225,7 @@ fn main() -> Res<()> {
     let ytr: Vec<usize> = train_pats.iter().map(|p| index_of(p.2).unwrap()).collect();
     let yte: Vec<usize> = test_pats.iter().map(|p| index_of(p.2).unwrap()).collect();
     let coltr: Vec<usize> = train_pats.iter().map(|p| train.chips[p.0].col).collect();
-    let feats: Vec<(&str, usize, Vec<f32>, Vec<f32>)> = vec![
+    let mut feats: Vec<(&str, usize, Vec<f32>, Vec<f32>)> = vec![
         (
             "raw_pixel_meanstd",
             8,
@@ -1114,6 +1245,26 @@ fn main() -> Res<()> {
             gather_patches(&mae_te, dim_vit, &test_pats),
         ),
     ];
+    if let Some(dir) = &olmo_dir {
+        // OlmoEarth student location tokens, one [NPATCH x dim] block per chip, in chip order.
+        feats.retain(|f| f.0 != "vit_mae");
+        for (name, dim) in [("olmo_student128", 128usize), ("olmo_student64", 64)] {
+            let file = |split: &str| dir.join(format!("olmo_{split}_{name}.f32"));
+            let tr = read_f32(&file("train"))?;
+            let te = read_f32(&file("test"))?;
+            if tr.len() != train.chips.len() * NPATCH * dim || te.len() != test.chips.len() * NPATCH * dim {
+                return Err(format!("{name}: feature file size does not match the chip count").into());
+            }
+            let per_tr: Vec<Vec<f32>> = tr.chunks(NPATCH * dim).map(|c| c.to_vec()).collect();
+            let per_te: Vec<Vec<f32>> = te.chunks(NPATCH * dim).map(|c| c.to_vec()).collect();
+            feats.push((
+                name,
+                dim,
+                gather_patches(&per_tr, dim, &train_pats),
+                gather_patches(&per_te, dim, &test_pats),
+            ));
+        }
+    }
     let baseline = majority_baseline(&ytr, &yte, classes);
     eprintln!("[baseline] majority: {baseline}");
 
