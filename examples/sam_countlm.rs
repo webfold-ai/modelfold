@@ -96,7 +96,7 @@ fn v_profile(bin: &[f64], w: usize, line: (usize, usize)) -> Vec<f64> {
 }
 
 /// Find character segments from vertical profile (gaps between characters).
-fn find_chars(profile: &[f64], min_gap: usize, min_width: usize) -> Vec<(usize, usize)> {
+fn find_chars(profile: &[f64], _min_gap: usize, min_width: usize) -> Vec<(usize, usize)> {
     let mut chars = Vec::new();
     let mut start = None;
     for (x, &ink) in profile.iter().enumerate() {
@@ -283,7 +283,7 @@ fn main() {
 
     // ── Fold (train) ──────────────────────────────────────────────────────────
     let t_fold = Instant::now();
-    let mut vocab_est = 3 + 64 + (W / patch) * (80 / patch); // ternary + labels + patch tokens
+    let vocab_est = 3 + 64 + (W / patch) * (80 / patch); // ternary + labels + patch tokens
     let mut total_toks = 0usize;
     let cap: usize = train_streams.iter().map(|s| s.len()).sum();
     let mut tlm = TokenCountLM::with_capacity(order, vocab_est, cap);
@@ -303,7 +303,7 @@ fn main() {
     let t_infer = Instant::now();
     let (correct, total) = hold_data
         .par_iter()
-        .map(|(stream, gt_toks)| {
+        .map(|(stream, _gt_toks)| {
             let order = reader.order();
             let mut c = 0usize;
             let mut t = 0usize;

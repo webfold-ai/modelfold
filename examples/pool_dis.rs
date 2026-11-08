@@ -1,3 +1,4 @@
+//! Throwaway: dump the emitted SPIR-V of `pool_fill_bytes` to a `.spv` file for `spirv-dis`.
 fn main() {
     std::fs::write(
         "/tmp/claude-1000/poolfill.spv",

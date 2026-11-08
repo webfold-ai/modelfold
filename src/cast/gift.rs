@@ -88,9 +88,12 @@
 //!
 //! Missing observations are `NaN` (GIFT-Eval's own convention). Series may differ in length.
 
+// Documentation backlog: this module predates the crate-wide `missing_docs` lint (Cargo.toml
+// [lints.rust]). Scoped to the module rather than silenced crate-wide; document new public items.
+#![allow(missing_docs)]
+
 use std::fmt;
 use std::fs;
-use std::io::Read;
 use std::path::{Path, PathBuf};
 
 /// Magic bytes at the head of every `.cfseries` file.

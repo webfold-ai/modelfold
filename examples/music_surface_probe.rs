@@ -8,11 +8,9 @@
 //! external tools required.
 
 use modelfold::audio::aubio_bridge::{
-    onset_hermetic, pitch_hermetic, AubioConfig, AubioError, AubioOnset, AubioPitch,
+    pitch_hermetic, AubioConfig, AubioError, AubioOnset, AubioPitch,
 };
-use modelfold::audio::music::coupling_chord::ChordCouplingConfig;
 use modelfold::audio::music::next_chord::{chord_label, chord_token, NextChord, NextChordConfig};
-use modelfold::spectral::Coupling;
 use std::path::Path;
 
 fn line(s: &str) {

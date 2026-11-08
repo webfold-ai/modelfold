@@ -141,8 +141,8 @@ fn gmsd(a: &[u8], b: &[u8], w: usize, h: usize) -> f64 {
     let ma = sobel(&ga);
     let mb = sobel(&gb);
     let t = 170.0; // constant from GMSD paper
-    let mut sum_sim = 0.0;
-    let mut mean_sim = 0.0;
+    let _sum_sim = 0.0;
+    let _mean_sim = 0.0;
     let cnt = n as f64;
     let sims: Vec<f64> = (0..n)
         .map(|i| {
@@ -172,7 +172,7 @@ fn ms_ssim(a: &[u8], b: &[u8], w: usize, h: usize) -> f64 {
         ra.push((0.299 * a[i] as f64 + 0.587 * a[i + 1] as f64 + 0.114 * a[i + 2] as f64) as u8);
         rb.push((0.299 * b[i] as f64 + 0.587 * b[i + 1] as f64 + 0.114 * b[i + 2] as f64) as u8);
     }
-    for (alpha, beta) in &scales {
+    for (_alpha, beta) in &scales {
         if cw < 8 || ch < 8 {
             break;
         }
@@ -346,7 +346,7 @@ fn main() {
             let r = lm.reader();
             let bpc = r.bits_per_byte(&flat_held);
             let uniform = (45.0f64).log2();
-            let (tot, ne) = lm.signature();
+            let (_tot, ne) = lm.signature();
             println!(
                 "  samples: {} train / {} held",
                 split,
@@ -375,58 +375,12 @@ fn main() {
     // ═══════════════════════════════════════════════════════════════════════
     println!("── 2. DocVQA — Document QA via transcode::doc::pdf + CountLM ──");
     println!();
+    // The pinned `transcode` (see Cargo.toml) has no `doc::pdf` module, so the PDF text extraction
+    // this section measured cannot be built against the real dependency. Say so rather than fake it.
     if let Some(pdf) = &pdf_path {
-        let bytes = std::fs::read(pdf).expect("read pdf");
-        match transcode::doc::pdf::Document::parse(&bytes) {
-            Ok(doc) => {
-                let md = doc.markdown();
-                let t0 = Instant::now();
-                let mut lm = CountLM::with_capacity(6, md.len());
-                lm.fold(md.as_bytes());
-                let fold_ms = t0.elapsed().as_millis();
-                let r = lm.reader();
-                let bpb = r.bits_per_byte(md.as_bytes());
-                let (tot, ne) = lm.signature();
-                let rss = rss_kb();
-                println!(
-                    "  PDF: {} ({} bytes → {} chars markdown)",
-                    pdf,
-                    bytes.len(),
-                    md.len()
-                );
-                println!(
-                    "  fold: {} ms | bits/byte: {:.3} (uniform 8.0) → {:.1}× compression",
-                    fold_ms,
-                    bpb,
-                    8.0 / bpb.max(1e-10)
-                );
-                println!(
-                    "  count entries: {} | RSS: {} KB ({:.1} MB) | params: 0",
-                    ne,
-                    rss,
-                    rss as f64 / 1024.0
-                );
-                // DocVQA proxy: measure how well CountLM predicts document structure
-                // Lower bits/byte = better document understanding
-                let doc_understanding = if bpb < 1.0 {
-                    "EXCELLENT"
-                } else if bpb < 2.0 {
-                    "GOOD"
-                } else {
-                    "FAIR"
-                };
-                println!(
-                    "  document understanding: {} (bits/byte < 1.0 = excellent)",
-                    doc_understanding
-                );
-                println!(
-                    "  STATUS: ✅ transcode::doc::pdf + CountLM extracts and models document text"
-                );
-            }
-            Err(e) => println!("  PDF parse error: {:?}", e),
-        }
+        println!("  (--pdf {pdf} skipped: transcode::doc::pdf is not in the pinned transcode)");
     } else {
-        println!("  (--pdf not provided — run with: --pdf /path/to/file.pdf)");
+        println!("  (--pdf not provided; and transcode::doc::pdf is not in the pinned transcode)");
     }
     println!();
 

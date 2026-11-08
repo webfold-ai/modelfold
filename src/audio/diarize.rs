@@ -26,6 +26,10 @@
 //! If DER ≥ random, the rung has no signal and the architecture is drag. If DER
 //! improves on random by less than 2×, no claim is made. Three columns, same data.
 
+// Documentation backlog: this module predates the crate-wide `missing_docs` lint (Cargo.toml
+// [lints.rust]). Scoped to the module rather than silenced crate-wide; document new public items.
+#![allow(missing_docs)]
+
 use super::cavity::{CavityConfig, CavityError, CavityLift};
 use super::media::{AudioView, AudioViewError};
 use crate::arch::speclane::cosine_distance_f32 as cosine_distance;
@@ -142,7 +146,7 @@ pub fn diarize(audio: AudioView<'_>, cfg: DiarizeConfig) -> Result<Vec<SpeakerTu
             std[i] += d * d;
         }
     }
-    for (i, s) in std.iter_mut().enumerate() {
+    for (_i, s) in std.iter_mut().enumerate() {
         *s = (*s / frames_iter.len() as f64).sqrt().max(1e-8);
     }
     let mut normed: Vec<Vec<f32>> = Vec::with_capacity(frames_iter.len());

@@ -15,12 +15,12 @@ missing_docs = "warn"
 
 [dependencies]
 guardfold = { git = "https://github.com/Ptyktos/guardfold" }
-hashtrinity = { git = "https://github.com/Ptyktos/hashtrinity", rev = "2c36b995c82c073c71df7c28b14c62665d62cbf0", default-features = false, features = ["codec", "compress", "syntax", "derive", "hex", "base64", "syncfold"] }
+hashtrinity = { git = "https://github.com/Ptyktos/hashtrinity", rev = "4dbdf4045791097f3c76c8e30e024a8361cb7b20", default-features = false, features = ["codec", "compress", "syntax", "derive", "hex", "base64", "syncfold"] }
 rayon = "1.12"
 libc = "0.2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-transcode = { git = "https://github.com/Ptyktos/transcode", rev = "f855e4217105863354f58c1d1c840685fff6e44b" }
+transcode = { git = "https://github.com/webfold-ai/transcode", rev = "f855e4217105863354f58c1d1c840685fff6e44b" }
 cast-cli-macro = { path = "cast-cli-macro" }
 # parquet/arrow: OPTIONAL and behind the `mrnet` feature, deliberately NOT a dev-dependency.
 # Cargo charges dev-deps to every example, and this crate has ~100 of them — the same trap the
@@ -68,6 +68,12 @@ voice-tools = []
 # These exploratory examples target APIs that are intentionally not part of the current public
 # surface. Keep them explicit so the workspace gate checks maintained examples by default.
 diagnostic-examples = []
+# The aubio FFI cut (src/audio/aubio_bridge.rs): without it the safe wrappers fall back to a
+# pure-Rust path; with it the extern block is compiled and the linker resolves libaubio.
+aubio = []
+# Bench-only entry points gated by `cfg(feature = "bench")` (src/sparse_fft.rs). Declared so the
+# cfg is a known feature rather than an unexpected_cfgs warning; nothing enables it by default.
+bench = []
 
 # `bench_h2h/` (`benchmarks/h2h`) is the head-to-head harness's real home: its `[[bin]] resize-h2h`
 # points back at this same file and builds it with transcode (the purecv baseline was dropped).
@@ -76,6 +82,10 @@ diagnostic-examples = []
 # (Its sibling vision_h2h.rs needs only modelfold + std, so it auto-discovers fine.)
 [[example]]
 name = "resize_h2h"
+# `transcode::resize` does not exist at the pinned transcode rev (f855e42), so this file cannot
+# build against the real dependency graph; it is gated with the other examples that target APIs
+# outside the current surface. Re-enable by dropping the gate once a transcode with `resize` is pinned.
+required-features = ["diagnostic-examples"]
 
 # Same treatment as resize_h2h, for the same reason: cargo auto-discovers examples/*.rs, so these
 # two would still be built (and fail on the missing `bedrock`) even though the dev-dependency is

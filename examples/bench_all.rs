@@ -111,6 +111,9 @@
 //! * `CASTFOLD_BENCH_OUT` — output path, default `<crate>/BENCHMARK.md`.
 //! * `CASTFOLD_DATA_DIR` — read by `series::default_data_dir`.
 
+// Exploratory program: constants, helper fns and record fields kept from earlier variants of the experiment are not all exercised. Scoped to this file, not crate-wide.
+#![allow(dead_code)]
+
 use modelfold::cast::gift::{default_data_dir, SeriesSet};
 use modelfold::cast::gluonts::{mase, season_for_freq, seasonal_error, seasonal_naive};
 use modelfold::cast::ngram::{CastFold, Config};

@@ -38,6 +38,10 @@
 //! verdict, and whether an exact program fits is [`crate::auto::synth`]'s. This module only
 //! stops the argument space from hiding the repetition.
 
+// Documentation backlog: this module predates the crate-wide `missing_docs` lint (Cargo.toml
+// [lints.rust]). Scoped to the module rather than silenced crate-wide; document new public items.
+#![allow(missing_docs)]
+
 use crate::arch::foldlm::tool::{ArgKind, ToolDef};
 
 /// The kind of one argument value — the abstraction that collapses thousands of distinct paths

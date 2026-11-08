@@ -293,14 +293,14 @@ fn main() {
     );
 
     // ── Fold (train) ─────────────────────────────────────────────────────────
-    let rss_before = rss_kb();
+    let _rss_before = rss_kb();
     let t_fold = Instant::now();
     let mut lm = TokenCountLM::with_capacity(order, vocab, flat_train.len());
     for toks in &train_tokens {
         lm.fold(toks);
     }
     let fold_us = t_fold.elapsed().as_micros();
-    let rss_after_fold = rss_kb();
+    let _rss_after_fold = rss_kb();
 
     // ── Freeze (reader) ──────────────────────────────────────────────────────
     let t_freeze = Instant::now();
@@ -337,7 +337,7 @@ fn main() {
     }
     let avg_psnr = sum_psnr / n_hold as f64;
 
-    let rss_after_all = rss_kb();
+    let _rss_after_all = rss_kb();
 
     // ── Memory flatness: re-fold the SAME data 10× (counts grow, unique n-grams don't) ────
     // This is the O(1) proof: the table is keyed by unique (order, ctx, token); re-folding

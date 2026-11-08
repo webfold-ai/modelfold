@@ -66,7 +66,7 @@ fn multilingual_bench() {
         // Also fold into the combined model — CountLM handles ALL languages in one table
         lm_all.fold(bytes);
     }
-    let (tot, ne) = lm_all.signature();
+    let (_tot, ne) = lm_all.signature();
     println!();
     println!(
         "  Combined multilingual model: {} count entries, 0 params",
@@ -147,7 +147,7 @@ fn chart_bench() {
         // Detect bars: scan columns, find vertical colored regions
         let bars = detect_bars(&img.pixels, w, h);
         // Detect text regions (light areas with structure)
-        let text_regions = detect_text_regions(&gray, w, h);
+        let _text_regions = detect_text_regions(&gray, w, h);
 
         println!("  {} ({}x{}):", name, w, h);
         println!("    bars detected: {}", bars.len());

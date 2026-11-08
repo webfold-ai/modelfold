@@ -13,6 +13,9 @@
 //!
 //!   cargo run -p modelfold --release --example msx_vision_carry -- --data=<feats_dir>
 
+// Matrices and projections keep their mathematical names (X, P) so the code reads like the derivation.
+#![allow(non_snake_case)]
+
 use modelfold::arch::rotorlm::RotorLM;
 use modelfold::medical::msx::{load_labels, read_slices, HW, PLANES};
 use modelfold::FoldTrainer;

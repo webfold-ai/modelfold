@@ -139,7 +139,7 @@ fn load_lines(dir: &str, records: &[SyntaxTerm], max_pages: usize) -> Vec<Line> 
             Ok(b) => b,
             Err(_) => continue,
         };
-        let img = match transcode::decode_image(&bytes) {
+        let img = match transcode::preview::decode_image(&bytes) {
             Ok(i) => i,
             Err(_) => continue,
         };

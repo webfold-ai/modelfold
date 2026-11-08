@@ -2,6 +2,9 @@
 //! The last-window-only linear gets 14.42. Adding windows at t-30, t-60, t-90 gives the
 //! readout the degradation TRAJECTORY — the thing Dual-Mixer's transformer sees.
 
+// Exploratory program: constants, helper fns and record fields kept from earlier variants of the experiment are not all exercised. Scoped to this file, not crate-wide.
+#![allow(dead_code)]
+
 use modelfold::FoldTrainer;
 use std::fs::File;
 use std::io::{BufRead, BufReader};

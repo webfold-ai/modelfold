@@ -21,7 +21,6 @@
 //! Â = D^{-½} (A + I) D^{-½} — normalized adjacency with self-loops,
 //!     where A comes from the ontology's LinkType table.
 
-use std::collections::HashMap;
 use std::time::Instant;
 
 /// Sample data: 3 entity types across 10 nodes with 2 link types.
@@ -249,7 +248,7 @@ fn main() {
 
     // 4. Train both GCNs.
     eprintln!("\n=== Training: ontology-graph GCN vs random-graph GCN ===");
-    for (name, a, label) in &[("ontology", &a_onto, "ont"), ("random", &a_random, "rnd")] {
+    for (_name, a, label) in &[("ontology", &a_onto, "ont"), ("random", &a_random, "rnd")] {
         let mut w0 = init_w(d, h);
         let mut w1 = init_w(h, c);
 

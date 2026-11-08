@@ -31,7 +31,7 @@ fn main() {
 
         // hashtrinity::Table::accumulate
         let mut t_table = Vec::new();
-        for trial in 0..4 {
+        for _trial in 0..4 {
             let t0 = Instant::now();
             let mut t: Table<u64, u32> = Table::new();
             for (&k, &v) in keys.iter().zip(acc_per_key.iter()) {
@@ -45,7 +45,7 @@ fn main() {
 
         // std HashMap baseline (best case: insert with +=)
         let mut t_hm = Vec::new();
-        for trial in 0..4 {
+        for _trial in 0..4 {
             let t0 = Instant::now();
             let mut hm: HashMap<u64, u32> = HashMap::new();
             for (&k, &v) in keys.iter().zip(acc_per_key.iter()) {

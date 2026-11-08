@@ -66,7 +66,7 @@ fn main() {
     // CONTEXT: neighbor regime (the traversal)
     let n = series.len();
     let mut stamps = stamps;
-    let mut all_cols: Vec<Vec<f64>> = vec![series.clone()];
+    let all_cols: Vec<Vec<f64>> = vec![series.clone()];
     let _ = &all_cols;
     add_context_stamps(&mut stamps, &[series.clone()], 0, n);
 

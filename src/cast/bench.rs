@@ -190,6 +190,7 @@ impl Err2 {
     }
     /// Merge two accumulators. The merge is commutative — two parallel shards can be reduced by
     /// `reduce(Err2::default, Err2::merge)` exactly as the LTSF bench does it.
+    #[allow(dead_code)] // part of the accumulator API (documented above); no caller in this build
     pub(crate) fn merge(mut self, o: Err2) -> Err2 {
         self.sse += o.sse;
         self.sae += o.sae;
@@ -197,6 +198,7 @@ impl Err2 {
         self
     }
     /// Mean squared error over `n` cells.
+    #[allow(dead_code)] // part of the accumulator API (sibling of `mae`); no caller in this build
     pub(crate) fn mse(&self) -> f64 {
         self.sse / self.n.max(1) as f64
     }

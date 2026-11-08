@@ -14,6 +14,9 @@
 //! cargo run --release -p modelfold --bin gift_eval_select -- --all --out results/castfold/select_results.csv
 //! ```
 
+// Exploratory program: constants, helper fns and record fields kept from earlier variants of the experiment are not all exercised. Scoped to this file, not crate-wide.
+#![allow(dead_code)]
+
 use modelfold::cast::direct::Anchor;
 use modelfold::cast::gift::{
     clamp_to_series, dataset_file_name, default_data_dir, domain_and_variates, impute_forward,

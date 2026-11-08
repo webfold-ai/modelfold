@@ -977,6 +977,7 @@ pub struct CacheView<'a> {
 pub struct StudyView<'a> {
     bytes: &'a [u8],
     hw: usize,
+    #[allow(dead_code)] // part of the record layout; not read by this struct's accessors today
     n_labels: usize,
     /// Site / scanner-fingerprint id — the CV grouping key.
     pub site: u32,

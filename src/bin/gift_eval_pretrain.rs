@@ -37,9 +37,7 @@ use modelfold::cast::gift::{
     clamp_to_series, dataset_file_name, default_data_dir, domain_and_variates, impute_forward,
     SeriesSet,
 };
-use modelfold::cast::harness::{
-    fit_pooled_quantizer, tune_genome_for_task, FoldGenome, LLOYD_ITERS,
-};
+use modelfold::cast::harness::{tune_genome_for_task, FoldGenome, LLOYD_ITERS};
 use modelfold::cast::metrics::{self, ensemble_quantiles, GiftAccum, GiftRow};
 use modelfold::cast::model::{CastFold, Sampling};
 use modelfold::cast::quantize::Quantizer;

@@ -56,7 +56,7 @@ pub use countlm::{resonance_canon, resonance_code, CountLM, ResonanceLane};
 
 /// Token-ID CountLM decoder for arbitrary vocabularies — the same count/freeze/generate path for
 /// ViT patch tokens, image codes, or any other `u32` token stream.
-pub use crate::arch::token_countlm::TokenCountLM;
+pub use crate::arch::token_countlm::{FoldPhases, TokenCountLM};
 
 /// CTC forward–backward — the soft alignment `γ̂` an unaligned (image, transcript) pair needs before
 /// it can be folded. Vendored dep-free from `platonic`; see the module docs.
@@ -246,6 +246,9 @@ pub mod checkpoint;
 /// kernel builders — the device-side parallel of the hashtrinity Table. Sovereign dlopen Vulkan FFI.
 #[cfg(feature = "gpu")]
 pub mod gpu;
+/// The shared defence of the persisted formats against truncated and corrupted input: the trailing
+/// checksum the new format versions end in, and a bounds-checked reader for untrusted bytes.
+pub mod integrity;
 pub mod tracker;
 pub use crate::data::column::{Column, ColumnField};
 

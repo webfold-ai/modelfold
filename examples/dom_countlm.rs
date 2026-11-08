@@ -9,6 +9,9 @@
 //!
 //!   cargo run --release --example dom_countlm
 
+// Exploratory program: constants, helper fns and record fields kept from earlier variants of the experiment are not all exercised. Scoped to this file, not crate-wide.
+#![allow(dead_code)]
+
 use modelfold::TokenCountLM;
 use std::time::Instant;
 
@@ -355,7 +358,7 @@ fn main() {
         all_tokens.push(tokens);
     }
 
-    let flat: Vec<u32> = all_tokens.iter().flatten().copied().collect();
+    let _flat: Vec<u32> = all_tokens.iter().flatten().copied().collect();
     let n_pages = all_tokens.len();
     let split = n_pages * 3 / 4;
     let (train, held) = all_tokens.split_at(split);
@@ -386,7 +389,7 @@ fn main() {
     let freeze_ms = t1.elapsed().as_millis();
 
     let rss = rss_kb();
-    let (tot, ne) = lm.signature();
+    let (_tot, ne) = lm.signature();
     let uniform_bpt = (VOCAB as f64).log2();
 
     // ── Held-out bits/token ─────────────────────────────────────────────────

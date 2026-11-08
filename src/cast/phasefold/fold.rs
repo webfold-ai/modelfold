@@ -2,6 +2,10 @@
 //! merge/unlearn group they live in, and the read that walks them. Cut verbatim from
 //! the pre-split `phasefold` monolith (`be30a64`).
 
+// Documentation backlog: this module predates the crate-wide `missing_docs` lint (Cargo.toml
+// [lints.rust]). Scoped to the module rather than silenced crate-wide; document new public items.
+#![allow(missing_docs)]
+
 use super::*;
 use hashtrinity::Dense;
 use std::fmt;
@@ -894,7 +898,7 @@ impl DirectFold {
         let g = bin(m, &self.global_edges);
         let d = bin(context[l] - m, &self.dev_edges);
 
-        let h_max = self.cfg.max_horizon;
+        let _h_max = self.cfg.max_horizon;
         let lad = &self.lad;
 
         let mut out = Vec::with_capacity(horizon);

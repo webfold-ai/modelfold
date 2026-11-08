@@ -1,5 +1,9 @@
 //! Forecast error metrics, in the units and shapes the target models report them.
 
+// Documentation backlog: this module predates the crate-wide `missing_docs` lint (Cargo.toml
+// [lints.rust]). Scoped to the module rather than silenced crate-wide; document new public items.
+#![allow(missing_docs)]
+
 use std::fmt;
 
 /// Mean squared error between a forecast and the truth over `steps × vars`.
@@ -191,13 +195,25 @@ pub fn seasonal_error(series: &[f64], seasonality: usize) -> f64 {
     if series.len() <= m {
         return f64::NAN;
     }
+    // Non-finite pairs are skipped, as `gluonts.ts_stats.seasonal_error` does on a masked array
+    // (and as `gluonts::seasonal_error` in this crate already does). Without this a single NaN in
+    // the context made the denominator NaN, `GiftAccum` then masked the window, and every task with
+    // missing observations reported MASE = MSIS = 0.0000 (hierarchical_sales, jena_weather,
+    // kdd_cup_2018, bitbrains_rnd, ...), which reads as a perfect score rather than "not scored".
     let mut sum = 0.0;
     let mut n = 0usize;
     for t in m..series.len() {
-        sum += (series[t] - series[t - m]).abs();
-        n += 1;
+        let d = (series[t] - series[t - m]).abs();
+        if d.is_finite() {
+            sum += d;
+            n += 1;
+        }
     }
-    sum / n.max(1) as f64
+    if n == 0 {
+        f64::NAN
+    } else {
+        sum / n as f64
+    }
 }
 
 /// gluonts' `get_seasonality` (`time_feature/seasonality.py`)'s `DEFAULT_SEASONALITIES`,
@@ -607,6 +623,16 @@ pub fn model_size_kb(m: &crate::cast::model::CastFold) -> usize {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn seasonal_error_skips_missing_values_like_gluonts() {
+        // diffs at lag 1: |2-1|=1, NaN (skipped), NaN (skipped), |5-4|=1 -> mean 1.0, not NaN
+        let x = [1.0, 2.0, f64::NAN, 4.0, 5.0];
+        let e = super::seasonal_error(&x, 1);
+        assert!((e - 1.0).abs() < 1e-12, "got {e}");
+        // all pairs invalid -> NaN (nothing to scale by), never 0
+        assert!(super::seasonal_error(&[f64::NAN, f64::NAN, f64::NAN], 1).is_nan());
+    }
+
     use super::*;
 
     /// A one-member ensemble's CRPS is exactly its MAE — the estimator's defining degenerate case.

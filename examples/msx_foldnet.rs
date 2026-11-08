@@ -13,6 +13,9 @@
 //!
 //!   cargo run -p modelfold --release --example msx_foldnet -- --data=<feats_dir>
 
+// Matrices and projections keep their mathematical names (X, P) so the code reads like the derivation.
+#![allow(non_snake_case)]
+
 use modelfold::medical::msx::{load_labels, read_slices, HW, PLANES};
 use modelfold::FoldNet;
 use std::time::Instant;
@@ -66,7 +69,7 @@ fn main() {
     let shared = 512usize;
     let hidden = [1024usize, 2048usize];
     let out = 2usize;
-    let mut net = FoldNet::new(
+    let net = FoldNet::new(
         &[pixel_d, pixel_d, pixel_d],
         shared,
         &hidden,

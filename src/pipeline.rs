@@ -92,6 +92,10 @@
 //! need its own new registry face first. See [`crate::pipeline_numeric`]'s module doc for the
 //! same discipline applied to its own family's gaps.
 
+// Documentation backlog: this module predates the crate-wide `missing_docs` lint (Cargo.toml
+// [lints.rust]). Scoped to the module rather than silenced crate-wide; document new public items.
+#![allow(missing_docs)]
+
 use crate::auto::label::{majority_baseline, Baseline, Rubric};
 use crate::auto::select::{score_champion_on, select_face};
 use crate::auto::tune::tune_distill_config;

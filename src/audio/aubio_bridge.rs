@@ -27,6 +27,9 @@
 //! because the production deployment is on Linux distros that
 //! already ship libaubio.
 
+// Documentation backlog: this module predates the crate-wide `missing_docs` lint (Cargo.toml
+// [lints.rust]). Scoped to the module rather than silenced crate-wide; document new public items.
+#![allow(missing_docs)]
 #![cfg_attr(feature = "aubio", allow(unsafe_op_in_unsafe_fn))]
 
 use crate::audio::CavityLift;

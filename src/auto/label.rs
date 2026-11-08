@@ -39,6 +39,10 @@
 //! invented here: a rubric with fabricated seeds would be a `VERF-6` synthetic result wearing a
 //! real one's clothes.
 
+// Documentation backlog: this module predates the crate-wide `missing_docs` lint (Cargo.toml
+// [lints.rust]). Scoped to the module rather than silenced crate-wide; document new public items.
+#![allow(missing_docs)]
+
 use crate::auto::{holdout_cut, AutoUnit, Decision, DistillConfig, DistillError, Witness};
 use hashtrinity::Table;
 

@@ -28,6 +28,10 @@
 //! branch: 0 = W (k-packed col-major codes), 1 = XQ, 2 = y, 3 = DM (f16 `(d, lo)` per block·row),
 //! 4 = XS (`Σ_block x`), 5 = SX (per-block activation scale).
 
+// Documentation backlog: this module predates the crate-wide `missing_docs` lint (Cargo.toml
+// [lints.rust]). Scoped to the module rather than silenced crate-wide; document new public items.
+#![allow(missing_docs)]
+
 use super::*;
 
 impl Kb {

@@ -8,7 +8,7 @@
 //! Reports bits/char on held-out prose8 before/after the adapter (β selected on a held-in slice),
 //! and the adapter's effect back on the original Shakespeare val (the forgetting check).
 
-use modelfold::arch::nullseed::core::{NullSeed, Rng, Work};
+use modelfold::arch::nullseed::core::{NullSeed, Work};
 use modelfold::RidgeFold;
 
 fn env_usize(k: &str, d: usize) -> usize {

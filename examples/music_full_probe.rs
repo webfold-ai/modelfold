@@ -16,11 +16,11 @@ use modelfold::audio::music::chroma::{chroma_frames, ChromaVector};
 use modelfold::audio::music::coupling_chord::ChordTemplate;
 use modelfold::audio::music::musicxml::XmlNote;
 use modelfold::audio::music::next_chord::{NextChord, NextChordConfig};
-use modelfold::audio::music::tempo::{BpmEstimate, TempoError};
+use modelfold::audio::music::tempo::TempoError;
 use modelfold::audio::music::{
     best_template, chord_coupling, chord_template, chord_templates, chord_token,
-    detect_onsets_from_audio, dtw_align, emit_musicxml, estimate_tempo, next_chord,
-    ChordCouplingConfig, ChromaConfig, OnsetConfig, TempoConfig,
+    detect_onsets_from_audio, dtw_align, emit_musicxml, estimate_tempo, ChordCouplingConfig,
+    ChromaConfig, OnsetConfig, TempoConfig,
 };
 use modelfold::audio::AudioView;
 use modelfold::audio::CavityConfig;
@@ -222,7 +222,7 @@ fn main() {
         [11, 2, 6], // B half-diminished
         [1, 5, 8],  // C# diminished
     ];
-    let mut chord_templates: Vec<ChordTemplate> = template_specs
+    let chord_templates: Vec<ChordTemplate> = template_specs
         .iter()
         .enumerate()
         .map(|(i, classes)| {

@@ -29,6 +29,10 @@
 //! for CONCEPTS; the static tables in `lexicon`/`assertion` are the
 //! runtime fallback, and the marriage test guarantees they agree.
 
+// Documentation backlog: this module predates the crate-wide `missing_docs` lint (Cargo.toml
+// [lints.rust]). Scoped to the module rather than silenced crate-wide; document new public items.
+#![allow(missing_docs)]
+
 pub mod assertion;
 pub mod lexicon;
 pub mod ontology;
@@ -382,7 +386,6 @@ const OTHER_ANATOMY: &[(u8, &[&str])] = &[
 /// compartment-split here (trap 2b); contusion/fracture are split by
 /// their own vocabulary.
 fn label_terms(label: u8, lang: Lang) -> Vec<(String, TermKind)> {
-    use lexicon::TermKind as K;
     let mut out: Vec<(String, TermKind)> = Vec::new();
     match label {
         0 | 1 | 2 | 3 => {
@@ -684,7 +687,7 @@ pub fn extract(report: &str) -> Vec<LabelResult> {
     let lang = detect_lang_norm(&norm);
     let segs = segment_norm(&norm, lang);
 
-    let seg_text = |slot: Slot| -> Vec<&str> {
+    let _seg_text = |slot: Slot| -> Vec<&str> {
         segs.iter()
             .filter(|(s, _, _)| *s == slot)
             .map(|(_, s, e)| &norm[*s..*e])

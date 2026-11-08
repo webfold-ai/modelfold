@@ -421,7 +421,7 @@ fn main() {
                         &cols
                     };
                     let cst = stride_for(n_train * h, cfold_cols.len(), period, FOLD_CELLS);
-                    let t0 = std::time::Instant::now();
+                    let _t0 = std::time::Instant::now();
                     let mut t_cfold = std::time::Duration::ZERO;
                     let mut t_cval = std::time::Duration::ZERO;
                     for use_g in [false] {
@@ -488,7 +488,7 @@ fn main() {
                             }
                         }
                     }
-                    let t0 = std::time::Instant::now();
+                    let _t0 = std::time::Instant::now();
 
                     // ---- Kneser-Ney head: same anchor/period/scale, plus the cross-channel token.
                     //      No read-time sweep — KN's discounts come from the counts-of-counts, so

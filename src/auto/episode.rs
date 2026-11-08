@@ -44,6 +44,10 @@
 //! corpus is built from the tagged set.** [`Episode::to_trajectory`] is the last step, and it
 //! copies recorded calls verbatim; it never invents one.
 
+// Documentation backlog: this module predates the crate-wide `missing_docs` lint (Cargo.toml
+// [lints.rust]). Scoped to the module rather than silenced crate-wide; document new public items.
+#![allow(missing_docs)]
+
 use crate::auto::trace::signature;
 use crate::auto::transcript::{read_session, Event, UNMATCHED_TOOL};
 use hashtrinity::Table;
@@ -216,7 +220,7 @@ pub fn episodes_of_session(path: &str) -> Vec<Episode> {
     let mut cur: Option<Episode> = None;
     let mut seen: Table<(String, String, u32), i64> = Table::new();
 
-    let mut close = |cur: &mut Option<Episode>, out: &mut Vec<Episode>, next_ask: &str| {
+    let close = |cur: &mut Option<Episode>, out: &mut Vec<Episode>, next_ask: &str| {
         if let Some(mut e) = cur.take() {
             e.next_ask = next_ask.to_string();
             let mut names: Vec<String> = e.calls.iter().map(|c| c.name.clone()).collect();

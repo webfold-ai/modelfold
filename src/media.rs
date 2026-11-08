@@ -4,6 +4,10 @@
 //! split across separate names. Each is now an inline submodule:
 //! `crate::media::<name>`. Same items, same tests, one file.
 
+// Documentation backlog: this module predates the crate-wide `missing_docs` lint (Cargo.toml
+// [lints.rust]). Scoped to the module rather than silenced crate-wide; document new public items.
+#![allow(missing_docs)]
+
 pub mod mel {
     //! Mel — the audio frontend of the STT stack: PCM → mel-spectrogram frames. The missing
     //! primitive between transcode's decoders (audio → PCM samples) and the fold's models

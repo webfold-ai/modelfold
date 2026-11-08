@@ -130,7 +130,7 @@ struct Gray {
 
 fn load_gray(path: &str) -> Result<Gray, String> {
     let bytes = std::fs::read(path).map_err(|e| format!("{path}: {e}"))?;
-    let img = transcode::decode_image(&bytes)?;
+    let img = transcode::preview::decode_image(&bytes)?;
     let (w, h) = (img.width as usize, img.height as usize);
     let px = (0..w * h)
         .map(|i| {

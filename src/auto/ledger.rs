@@ -4,6 +4,10 @@
 //! recorded spend is an ACCUMULATE, never an overwrite, so `hashtrinity::Table`'s `add`/`count`
 //! (the count merge's Rust rung) is the exact right primitive here, not a bespoke counter.
 
+// Documentation backlog: this module predates the crate-wide `missing_docs` lint (Cargo.toml
+// [lints.rust]). Scoped to the module rather than silenced crate-wide; document new public items.
+#![allow(missing_docs)]
+
 use hashtrinity::Table;
 
 /// A spend ledger: micro-dollars spent, accumulated per purpose (Auto's own M13 ledgers by

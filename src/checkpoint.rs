@@ -12,14 +12,20 @@
 //! ## Packed-blob layout (little-endian everywhere; safe under any alignment)
 //!
 //! ```text
-//!   [4]   magic                = "FOLD"
+//!   [4]   magic                = "FLD2"   (an old blob has "FOLD" and no trailer, see below)
 //!   [4]   manifest_len        : u32 LE   — bytes of manifest.tsv
 //!   [N]   manifest.tsv bytes
 //!   [8]   data_offset         : u64 LE   — byte index where data.bin begins (= 16 + manifest_len)
 //!   [M]   data.bin bytes       — offset-addressed f32 LE (peregrine's partial-load substrate)
-//!   [rest] Lineage, TSV-encoded (no serde — hand-rolled, exactly like lorelake and bedrock's
+//!   [T]   Lineage, TSV-encoded (no serde — hand-rolled, exactly like lorelake and bedrock's
 //!           safetensors ingest next door)
+//!   [8]   FNV-1a 64 of every preceding byte, u64 LE   — "FLD2" only ([`crate::integrity`])
 //! ```
+//!
+//! The trailer is verified before any length field is trusted, so a truncated or flipped blob is an `Err`. An
+//! old `FOLD` blob has no trailer and still unpacks ([`Integrity::Unchecked`]): its lengths are validated,
+//! and its lineage tail must hold every line `to_tsv` writes, but a flipped byte inside a tensor or the final
+//! value of the tail cannot be told from valid data.
 //!
 //! ## Substrate map — what the adapter calls on the CAS
 //!
@@ -37,7 +43,7 @@
 //! of hiding inside the existing `gpu`/`vulkan` blast radius.
 #![forbid(unsafe_code)]
 
-use hashtrinity::FoldExt;
+use crate::integrity::Integrity;
 use hashtrinity::Table;
 use std::fs;
 use std::io;
@@ -75,13 +81,17 @@ pub trait LorelakeApi {
 /// same TSV — encoding reused, persisted in the `Note::message` field for line-level retrievability).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Note {
+    /// Unix seconds the note was written (0 when unset).
     pub timestamp: i64,
+    /// Who wrote the note (empty when unset).
     pub author: String,
+    /// Free-text message; the annotation payload.
     pub message: String,
 }
 
 impl Note {
     #[must_use]
+    /// A note carrying `message`, with no author and timestamp 0.
     pub fn new(message: impl Into<String>) -> Self {
         Self {
             timestamp: 0,
@@ -90,11 +100,13 @@ impl Note {
         }
     }
     #[must_use]
+    /// Set the author.
     pub fn by(mut self, author: impl Into<String>) -> Self {
         self.author = author.into();
         self
     }
     #[must_use]
+    /// Set the timestamp (unix seconds).
     pub fn at(mut self, ts: i64) -> Self {
         self.timestamp = ts;
         self
@@ -104,9 +116,13 @@ impl Note {
 /// One entry of a ref's history walk.
 #[derive(Clone, Debug, PartialEq)]
 pub struct LogEntry {
+    /// Version hash (hex) of this commit.
     pub version: String,
+    /// Parent version hash, `None` at the root of the history.
     pub parent: Option<String>,
+    /// Total payload bytes of the checkpoint at this version.
     pub total_bytes: usize,
+    /// The annotation attached to this commit, if any.
     pub note: Option<Note>,
 }
 
@@ -117,8 +133,11 @@ pub struct LogEntry {
 /// verbatim, so a checkpoint saved by peregrine's `save_set` can be `migrate_from_dir`'d in
 /// without any per-tensor re-encoding.
 pub struct Tensor {
+    /// Tensor name (the `l{l}.{kind}` convention for per-layer blocks).
     pub name: String,
+    /// Dimensions, outermost first.
     pub shape: Vec<usize>,
+    /// Row-major f32 payload; `data.len()` equals the product of `shape`.
     pub data: Vec<f32>,
 }
 
@@ -128,11 +147,13 @@ pub struct Tensor {
 /// use the `l{l}.{kind}` convention already shared by `run_lm` / `run_ocr` / `run_stt`.
 #[derive(Clone, Default)]
 pub struct ParamSet {
+    /// Declared tensor names, in manifest order.
     pub names: Vec<String>,
 }
 
 impl ParamSet {
     #[must_use]
+    /// An empty manifest.
     pub fn new() -> Self {
         Self { names: Vec::new() }
     }
@@ -163,6 +184,7 @@ impl ParamSet {
     }
 
     #[must_use]
+    /// The declared names, in manifest order.
     pub fn names(&self) -> &[String] {
         &self.names
     }
@@ -176,11 +198,17 @@ impl ParamSet {
 /// EMA-of-loss + the previous minimum tracked held-ppl.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Lineage {
+    /// Run identifier.
     pub run_id: String,
+    /// Global step at save time.
     pub step: usize,
+    /// Static config the model was trained under, as ordered key/value pairs (the resume guard compares these).
     pub config: Vec<(String, String)>,
+    /// Dataset name.
     pub dataset: String,
+    /// Latest tracked metric (held-out perplexity), if any.
     pub metric: Option<f64>,
+    /// Latest EMA-of-loss, if any.
     pub ema: Option<f64>,
 }
 
@@ -276,55 +304,76 @@ pub fn pack(ps: &ParamSet, fetch: impl Fn(&str) -> Vec<f32>, lineage: &Lineage) 
     let meta_tsv = lineage.to_tsv();
     let manifest_bytes = manifest.as_bytes();
     let data_offset = (4 + 4 + manifest_bytes.len() + 8) as u64;
-    let mut blob =
-        Vec::with_capacity(4 + 4 + manifest_bytes.len() + 8 + data_bytes.len() + meta_tsv.len());
-    blob.extend_from_slice(b"FOLD");
+    let mut blob = Vec::with_capacity(
+        4 + 4 + manifest_bytes.len() + 8 + data_bytes.len() + meta_tsv.len() + 8,
+    );
+    blob.extend_from_slice(b"FLD2");
     blob.extend_from_slice(&(manifest_bytes.len() as u32).to_le_bytes());
     blob.extend_from_slice(manifest_bytes);
     blob.extend_from_slice(&data_offset.to_le_bytes());
     blob.extend_from_slice(&data_bytes);
     blob.extend_from_slice(meta_tsv.as_bytes());
+    crate::integrity::seal(&mut blob);
     blob
 }
 
 /// The three sections a packed blob carries back: the manifest text, the (full) data bin, and
-/// the parsed Lineage.
+/// the parsed Lineage, plus whether the blob's trailer was verified.
 pub struct Unpacked {
+    /// The manifest text (`manifest.tsv` rows).
     pub manifest: String,
+    /// The full `data.bin` payload.
     pub data: Vec<u8>,
+    /// The parsed run lineage.
     pub meta: Lineage,
+    /// [`Integrity::Verified`] for an `FLD2` blob whose trailer matched; [`Integrity::Unchecked`] for an old
+    /// `FOLD` blob, which has none (its structure is validated, its payload bytes cannot be).
+    pub integrity: Integrity,
 }
 
-/// Inverse of [`pack`]. Returns `Err` on a bad magic, length mismatch, or unparseable meta (the
-/// blob is one content-addressed object; tampering on disk is detectable).
+/// Inverse of [`pack`]. Returns `Err` on a bad magic, a checksum mismatch, a length that disagrees with
+/// the bytes present, or a lineage tail that is not whole (the blob is one content-addressed object;
+/// tampering on disk is detectable). Never panics on any input: the `FLD2` trailer is verified before any
+/// length field is read, every slice is bounds-checked, and the arithmetic on lengths read from the blob
+/// is checked.
 pub fn unpack(blob: &[u8]) -> Result<Unpacked, String> {
     if blob.len() < 16 {
         return Err("blob too short for header".into());
     }
-    if &blob[0..4] != b"FOLD" {
-        return Err(format!(
-            "bad magic: expected 'FOLD', got {:?}",
-            &blob[..4.min(blob.len())]
-        ));
+    let (blob, integrity) = match &blob[0..4] {
+        b"FLD2" => (
+            crate::integrity::unseal(blob, "FLD2 blob")?,
+            Integrity::Verified,
+        ),
+        b"FOLD" => (blob, Integrity::Unchecked),
+        m => return Err(format!("bad magic: expected 'FLD2' or 'FOLD', got {m:?}")),
+    };
+    if blob.len() < 16 {
+        return Err("blob too short for header".into());
     }
     let manifest_len = match <[u8; 4]>::try_from(&blob[4..8]) {
         Ok(arr) => u32::from_le_bytes(arr) as usize,
         Err(e) => return Err(format!("manifest_len read: {e}")),
     };
-    let manifest_end = 8 + manifest_len;
-    if blob.len() < manifest_end + 8 {
+    let manifest_end = 8usize
+        .checked_add(manifest_len)
+        .ok_or_else(|| "manifest_len overflow".to_string())?;
+    let header_end = manifest_end
+        .checked_add(8)
+        .ok_or_else(|| "manifest_len overflow".to_string())?;
+    if blob.len() < header_end {
         return Err("blob truncated before data offset".into());
     }
-    let data_offset = match <[u8; 8]>::try_from(&blob[manifest_end..manifest_end + 8]) {
-        Ok(arr) => u64::from_le_bytes(arr) as usize,
+    let data_offset = match <[u8; 8]>::try_from(&blob[manifest_end..header_end]) {
+        Ok(arr) => u64::from_le_bytes(arr),
         Err(e) => return Err(format!("data_offset read: {e}")),
     };
-    if data_offset != manifest_end + 8 {
+    if data_offset != header_end as u64 {
         return Err(format!(
-            "data_offset {data_offset} ≠ header end {}",
-            manifest_end + 8
+            "data_offset {data_offset} ≠ header end {header_end}"
         ));
     }
+    let data_offset = header_end;
     let manifest =
         std::str::from_utf8(&blob[8..manifest_end]).map_err(|e| format!("manifest utf8: {e}"))?;
 
@@ -335,10 +384,14 @@ pub fn unpack(blob: &[u8]) -> Result<Unpacked, String> {
     // preceded by data bytes, not `\n`, so line-start probes never land on it (and a naive
     // newline walk from the tail revisits the same position forever). Deriving the boundary from
     // the manifest is both exact for the format `pack` writes and O(manifest) — no scan loop.
-    let data_len = parse_manifest(manifest)
-        .map(|r| r.off as usize + r.nbytes)
-        .max()
-        .unwrap_or(0);
+    let mut data_len = 0usize;
+    for r in parse_manifest(manifest) {
+        let end = usize::try_from(r.off)
+            .ok()
+            .and_then(|off| off.checked_add(r.nbytes))
+            .ok_or_else(|| format!("manifest row {:?}: offset + length overflows", r.name))?;
+        data_len = data_len.max(end);
+    }
     let data_end = data_offset
         .checked_add(data_len)
         .ok_or_else(|| "manifest data length overflow".to_string())?;
@@ -350,6 +403,14 @@ pub fn unpack(blob: &[u8]) -> Result<Unpacked, String> {
     }
     let meta_str = std::str::from_utf8(&blob[data_end..])
         .map_err(|e| format!("meta utf8 at {data_end}: {e}"))?;
+    // `from_tsv` is lenient (missing fields default), so a blob cut inside the tail would still parse:
+    // require every line `to_tsv` always writes.
+    for key in ["run_id", "step", "dataset", "metric", "ema"] {
+        let has = |l: &str| l.strip_prefix(key).is_some_and(|r| r.starts_with('\t'));
+        if !meta_str.lines().any(has) {
+            return Err(format!("lineage tail is truncated: no `{key}` line"));
+        }
+    }
     let meta = Lineage::from_tsv(meta_str);
     if meta.run_id.is_empty() {
         return Err("no parseable Lineage in blob tail".to_string());
@@ -359,12 +420,15 @@ pub fn unpack(blob: &[u8]) -> Result<Unpacked, String> {
         manifest: manifest.to_string(),
         data,
         meta,
+        integrity,
     })
 }
 
 /// One row of `manifest.tsv` parsed.
 struct ManifestRow {
     name: String,
+    #[allow(dead_code)]
+    // parsed from the manifest row; the loader takes sizes from `nbytes`, not `dims`
     dims: Vec<usize>,
     off: u64,
     nbytes: usize,
@@ -479,14 +543,22 @@ pub fn resume<L: LorelakeApi>(
 }
 
 #[derive(Debug)]
+/// Why a resume refused or failed.
 pub enum ResumeError {
+    /// The named ref does not exist in the store.
     UnknownRef,
+    /// The saved config disagrees with the one the resume declared.
     ConfigMismatch {
+        /// The config key that differs.
         key: String,
+        /// The value the resume declared.
         expected: String,
+        /// The value found in the checkpoint.
         found: String,
     },
+    /// A tensor named in the manifest has no payload in the checkpoint.
     MissingTensor(String),
+    /// Any other failure, with its message.
     Other(String),
 }
 
@@ -839,7 +911,7 @@ mod tests {
         }
     }
 
-    // 3. pack without serde — magic header is "FOLD", data section is offset-addressed.
+    // 3. pack without serde — magic header is "FLD2", data section is offset-addressed.
     #[test]
     fn pack_header_and_data_offset() {
         let ps = three_tensor_ps();
@@ -852,7 +924,7 @@ mod tests {
             ema: None,
         };
         let blob = pack(&ps, deterministic_fetch, &lin);
-        assert_eq!(&blob[..4], b"FOLD");
+        assert_eq!(&blob[..4], b"FLD2");
         let manifest_len = u32::from_le_bytes(blob[4..8].try_into().unwrap()) as usize;
         let manifest_str = std::str::from_utf8(&blob[8..8 + manifest_len]).unwrap();
         let expected_emb = deterministic_fetch("emb");
@@ -882,6 +954,91 @@ mod tests {
         assert_eq!(
             recovered, expected_emb,
             "offset-addressed read of `emb` matches fetch"
+        );
+    }
+
+    /// The blob an old build wrote: `FOLD`, the same layout, no trailer.
+    fn legacy_blob(new: &[u8]) -> Vec<u8> {
+        let mut v = new[..new.len() - 8].to_vec();
+        v[..4].copy_from_slice(b"FOLD");
+        v
+    }
+
+    // 3a. a new blob ends in a verified trailer; every truncation is an Err (never a panic) and every flipped
+    // byte is an Err, never a different checkpoint.
+    #[test]
+    fn unpack_new_blob_truncation_and_flips_are_errors() {
+        let blob = pack(&three_tensor_ps(), deterministic_fetch, &sample_lineage());
+        let u = unpack(&blob).expect("unpack");
+        assert_eq!(u.integrity, Integrity::Verified);
+        for cut in 0..blob.len() {
+            let r = std::panic::catch_unwind(|| unpack(&blob[..cut]).is_err());
+            assert_eq!(
+                r.ok(),
+                Some(true),
+                "truncation at {cut} must be an Err, not a panic"
+            );
+        }
+        for i in 0..blob.len() {
+            for bit in [0x01u8, 0x80] {
+                let mut bad = blob.clone();
+                bad[i] ^= bit;
+                let r = std::panic::catch_unwind(|| unpack(&bad).is_err());
+                assert_eq!(
+                    r.ok(),
+                    Some(true),
+                    "flip of bit {bit:#x} at {i} must be an Err"
+                );
+            }
+        }
+    }
+
+    // 3b. an old `FOLD` blob still unpacks exactly as before and says it is unchecked; a blob cut anywhere
+    // before the end of the lineage tail's last line (the `ema` value) is rejected, none panics.
+    #[test]
+    fn unpack_old_blob_loads_unchecked_and_rejects_a_truncated_tail() {
+        let lin = sample_lineage();
+        let new = pack(&three_tensor_ps(), deterministic_fetch, &lin);
+        let old = legacy_blob(&new);
+        let (u_old, u_new) = (unpack(&old).unwrap(), unpack(&new).unwrap());
+        assert_eq!(u_old.integrity, Integrity::Unchecked);
+        assert_eq!(u_old.meta, lin);
+        assert_eq!(
+            (&u_old.manifest, &u_old.data),
+            (&u_new.manifest, &u_new.data)
+        );
+        // the last value of the tail, `ema\t2.71`, is the one part a cut cannot be told from valid data
+        let tail_end = old.len() - "2.71".len();
+        for cut in 0..tail_end {
+            let r = std::panic::catch_unwind(|| unpack(&old[..cut]).is_err());
+            assert_eq!(
+                r.ok(),
+                Some(true),
+                "old blob cut at {cut} must be an Err, not a panic"
+            );
+        }
+        // a header that declares a huge manifest or a data span that overflows is refused, not sliced
+        let mut huge = old.clone();
+        huge[4..8].copy_from_slice(&u32::MAX.to_le_bytes());
+        assert!(unpack(&huge).is_err());
+        let mut manifest_overflow = old.clone();
+        let m_len = u32::from_le_bytes(old[4..8].try_into().unwrap()) as usize;
+        let rows = std::str::from_utf8(&old[8..8 + m_len]).unwrap().replacen(
+            "\t0\t",
+            "\t18446744073709551615\t",
+            1,
+        );
+        // same length is not required: rebuild a consistent header around the hostile manifest
+        manifest_overflow.splice(8..8 + m_len, rows.bytes());
+        let new_len = (rows.len() as u32).to_le_bytes();
+        manifest_overflow[4..8].copy_from_slice(&new_len);
+        let off = (16 + rows.len()) as u64;
+        manifest_overflow[8 + rows.len()..16 + rows.len()].copy_from_slice(&off.to_le_bytes());
+        let r = std::panic::catch_unwind(|| unpack(&manifest_overflow).is_err());
+        assert_eq!(
+            r.ok(),
+            Some(true),
+            "an offset that overflows usize must be an Err"
         );
     }
 

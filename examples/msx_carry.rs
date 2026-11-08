@@ -13,6 +13,9 @@
 //!
 //!   cargo run -p modelfold --release --example msx_carry -- --data=<feats_dir>
 
+// Matrices and projections keep their mathematical names (X, P) so the code reads like the derivation.
+#![allow(non_snake_case)]
+
 use modelfold::arch::foldlm::core::Carry;
 use modelfold::medical::msx::{load_labels, read_slices, slice_features, FEAT_D, HW, PLANES};
 use modelfold::{FoldTrainer, RandomLayer, VecCodebook};

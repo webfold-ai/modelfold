@@ -32,28 +32,31 @@ fn spirv_val(bytes: &[u8], label: &str) -> Option<bool> {
 fn nn_modules_validate() {
     let mods: Vec<(&str, Vec<u8>)> = vec![
         ("embed", embed_f16_bytes(896, 151936, 256)),
-        ("fusedropekv", fused_rope_kv_bytes(14, 2, 64, 2048, 1e6, 0)),
+        (
+            "fusedropekv",
+            fused_rope_kv_bytes(14, 2, 64, 2048, 1e6, 0, 64, false),
+        ),
         (
             "fusedropekvknot",
-            fused_rope_kv_bytes(14, 2, 64, 2048, 1e6, 64),
+            fused_rope_kv_bytes(14, 2, 64, 2048, 1e6, 64, 64, false),
         ),
         (
             "flashpartial",
-            flash_partial_bytes(14, 2, 64, 2048, 0.125, 8, 64, false, false),
+            flash_partial_bytes(14, 2, 64, 2048, 0.125, 8, 64, false, false, false, 0),
         ),
         (
             "flashpartialknot",
-            flash_partial_bytes(14, 2, 64, 2048, 0.125, 8, 64, true, false),
+            flash_partial_bytes(14, 2, 64, 2048, 0.125, 8, 64, true, false, false, 0),
         ),
         ("thetascan", theta_scan_bytes(14, 2, 64, 2048, 0.125, 64, 8)),
         (
             "thetaselect",
-            theta_select_bytes(14, 2048, 64, 8, 1, 2, 16.635, true),
+            theta_select_bytes(14, 2048, 64, 8, 1, 2, 16.635, true, 0, 0),
         ),
         // compact addressing — the mode pool_fill exists to make legal
         (
             "flashpartialcompact",
-            flash_partial_bytes(14, 2, 64, 2048, 0.125, 8, 64, true, true),
+            flash_partial_bytes(14, 2, 64, 2048, 0.125, 8, 64, true, true, false, 0),
         ),
         ("flashcombine", flash_combine_bytes(14, 64, 8)),
         // the grid barrier and its null control. spirv-val is the ONLY cheap gate here: a

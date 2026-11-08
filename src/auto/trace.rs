@@ -4,6 +4,10 @@
 //! [`Witness`] (in `lib.rs`) is what a caller already decided a label for. Recording, then
 //! deriving, keeps that distinction honest instead of skipping straight to hand-labeled data.
 
+// Documentation backlog: this module predates the crate-wide `missing_docs` lint (Cargo.toml
+// [lints.rust]). Scoped to the module rather than silenced crate-wide; document new public items.
+#![allow(missing_docs)]
+
 use crate::fnv1a32;
 use hashtrinity::Table;
 

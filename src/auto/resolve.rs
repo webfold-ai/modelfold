@@ -36,6 +36,10 @@
 //! the corpus is historical: the files a 2026-02 session read may not exist now, and a resolver
 //! that stats the filesystem would silently score today's tree instead of that session's.
 
+// Documentation backlog: this module predates the crate-wide `missing_docs` lint (Cargo.toml
+// [lints.rust]). Scoped to the module rather than silenced crate-wide; document new public items.
+#![allow(missing_docs)]
+
 use hashtrinity::Table;
 
 /// How a target path was reached from context. Ordered cheapest-first, which is also

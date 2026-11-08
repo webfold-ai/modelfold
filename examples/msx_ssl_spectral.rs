@@ -18,6 +18,9 @@
 //!
 //!   cargo run -p modelfold --release --example msx_ssl_spectral -- --data=<feats_dir>
 
+// Matrices and projections keep their mathematical names (X, P) so the code reads like the derivation.
+#![allow(non_snake_case)]
+
 use hashtrinity::Table;
 use modelfold::medical::msx::{load_labels, read_slices, HW, PLANES};
 use modelfold::spectral::Coupling;

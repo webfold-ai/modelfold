@@ -9,9 +9,12 @@
 //! once and merges new data via `merge()` is O(flaw), not O(rest). The bench exists to locate
 //! the cold-fold cost; the fix is the call-site switch to merge.
 
+// Exploratory program: constants, helper fns and record fields kept from earlier variants of the experiment are not all exercised. Scoped to this file, not crate-wide.
+#![allow(dead_code)]
+
 use modelfold::cast::model::CastFold;
 use modelfold::cast::quantize::Quantizer;
-use modelfold::cast::series::{Csv, Window};
+use modelfold::cast::series::Csv;
 use modelfold::cast::Coding;
 use std::time::Instant;
 

@@ -14,6 +14,9 @@
 //!
 //!   cargo run --release --example ocr_fold [--lines N] [--noise P] [--order K]
 
+// Exploratory program: constants, helper fns and record fields kept from earlier variants of the experiment are not all exercised. Scoped to this file, not crate-wide.
+#![allow(dead_code)]
+
 use modelfold::TokenCountLM;
 use std::time::Instant;
 

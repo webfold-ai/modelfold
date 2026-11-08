@@ -28,7 +28,7 @@ fn main() {
 
     let (w, h, orig) = load_png(&orig_path).unwrap();
     let (_, _, noisy) = load_png(&noisy_path).unwrap();
-    let pp = (w * h) as usize;
+    let _pp = (w * h) as usize;
 
     let denoised = spectral.denoise(&noisy, w, h);
 

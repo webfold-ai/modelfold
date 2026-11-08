@@ -2,7 +2,9 @@
 
 Scope: `TokenCountLM` (vocab 256, `src/arch.rs` `token_countlm`) and the byte `CountLM` (`src/countlm.rs`).
 Everything below was MEASURED on this machine (4 vCPU, 15 GB RAM, shared with other jobs) on the first N bytes of
-enwik8 (the standard 100,000,000-byte file) with the held-out set fixed to the LAST 5,000,000 bytes. Unmeasured
+enwik8 (the standard 100,000,000-byte file) with the held-out set fixed to the LAST 5,000,000 bytes (every run passed `--held-bytes 5000000` explicitly: the logged
+`held_bytes` is 5000000 in all 112 lines of the raw logs; the `fold_scale` default is 4,000,000, which is what `GRADIENT-BASELINE.md` used, so
+bits per byte in the two documents are on different suffixes and are not directly comparable). Unmeasured
 statements are labelled as extrapolation or as "not fixed". This is not a cloud bill and none of the seconds are a
 cost figure.
 
