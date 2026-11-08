@@ -56,6 +56,70 @@ const MAE_LR: f32 = 1e-3;
 const MAE_LOG_EVERY: u64 = 1000;
 const VIT_SEED: u64 = 1;
 
+/// The 12 Sentinel-2 L2A bands in OlmoEarth's band order: (band, Earth Search asset key, resolution
+/// factor relative to 10 m).
+const S2_12: [(&str, &str, usize); 12] = [
+    ("B02", "blue", 1),
+    ("B03", "green", 1),
+    ("B04", "red", 1),
+    ("B08", "nir", 1),
+    ("B05", "rededge1", 2),
+    ("B06", "rededge2", 2),
+    ("B07", "rededge3", 2),
+    ("B8A", "nir08", 2),
+    ("B11", "swir16", 2),
+    ("B12", "swir22", 2),
+    ("B01", "coastal", 6),
+    ("B09", "nir09", 6),
+];
+
+/// All 12 S2 L2A bands for `win` (10 m pixel coordinates), in OlmoEarth's band order, resampled to
+/// the 10 m grid. Each band is read on its own grid; a 10 m pixel (X, Y) takes the asset pixel
+/// (X / f, Y / f), i.e. nearest neighbour. Output is [band][row][col], row-major.
+fn read_s2_12(item: &Item, win: PixelWindow) -> Res<Vec<f32>> {
+    let (h, w) = (win.h as usize, win.w as usize);
+    let mut out = vec![0f32; S2_12.len() * h * w];
+    for (b, &(_, key, f)) in S2_12.iter().enumerate() {
+        let href = asset(item, key)?;
+        let f32f = f as u32;
+        let (x0, y0) = (win.x0 / f32f, win.y0 / f32f);
+        let x1 = (win.x0 + win.w).div_ceil(f32f);
+        let y1 = (win.y0 + win.h).div_ceil(f32f);
+        let src = cog::read_window(
+            &href,
+            PixelWindow {
+                x0,
+                y0,
+                w: x1 - x0,
+                h: y1 - y0,
+            },
+            &[0],
+        )?;
+        if src.h != (y1 - y0) as usize || src.w != (x1 - x0) as usize {
+            return Err(format!("{key}: window is clipped by the raster edge").into());
+        }
+        for i in 0..h {
+            let sy = (win.y0 as usize + i) / f - y0 as usize;
+            for j in 0..w {
+                let sx = (win.x0 as usize + j) / f - x0 as usize;
+                out[(b * h + i) * w + j] = src.data[sy * src.w + sx];
+            }
+        }
+        eprintln!("[s2-12] {} ({key}) read at factor {f}", S2_12[b].0);
+    }
+    Ok(out)
+}
+
+fn read_f32(path: &std::path::Path) -> Res<Vec<f32>> {
+    let b = fs::read(path)?;
+    if b.len() % 4 != 0 {
+        return Err(format!("{} is not a whole number of f32 values", path.display()).into());
+    }
+    Ok(b.chunks_exact(4)
+        .map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]]))
+        .collect())
+}
+
 struct SplitSpec {
     name: &'static str,
     item_id: &'static str,
@@ -255,7 +319,9 @@ fn photometric_patch(r: &mut PatchedReader) -> Res<Vec<(u64, u8)>> {
         let at = ifd + count_len as u64 + idx as u64 * entry_len as u64 + val_off as u64;
         let current = uint_le_be(&read_at(r, at, 2)?, le);
         if current != 3 {
-            return Err(format!("PhotometricInterpretation is {current}, expected Palette (3)").into());
+            return Err(
+                format!("PhotometricInterpretation is {current}, expected Palette (3)").into(),
+            );
         }
         let new = if le { [1u8, 0u8] } else { [0u8, 1u8] };
         return Ok(vec![(at, new[0]), (at + 1, new[1])]);
@@ -291,7 +357,9 @@ fn wc_read_window(url: &str, win: PixelWindow, tile_lon: f64, tile_lat_top: f64)
         )
         .into());
     }
-    let spp = dec.find_tag_unsigned::<u16>(Tag::SamplesPerPixel)?.unwrap_or(1);
+    let spp = dec
+        .find_tag_unsigned::<u16>(Tag::SamplesPerPixel)?
+        .unwrap_or(1);
     if spp != 1 {
         return Err(format!("WorldCover tile has {spp} samples per pixel").into());
     }
@@ -434,6 +502,7 @@ fn wc_canvas(epsg: u32, ox: f64, oy: f64, w: usize, h: usize) -> Res<Canvas> {
 // ---------------------------------------------------------------------------------------------
 
 struct Chip {
+    row: usize,
     col: usize,
     /// Raw reflectance, CHW (blue, green, red, nir), 128 x 128.
     data: Vec<f32>,
@@ -585,6 +654,7 @@ fn load_split(spec: &SplitSpec, item: Item) -> Res<SplitData> {
                 }
             }
             chips.push(Chip {
+                row: r,
                 col: c,
                 data,
                 ox: rox + (c * CHIP) as f64 * 10.0,
@@ -594,7 +664,8 @@ fn load_split(spec: &SplitSpec, item: Item) -> Res<SplitData> {
     }
 
     let mut pats = Vec::new();
-    let (mut patches_total, mut patches_nodata, mut patches_low, mut oob) = (0usize, 0usize, 0usize, 0u64);
+    let (mut patches_total, mut patches_nodata, mut patches_low, mut oob) =
+        (0usize, 0usize, 0usize, 0u64);
     for (k, chip) in chips.iter().enumerate() {
         let codes = chip_codes(chip, epsg, &canvas, &mut oob);
         for p in 0..NPATCH {
@@ -748,15 +819,31 @@ fn metrics(truth: &[usize], pred: &[usize], classes: usize) -> Metrics {
     let mut f1s = Vec::new();
     let mut per_class = Vec::new();
     for c in 0..classes {
-        let tp = truth.iter().zip(pred).filter(|(t, p)| **t == c && **p == c).count() as f64;
-        let fp = truth.iter().zip(pred).filter(|(t, p)| **t != c && **p == c).count() as f64;
-        let fneg = truth.iter().zip(pred).filter(|(t, p)| **t == c && **p != c).count() as f64;
+        let tp = truth
+            .iter()
+            .zip(pred)
+            .filter(|(t, p)| **t == c && **p == c)
+            .count() as f64;
+        let fp = truth
+            .iter()
+            .zip(pred)
+            .filter(|(t, p)| **t != c && **p == c)
+            .count() as f64;
+        let fneg = truth
+            .iter()
+            .zip(pred)
+            .filter(|(t, p)| **t == c && **p != c)
+            .count() as f64;
         let support = truth.iter().filter(|&&t| t == c).count();
         if support == 0 && fp == 0.0 {
             continue;
         }
         let prec = if tp + fp > 0.0 { tp / (tp + fp) } else { 0.0 };
-        let rec = if tp + fneg > 0.0 { tp / (tp + fneg) } else { 0.0 };
+        let rec = if tp + fneg > 0.0 {
+            tp / (tp + fneg)
+        } else {
+            0.0
+        };
         let f1 = if 2.0 * tp + fp + fneg > 0.0 {
             2.0 * tp / (2.0 * tp + fp + fneg)
         } else {
@@ -776,6 +863,7 @@ fn metrics(truth: &[usize], pred: &[usize], classes: usize) -> Metrics {
 }
 
 /// Lambda selection on the spatial held-out block of the train split, then one test evaluation.
+#[allow(clippy::too_many_arguments)] // the probe protocol takes its inputs explicitly
 fn evaluate(
     name: &str,
     dim: usize,
@@ -795,7 +883,11 @@ fn evaluate(
     let yfit: Vec<usize> = fit.iter().map(|&r| ytr[r]).collect();
     let xval = gather_rows(xtr, dim, &val);
     let yval: Vec<usize> = val.iter().map(|&r| ytr[r]).collect();
-    let (mu, sd) = if standardise { col_stats(&xfit, dim) } else { identity.clone() };
+    let (mu, sd) = if standardise {
+        col_stats(&xfit, dim)
+    } else {
+        identity.clone()
+    };
     let xfit_s = apply_std(&xfit, dim, &mu, &sd);
     let xval_s = apply_std(&xval, dim, &mu, &sd);
 
@@ -813,13 +905,17 @@ fn evaluate(
             yval.len()
         );
         sweep.push(json!({"lambda": lam, "val_acc": m.acc, "val_macro_f1": m.macro_f1}));
-        if best.map_or(true, |(f, _)| m.macro_f1 > f) {
+        if best.is_none_or(|(f, _)| m.macro_f1 > f) {
             best = Some((m.macro_f1, lam));
         }
     }
     let (val_f1, lam) = best.expect("LAMBDAS is non-empty");
 
-    let (mu, sd) = if standardise { col_stats(xtr, dim) } else { identity };
+    let (mu, sd) = if standardise {
+        col_stats(xtr, dim)
+    } else {
+        identity
+    };
     let xtr_s = apply_std(xtr, dim, &mu, &sd);
     let xte_s = apply_std(xte, dim, &mu, &sd);
     let head = fit_head(&xtr_s, ytr, dim, classes, lam);
@@ -849,7 +945,10 @@ fn majority_baseline(ytr: &[usize], yte: &[usize], classes: usize) -> Value {
     let maj = counts
         .iter()
         .enumerate()
-        .fold((0usize, 0usize), |best, (c, &n)| if n > best.1 { (c, n) } else { best })
+        .fold(
+            (0usize, 0usize),
+            |best, (c, &n)| if n > best.1 { (c, n) } else { best },
+        )
         .0;
     let pred = vec![maj; yte.len()];
     let m = metrics(yte, &pred, classes);
@@ -903,7 +1002,7 @@ fn train_mae(train_norm: &[Vec<f32>], cfg: &VitConfig, secs: f64) -> MaeRun {
         let loss = vit.mae_step(&batch, MAE_MASK, MAE_LR, step) as f64;
         block_sum += loss;
         block_n += 1;
-        if step % MAE_LOG_EVERY == 0 {
+        if step.is_multiple_of(MAE_LOG_EVERY) {
             let mean = block_sum / block_n as f64;
             curve.push((step, mean));
             eprintln!(
@@ -930,25 +1029,41 @@ fn main() -> Res<()> {
     let args: Vec<String> = std::env::args().collect();
     let mut mae_secs = 900.0f64;
     let mut data_only = false;
+    let mut dump_dir: Option<PathBuf> = None;
+    let mut olmo_dir: Option<PathBuf> = None;
     let mut i = 1;
     while i < args.len() {
         match args[i].as_str() {
             "--mae-secs" => {
-                mae_secs = args
-                    .get(i + 1)
-                    .ok_or("--mae-secs needs a value")?
-                    .parse()?;
+                mae_secs = args.get(i + 1).ok_or("--mae-secs needs a value")?.parse()?;
                 i += 2;
             }
             "--data-only" => {
                 data_only = true;
                 i += 1;
             }
+            "--dump-s2-12" => {
+                dump_dir = Some(PathBuf::from(
+                    args.get(i + 1).ok_or("--dump-s2-12 needs a directory")?,
+                ));
+                i += 2;
+            }
+            "--olmo-dir" => {
+                olmo_dir = Some(PathBuf::from(
+                    args.get(i + 1).ok_or("--olmo-dir needs a directory")?,
+                ));
+                i += 2;
+            }
             other => return Err(format!("unknown argument {other}").into()),
         }
     }
     let total = Instant::now();
-    let results_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("results");
+    // Head-to-head runs write to results/h2h so the committed MAE results are not overwritten.
+    let results_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(if olmo_dir.is_some() {
+        "results/h2h"
+    } else {
+        "results"
+    });
     fs::create_dir_all(&results_dir)?;
 
     // 1. Scenes
@@ -978,7 +1093,9 @@ fn main() -> Res<()> {
         .collect();
     let classes = kept.len();
     if classes < 2 {
-        return Err(format!("only {classes} classes reach {MIN_TRAIN_PATCHES} train patches").into());
+        return Err(
+            format!("only {classes} classes reach {MIN_TRAIN_PATCHES} train patches").into(),
+        );
     }
     let index_of = |code: u8| kept.iter().position(|&c| c == code);
     let train_pats: Vec<(usize, usize, u8)> = train
@@ -1045,6 +1162,77 @@ fn main() -> Res<()> {
         test.pats.len() - test_pats.len()
     );
 
+    if let Some(dir) = &dump_dir {
+        fs::create_dir_all(dir)?;
+        for (name, sp, spec, pats) in [
+            ("train", &train, &TRAIN, &train_pats),
+            ("test", &test, &TEST, &test_pats),
+        ] {
+            let win = PixelWindow {
+                x0: spec.x0,
+                y0: spec.y0,
+                w: (spec.cols * CHIP) as u32,
+                h: (spec.rows * CHIP) as u32,
+            };
+            let full = read_s2_12(&sp.item, win)?;
+            let (fh, fw) = (spec.rows * CHIP, spec.cols * CHIP);
+            let mut out = Vec::with_capacity(sp.chips.len() * S2_12.len() * CHIP * CHIP);
+            let mut mismatch = 0usize;
+            for chip in &sp.chips {
+                for b in 0..S2_12.len() {
+                    for i in 0..CHIP {
+                        let src = b * fh * fw + (chip.row * CHIP + i) * fw + chip.col * CHIP;
+                        out.extend_from_slice(&full[src..src + CHIP]);
+                    }
+                }
+                // The first four bands must match the 4-band chips the probe already uses.
+                for b in 0..4 {
+                    for i in 0..CHIP {
+                        for j in 0..CHIP {
+                            let a = chip.data[(b * CHIP + i) * CHIP + j];
+                            let c = full[(b * fh + chip.row * CHIP + i) * fw + chip.col * CHIP + j];
+                            if a != c {
+                                mismatch += 1;
+                            }
+                        }
+                    }
+                }
+            }
+            if mismatch != 0 {
+                return Err(format!(
+                    "{name}: {mismatch} 4-band values differ from the probe chips"
+                )
+                .into());
+            }
+            let mut bytes = Vec::with_capacity(out.len() * 4);
+            for v in &out {
+                bytes.extend_from_slice(&v.to_le_bytes());
+            }
+            fs::write(dir.join(format!("s2_12_{name}.f32")), bytes)?;
+            let rows: Vec<Value> = pats
+                .iter()
+                .map(|&(k, p, code)| json!([k, p, index_of(code).unwrap()]))
+                .collect();
+            fs::write(
+                dir.join(format!("pats_{name}.json")),
+                serde_json::to_string(&json!({
+                    "chips": sp.chips.len(),
+                    "bands": S2_12.iter().map(|b| b.0).collect::<Vec<_>>(),
+                    "chip_px": CHIP,
+                    "classes": kept,
+                    "pats": rows,
+                }))?,
+            )?;
+            eprintln!(
+                "[dump] {name}: {} chips x 12 bands, {} patches",
+                sp.chips.len(),
+                pats.len()
+            );
+        }
+        eprintln!("[done] dumped to {}", dir.display());
+        return Ok(());
+    }
+
     if data_only {
         eprintln!("[done] data-only in {:.1}s", total.elapsed().as_secs_f64());
         return Ok(());
@@ -1054,47 +1242,84 @@ fn main() -> Res<()> {
     let dim_vit = cfg.dim;
 
     // 4. Features
-    let raw_tr: Vec<Vec<f32>> = train.chips.iter().map(|c| raw_patch_stats(&c.data)).collect();
-    let raw_te: Vec<Vec<f32>> = test.chips.iter().map(|c| raw_patch_stats(&c.data)).collect();
+    let raw_tr: Vec<Vec<f32>> = train
+        .chips
+        .iter()
+        .map(|c| raw_patch_stats(&c.data))
+        .collect();
+    let raw_te: Vec<Vec<f32>> = test
+        .chips
+        .iter()
+        .map(|c| raw_patch_stats(&c.data))
+        .collect();
 
     let vit0 = Vit::new(cfg.clone(), VIT_SEED);
     let vit0_tr: Vec<Vec<f32>> = train.chips.iter().map(|c| vit0.embed(&c.data)).collect();
     let vit0_te: Vec<Vec<f32>> = test.chips.iter().map(|c| vit0.embed(&c.data)).collect();
-    eprintln!("[features] raw and untrained-ViT features computed (ViT params {})", vit0.num_params());
-
-    let train_norm: Vec<Vec<f32>> = train
-        .chips
-        .iter()
-        .map(|c| normalise_chip(&c.data, BANDS, CHIP * CHIP))
-        .collect();
-    let mae = train_mae(&train_norm, &cfg, mae_secs);
     eprintln!(
-        "[mae] done: {} steps in {:.1}s on {} train chips",
-        mae.steps,
-        mae.seconds,
-        train_norm.len()
+        "[features] raw and untrained-ViT features computed (ViT params {})",
+        vit0.num_params()
     );
-    let ckpt_path = results_dir.join("mae_checkpoint.bin");
-    mae.vit.save(&ckpt_path)?;
-    let reloaded = Vit::load(&ckpt_path)?;
-    let probe_chip = &test.chips[0].data;
-    let max_diff = mae
-        .vit
-        .embed(probe_chip)
-        .iter()
-        .zip(reloaded.embed(probe_chip))
-        .map(|(a, b)| (a - b).abs())
-        .fold(0f32, f32::max);
-    eprintln!("[mae] checkpoint saved and reloaded, max embedding diff {max_diff}");
 
-    let mae_tr: Vec<Vec<f32>> = train.chips.iter().map(|c| mae.vit.embed(&c.data)).collect();
-    let mae_te: Vec<Vec<f32>> = test.chips.iter().map(|c| mae.vit.embed(&c.data)).collect();
+    // The MAE is trained only for the committed run. With --olmo-dir the OlmoEarth features replace
+    // it, so the MAE is skipped entirely: no training, no embedding, no checkpoint.
+    let (mae_tr, mae_te, mae_json): (Vec<Vec<f32>>, Vec<Vec<f32>>, Value) = if olmo_dir.is_none() {
+        let train_norm: Vec<Vec<f32>> = train
+            .chips
+            .iter()
+            .map(|c| normalise_chip(&c.data, BANDS, CHIP * CHIP))
+            .collect();
+        let mae = train_mae(&train_norm, &cfg, mae_secs);
+        eprintln!(
+            "[mae] done: {} steps in {:.1}s on {} train chips",
+            mae.steps,
+            mae.seconds,
+            train_norm.len()
+        );
+        let ckpt_path = results_dir.join("mae_checkpoint.bin");
+        mae.vit.save(&ckpt_path)?;
+        let reloaded = Vit::load(&ckpt_path)?;
+        let probe_chip = &test.chips[0].data;
+        let max_diff = mae
+            .vit
+            .embed(probe_chip)
+            .iter()
+            .zip(reloaded.embed(probe_chip))
+            .map(|(a, b)| (a - b).abs())
+            .fold(0f32, f32::max);
+        eprintln!("[mae] checkpoint saved and reloaded, max embedding diff {max_diff}");
+
+        let mae_tr: Vec<Vec<f32>> = train.chips.iter().map(|c| mae.vit.embed(&c.data)).collect();
+        let mae_te: Vec<Vec<f32>> = test.chips.iter().map(|c| mae.vit.embed(&c.data)).collect();
+        let mae_json = json!({
+                "config": {"bands": cfg.bands, "img": cfg.img, "patch": cfg.patch, "dim": cfg.dim, "depth": cfg.depth, "heads": cfg.heads, "mlp_dim": cfg.mlp_dim, "decoder_dim": cfg.decoder_dim, "decoder_depth": cfg.decoder_depth},
+                "init_seed": VIT_SEED,
+                "train_chips": train_norm.len(),
+                "batch": MAE_BATCH,
+                "mask_ratio": MAE_MASK,
+                "lr": MAE_LR,
+                "steps": mae.steps,
+                "train_seconds": mae.seconds,
+                "wall_budget_seconds": mae_secs,
+                "step_seed": "step index (fresh per step)",
+                "loss_curve": mae.curve.iter().map(|(s, l)| json!({"step": s, "mean_masked_mse": l})).collect::<Vec<_>>(),
+                "checkpoint": ckpt_path.display().to_string(),
+                "checkpoint_reload_max_embedding_diff": max_diff,
+        });
+        (mae_tr, mae_te, mae_json)
+    } else {
+        (
+            Vec::new(),
+            Vec::new(),
+            json!({"skipped": "olmo-dir run: the OlmoEarth features replace the MAE"}),
+        )
+    };
 
     // 5. Probes
     let ytr: Vec<usize> = train_pats.iter().map(|p| index_of(p.2).unwrap()).collect();
     let yte: Vec<usize> = test_pats.iter().map(|p| index_of(p.2).unwrap()).collect();
     let coltr: Vec<usize> = train_pats.iter().map(|p| train.chips[p.0].col).collect();
-    let feats: Vec<(&str, usize, Vec<f32>, Vec<f32>)> = vec![
+    let mut feats: Vec<(&str, usize, Vec<f32>, Vec<f32>)> = vec![
         (
             "raw_pixel_meanstd",
             8,
@@ -1107,13 +1332,41 @@ fn main() -> Res<()> {
             gather_patches(&vit0_tr, dim_vit, &train_pats),
             gather_patches(&vit0_te, dim_vit, &test_pats),
         ),
-        (
-            "vit_mae",
-            dim_vit,
-            gather_patches(&mae_tr, dim_vit, &train_pats),
-            gather_patches(&mae_te, dim_vit, &test_pats),
-        ),
     ];
+    if olmo_dir.is_none() {
+        feats.insert(
+            2,
+            (
+                "vit_mae",
+                dim_vit,
+                gather_patches(&mae_tr, dim_vit, &train_pats),
+                gather_patches(&mae_te, dim_vit, &test_pats),
+            ),
+        );
+    }
+    if let Some(dir) = &olmo_dir {
+        // OlmoEarth student location tokens, one [NPATCH x dim] block per chip, in chip order.
+        for (name, dim) in [("olmo_student128", 128usize), ("olmo_student64", 64)] {
+            let file = |split: &str| dir.join(format!("olmo_{split}_{name}.f32"));
+            let tr = read_f32(&file("train"))?;
+            let te = read_f32(&file("test"))?;
+            if tr.len() != train.chips.len() * NPATCH * dim
+                || te.len() != test.chips.len() * NPATCH * dim
+            {
+                return Err(
+                    format!("{name}: feature file size does not match the chip count").into(),
+                );
+            }
+            let per_tr: Vec<Vec<f32>> = tr.chunks(NPATCH * dim).map(|c| c.to_vec()).collect();
+            let per_te: Vec<Vec<f32>> = te.chunks(NPATCH * dim).map(|c| c.to_vec()).collect();
+            feats.push((
+                name,
+                dim,
+                gather_patches(&per_tr, dim, &train_pats),
+                gather_patches(&per_te, dim, &test_pats),
+            ));
+        }
+    }
     let baseline = majority_baseline(&ytr, &yte, classes);
     eprintln!("[baseline] majority: {baseline}");
 
@@ -1134,7 +1387,11 @@ fn main() -> Res<()> {
         let pass = acc > base_acc;
         eprintln!(
             "[sanity] {name}: test acc {acc:.4} vs majority {base_acc:.4} -> {}",
-            if pass { "beats majority" } else { "DOES NOT beat majority" }
+            if pass {
+                "beats majority"
+            } else {
+                "DOES NOT beat majority"
+            }
         );
         sanity.insert(name.to_string(), json!(pass));
     }
@@ -1190,21 +1447,7 @@ fn main() -> Res<()> {
         "features_unstandardised_ablation": unstandardised,
         "baseline_majority": baseline,
         "sanity_beats_majority": sanity,
-        "mae": {
-            "config": {"bands": cfg.bands, "img": cfg.img, "patch": cfg.patch, "dim": cfg.dim, "depth": cfg.depth, "heads": cfg.heads, "mlp_dim": cfg.mlp_dim, "decoder_dim": cfg.decoder_dim, "decoder_depth": cfg.decoder_depth},
-            "init_seed": VIT_SEED,
-            "train_chips": train_norm.len(),
-            "batch": MAE_BATCH,
-            "mask_ratio": MAE_MASK,
-            "lr": MAE_LR,
-            "steps": mae.steps,
-            "train_seconds": mae.seconds,
-            "wall_budget_seconds": mae_secs,
-            "step_seed": "step index (fresh per step)",
-            "loss_curve": mae.curve.iter().map(|(s, l)| json!({"step": s, "mean_masked_mse": l})).collect::<Vec<_>>(),
-            "checkpoint": ckpt_path.display().to_string(),
-            "checkpoint_reload_max_embedding_diff": max_diff,
-        },
+        "mae": mae_json,
         "network": {
             "requests": null,
             "bytes": null,
@@ -1219,11 +1462,35 @@ fn main() -> Res<()> {
     let summary = build_summary(&results, &train, &test, &kept, mae_secs);
     let md_path = results_dir.join("summary.md");
     fs::write(&md_path, summary)?;
-    eprintln!("[done] wrote {} and {} in {elapsed:.1}s", json_path.display(), md_path.display());
+    eprintln!(
+        "[done] wrote {} and {} in {elapsed:.1}s",
+        json_path.display(),
+        md_path.display()
+    );
     Ok(())
 }
 
-fn build_summary(results: &Value, train: &SplitData, test: &SplitData, kept: &[u8], mae_secs: f64) -> String {
+/// The feature rows this run evaluated, in table order.
+fn feature_names(results: &Value) -> Vec<&'static str> {
+    [
+        "raw_pixel_meanstd",
+        "vit_untrained",
+        "vit_mae",
+        "olmo_student128",
+        "olmo_student64",
+    ]
+    .into_iter()
+    .filter(|n| !results["features"][*n].is_null())
+    .collect()
+}
+
+fn build_summary(
+    results: &Value,
+    train: &SplitData,
+    test: &SplitData,
+    kept: &[u8],
+    mae_secs: f64,
+) -> String {
     let f = |v: &Value| format!("{:.4}", v.as_f64().unwrap_or(f64::NAN));
     let mut s = String::new();
     s.push_str("# eofold EO probe: MAE vs raw-pixel and untrained-ViT features\n\n");
@@ -1243,13 +1510,26 @@ fn build_summary(results: &Value, train: &SplitData, test: &SplitData, kept: &[u
 
     s.push_str("## Chips and patches\n\n| split | candidate chips | failed S2 QC | kept chips | patches total | valid patches (after 0.6 share) | patches used |\n|---|---|---|---|---|---|---|\n");
     for (name, sp, used) in [
-        ("train", train, results["patches_after_class_filter"]["train"].clone()),
-        ("test", test, results["patches_after_class_filter"]["test"].clone()),
+        (
+            "train",
+            train,
+            results["patches_after_class_filter"]["train"].clone(),
+        ),
+        (
+            "test",
+            test,
+            results["patches_after_class_filter"]["test"].clone(),
+        ),
     ] {
         let c = &sp.counts;
         s.push_str(&format!(
             "| {name} | {} | {} | {} | {} | {} | {} |\n",
-            c["candidate_chips"], c["chips_failed_s2_qc"], c["chips_kept"], c["patches_total"], c["patches_valid"], used
+            c["candidate_chips"],
+            c["chips_failed_s2_qc"],
+            c["chips_kept"],
+            c["patches_total"],
+            c["patches_valid"],
+            used
         ));
     }
     s.push('\n');
@@ -1258,7 +1538,10 @@ fn build_summary(results: &Value, train: &SplitData, test: &SplitData, kept: &[u
     for row in results["classes_kept"].as_array().into_iter().flatten() {
         s.push_str(&format!(
             "| {} | {} | {} | {} |\n",
-            row["worldcover_code"], row["name"].as_str().unwrap_or(""), row["train_patches"], row["test_patches"]
+            row["worldcover_code"],
+            row["name"].as_str().unwrap_or(""),
+            row["train_patches"],
+            row["test_patches"]
         ));
     }
     s.push_str(&format!(
@@ -1268,7 +1551,7 @@ fn build_summary(results: &Value, train: &SplitData, test: &SplitData, kept: &[u
     ));
 
     s.push_str("## Test results (one evaluation, lambda chosen on the held-out train block)\n\n| features | dim | chosen lambda | val macro-F1 | test accuracy | test macro-F1 | beats majority |\n|---|---|---|---|---|---|---|\n");
-    for name in ["raw_pixel_meanstd", "vit_untrained", "vit_mae"] {
+    for name in feature_names(results) {
         let r = &results["features"][name];
         s.push_str(&format!(
             "| {name} | {} | {} | {} | {} | {} | {} |\n",
@@ -1289,7 +1572,7 @@ fn build_summary(results: &Value, train: &SplitData, test: &SplitData, kept: &[u
     ));
 
     s.push_str("### Ablation: features not standardised (same lambda grid and selection)\n\n| features | chosen lambda | test accuracy | test macro-F1 |\n|---|---|---|---|\n");
-    for name in ["raw_pixel_meanstd", "vit_untrained", "vit_mae"] {
+    for name in feature_names(results) {
         let r = &results["features_unstandardised_ablation"][name];
         s.push_str(&format!(
             "| {name} | {} | {} | {} |\n",
@@ -1301,21 +1584,28 @@ fn build_summary(results: &Value, train: &SplitData, test: &SplitData, kept: &[u
     s.push('\n');
 
     let m = &results["mae"];
-    s.push_str("## MAE pretraining\n\n");
-    s.push_str(&format!(
-        "- Config: {} bands, {} px, patch {}, dim {}, depth {}, heads {}, mlp {}, decoder dim {} depth {}; init seed {VIT_SEED}.\n",
-        m["config"]["bands"], m["config"]["img"], m["config"]["patch"], m["config"]["dim"], m["config"]["depth"], m["config"]["heads"], m["config"]["mlp_dim"], m["config"]["decoder_dim"], m["config"]["decoder_depth"]
-    ));
-    s.push_str(&format!(
-        "- Trained on the {} train chips only, batch {MAE_BATCH}, mask ratio {MAE_MASK}, lr {MAE_LR}, fixed budget {mae_secs} s.\n",
-        m["train_chips"]
-    ));
-    s.push_str(&format!(
-        "- Steps: {}, training time: {:.1} s.\n",
-        m["steps"],
-        m["train_seconds"].as_f64().unwrap_or(0.0)
-    ));
-    s.push_str(&format!("- Checkpoint: `{}`.\n\n", m["checkpoint"].as_str().unwrap_or("")));
+    if m.get("skipped").is_some() {
+        s.push_str("## MAE pretraining\n\nSkipped in this run: `--olmo-dir` replaces the MAE with OlmoEarth features.\n\n");
+    } else {
+        s.push_str("## MAE pretraining\n\n");
+        s.push_str(&format!(
+            "- Config: {} bands, {} px, patch {}, dim {}, depth {}, heads {}, mlp {}, decoder dim {} depth {}; init seed {VIT_SEED}.\n",
+            m["config"]["bands"], m["config"]["img"], m["config"]["patch"], m["config"]["dim"], m["config"]["depth"], m["config"]["heads"], m["config"]["mlp_dim"], m["config"]["decoder_dim"], m["config"]["decoder_depth"]
+        ));
+        s.push_str(&format!(
+            "- Trained on the {} train chips only, batch {MAE_BATCH}, mask ratio {MAE_MASK}, lr {MAE_LR}, fixed budget {mae_secs} s.\n",
+            m["train_chips"]
+        ));
+        s.push_str(&format!(
+            "- Steps: {}, training time: {:.1} s.\n",
+            m["steps"],
+            m["train_seconds"].as_f64().unwrap_or(0.0)
+        ));
+        s.push_str(&format!(
+            "- Checkpoint: `{}`.\n\n",
+            m["checkpoint"].as_str().unwrap_or("")
+        ));
+    }
 
     s.push_str("## Network\n\nNot reported: `eofold::io` does not expose the request or byte counters for `read_window` or `read_bands`.\n\n");
 

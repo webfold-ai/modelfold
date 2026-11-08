@@ -28,8 +28,12 @@ use super::{Lang, Slot};
 
 /// The default ontology path — mirrors `examples/medical_ontology.rs` (HOME-based).
 fn default_path() -> String {
-    let home = std::env::var("HOME").unwrap_or_else(|_| ".".to_string());
-    format!("{home}/projects/fold/benchmarks/intl/MEDICAL_ONTOLOGY.json")
+    // Committed alongside the crate, so the default is the same on every machine and in CI.
+    concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/assets/ontologies/MEDICAL_ONTOLOGY.json"
+    )
+    .to_string()
 }
 
 /// A concept instance from the ontology's top-level `concepts` array.
@@ -397,8 +401,7 @@ mod tests {
 
     fn load_ontology() -> (Ontology, TermTables) {
         let o = load(None)
-            .or_else(|| load(Some("bench_intl/MEDICAL_ONTOLOGY.json")))
-            .expect("MARRIAGE: ontology did not load from the default path (bench_intl/MEDICAL_ONTOLOGY.json)");
+            .expect("MARRIAGE: ontology did not load from assets/ontologies/MEDICAL_ONTOLOGY.json");
         let t = term_tables(&o);
         assert_eq!(
             t.finding_order.len(),

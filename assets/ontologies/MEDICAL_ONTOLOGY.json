@@ -1,0 +1,400 @@
+{
+  "ontology_id": "medical",
+  "ontology_name": "Medical / FHIR / EMR Ontology",
+  "description": "Medical domain ontology synthesized from FHIR R4 (Medplum-implemented resources), the RSNA Knee MRI 2020 competition, and the OpenEMR schema. Covers patient care workflows (Patient/Practitioner/Organization/Encounter), clinical data (Observation/Condition/DiagnosticReport), medication and service ordering (MedicationRequest/ServiceRequest), the DICOM Study→Series→Instance imaging tree (ImagingStudy/ImagingSeries/ImagingInstance), and the 12 SNOMED-mapped RSNA knee findings (KneeFinding/KneeStudy). Code vocabularies (LOINC, SNOMED CT, ICD-10-CM, RxNorm, CPT, UCUM, CVX, DICOM) are value types.",
+  "spaces": [
+    {"space_id": "rsna_knee_mri", "name": "RSNA Knee MRI 2020", "description": "Kaggle competition — 1 370 MRI knee studies, 4 planes (sagittal T1/PDFS, coronal T1/PDFS, axial PDFS), binary labels for 12 findings, DICOM Study/Series/Instance tree"},
+    {"space_id": "fhir_r4", "name": "FHIR R4", "description": "HL7 Fast Healthcare Interoperability Resources R4 — the international standard resource model (Medplum-implemented)"},
+    {"space_id": "openemr", "name": "OpenEMR", "description": "Open-source EMR schema — patient demographics, encounters, forms, prescriptions, immunizations"}
+  ],
+  "value_types": [
+    {"value_type_id": "loinc", "name": "LoincCode", "base_type": "String", "description": "http://loinc.org — laboratory and observation codes (e.g. 29463-7 body weight, 32621-0 knee MRI)"},
+    {"value_type_id": "snomed_ct", "name": "SnomedCtCode", "base_type": "String", "description": "http://snomed.info/sct — clinical findings, procedures, body sites (e.g. 259002008 ACL injury)"},
+    {"value_type_id": "icd10_cm", "name": "Icd10CmCode", "base_type": "String", "description": "http://hl7.org/fhir/sid/icd-10-cm — diagnoses (e.g. S83.2 tear of meniscus)"},
+    {"value_type_id": "rxnorm", "name": "RxNormCode", "base_type": "String", "description": "https://www.nlm.nih.gov/research/umls/rxnorm — normalized medication codes"},
+    {"value_type_id": "cpt", "name": "CptCode", "base_type": "String", "description": "https://www.ama-assn.org — procedure codes (e.g. 73721 knee MRI without contrast)"},
+    {"value_type_id": "ucum", "name": "UcumUnit", "base_type": "String", "description": "http://unitsofmeasure.org — Unified Code for Units of Measure (e.g. mm, mL, mmol/L)"},
+    {"value_type_id": "cvx", "name": "CvxCode", "base_type": "String", "description": "https://www2a.cdc.gov/vaccines/iis/iisstandards/vaccines.asp — vaccine codes"},
+    {"value_type_id": "dicom", "name": "DicomCode", "base_type": "String", "description": "https://dicom.nema.org — imaging modality (MR/CT/US/CR) and SOP class UIDs (e.g. 1.2.840.10008.5.1.4.1.1.4 MR Image Storage)"},
+    {"value_type_id": "knee_plane", "name": "KneePlane", "base_type": "String", "description": "sagittal | coronal | axial — the DICOM anatomical imaging planes of the RSNA knee study"},
+    {"value_type_id": "encounter_class", "name": "EncounterClass", "base_type": "String", "description": "AMB | EMER | IMP — ambulatory, emergency, inpatient (FHIR Encounter.class)"},
+    {"value_type_id": "gender", "name": "Gender", "base_type": "String", "description": "male | female | other | unknown — FHIR AdministrativeGender"}
+  ],
+  "object_types": [
+    {
+      "object_type_id": "patient", "name": "Patient",
+      "description": "A person receiving care. FHIR R4 Patient resource. The subject of clinical data.",
+      "extends": "entity",
+      "properties": [
+        {"property_type_id": "id", "name": "id", "field_type": {"type": "String"}, "required": true, "primary_key": true},
+        {"property_type_id": "identifier", "name": "identifier", "field_type": {"type": "String"}},
+        {"property_type_id": "name", "name": "name", "field_type": {"type": "String"}},
+        {"property_type_id": "gender", "name": "gender", "field_type": {"type": "String"}},
+        {"property_type_id": "birth_date", "name": "birth_date", "field_type": {"type": "Date"}},
+        {"property_type_id": "managing_organization", "name": "managing_organization", "field_type": {"type": "String"}}
+      ]
+    },
+    {
+      "object_type_id": "practitioner", "name": "Practitioner",
+      "description": "A clinician who provides care. FHIR R4 Practitioner resource.",
+      "extends": "entity",
+      "properties": [
+        {"property_type_id": "id", "name": "id", "field_type": {"type": "String"}, "required": true, "primary_key": true},
+        {"property_type_id": "identifier", "name": "identifier", "field_type": {"type": "String"}},
+        {"property_type_id": "name", "name": "name", "field_type": {"type": "String"}},
+        {"property_type_id": "role", "name": "role", "field_type": {"type": "String"},
+         "description": "radiologist | orthopedist | primary_care | surgeon"}
+      ]
+    },
+    {
+      "object_type_id": "organization", "name": "Organization",
+      "description": "A healthcare facility or practice. FHIR R4 Organization resource.",
+      "extends": "entity",
+      "properties": [
+        {"property_type_id": "id", "name": "id", "field_type": {"type": "String"}, "required": true, "primary_key": true},
+        {"property_type_id": "name", "name": "name", "field_type": {"type": "String"}},
+        {"property_type_id": "org_type", "name": "org_type", "field_type": {"type": "String"},
+         "description": "hospital | imaging_center | clinic | lab"}
+      ]
+    },
+    {
+      "object_type_id": "encounter", "name": "Encounter",
+      "description": "A patient visit or interaction. FHIR R4 Encounter resource with class AMB/EMER/IMP.",
+      "extends": "entity",
+      "properties": [
+        {"property_type_id": "id", "name": "id", "field_type": {"type": "String"}, "required": true, "primary_key": true},
+        {"property_type_id": "status", "name": "status", "field_type": {"type": "String"}},
+        {"property_type_id": "class", "name": "class", "field_type": {"type": "String"}},
+        {"property_type_id": "patient_id", "name": "patient_id", "field_type": {"type": "String"}},
+        {"property_type_id": "period_start", "name": "period_start", "field_type": {"type": "Date"}},
+        {"property_type_id": "period_end", "name": "period_end", "field_type": {"type": "Date"}},
+        {"property_type_id": "reason_code", "name": "reason_code", "field_type": {"type": "String"}}
+      ]
+    },
+    {
+      "object_type_id": "observation", "name": "Observation",
+      "description": "A laboratory result or clinical measurement. FHIR R4 Observation — code (LOINC), value[x], bodySite (SNOMED), component[]. The Data face.",
+      "extends": "entity",
+      "properties": [
+        {"property_type_id": "id", "name": "id", "field_type": {"type": "String"}, "required": true, "primary_key": true},
+        {"property_type_id": "code", "name": "code", "field_type": {"type": "String"}},
+        {"property_type_id": "status", "name": "status", "field_type": {"type": "String"},
+         "description": "registered | preliminary | final | amended | cancelled"},
+        {"property_type_id": "patient_id", "name": "patient_id", "field_type": {"type": "String"}},
+        {"property_type_id": "encounter_id", "name": "encounter_id", "field_type": {"type": "String"}},
+        {"property_type_id": "value", "name": "value", "field_type": {"type": "Number"}},
+        {"property_type_id": "value_string", "name": "value_string", "field_type": {"type": "String"}},
+        {"property_type_id": "unit", "name": "unit", "field_type": {"type": "String"}},
+        {"property_type_id": "body_site", "name": "body_site", "field_type": {"type": "String"}},
+        {"property_type_id": "effective_date", "name": "effective_date", "field_type": {"type": "Date"}}
+      ]
+    },
+    {
+      "object_type_id": "condition", "name": "Condition",
+      "description": "A diagnosis or clinical problem. FHIR R4 Condition — code (ICD-10-CM/SNOMED), clinicalStatus, bodySite.",
+      "extends": "entity",
+      "properties": [
+        {"property_type_id": "id", "name": "id", "field_type": {"type": "String"}, "required": true, "primary_key": true},
+        {"property_type_id": "code", "name": "code", "field_type": {"type": "String"}},
+        {"property_type_id": "clinical_status", "name": "clinical_status", "field_type": {"type": "String"},
+         "description": "active | recurrence | relapse | inactive | remission | resolved"},
+        {"property_type_id": "patient_id", "name": "patient_id", "field_type": {"type": "String"}},
+        {"property_type_id": "encounter_id", "name": "encounter_id", "field_type": {"type": "String"}},
+        {"property_type_id": "body_site", "name": "body_site", "field_type": {"type": "String"}},
+        {"property_type_id": "onset_date", "name": "onset_date", "field_type": {"type": "Date"}}
+      ]
+    },
+    {
+      "object_type_id": "diagnostic_report", "name": "DiagnosticReport",
+      "description": "A diagnostic report. FHIR R4 DiagnosticReport — code (LOINC), subject, result→Observation[], imagingStudy→ImagingStudy.",
+      "extends": "entity",
+      "properties": [
+        {"property_type_id": "id", "name": "id", "field_type": {"type": "String"}, "required": true, "primary_key": true},
+        {"property_type_id": "code", "name": "code", "field_type": {"type": "String"}},
+        {"property_type_id": "status", "name": "status", "field_type": {"type": "String"}},
+        {"property_type_id": "patient_id", "name": "patient_id", "field_type": {"type": "String"}},
+        {"property_type_id": "issued", "name": "issued", "field_type": {"type": "Date"}},
+        {"property_type_id": "conclusion_text", "name": "conclusion_text", "field_type": {"type": "String"}}
+      ]
+    },
+    {
+      "object_type_id": "imaging_study", "name": "ImagingStudy",
+      "description": "A DICOM imaging study (StudyInstanceUID). FHIR R4 ImagingStudy — subject, modality, series[]. Root of the Study→Series→Instance tree.",
+      "extends": "entity",
+      "properties": [
+        {"property_type_id": "id", "name": "id", "field_type": {"type": "String"}, "required": true, "primary_key": true},
+        {"property_type_id": "study_instance_uid", "name": "study_instance_uid", "field_type": {"type": "String"}},
+        {"property_type_id": "patient_id", "name": "patient_id", "field_type": {"type": "String"}},
+        {"property_type_id": "modality", "name": "modality", "field_type": {"type": "String"}},
+        {"property_type_id": "started_date", "name": "started_date", "field_type": {"type": "Date"}},
+        {"property_type_id": "series_count", "name": "series_count", "field_type": {"type": "Number"}}
+      ]
+    },
+    {
+      "object_type_id": "imaging_series", "name": "ImagingSeries",
+      "description": "A DICOM series within a study (SeriesInstanceUID). One anatomical plane per series — sagittal/coronal/axial.",
+      "extends": "entity",
+      "properties": [
+        {"property_type_id": "id", "name": "id", "field_type": {"type": "String"}, "required": true, "primary_key": true},
+        {"property_type_id": "series_instance_uid", "name": "series_instance_uid", "field_type": {"type": "String"}},
+        {"property_type_id": "study_id", "name": "study_id", "field_type": {"type": "String"}},
+        {"property_type_id": "plane", "name": "plane", "field_type": {"type": "String"}},
+        {"property_type_id": "modality", "name": "modality", "field_type": {"type": "String"}},
+        {"property_type_id": "series_number", "name": "series_number", "field_type": {"type": "Number"}},
+        {"property_type_id": "slice_count", "name": "slice_count", "field_type": {"type": "Number"}}
+      ]
+    },
+    {
+      "object_type_id": "imaging_instance", "name": "ImagingInstance",
+      "description": "A DICOM image slice within a series (SOPInstanceUID). Leaf of the Study→Series→Instance tree.",
+      "extends": "entity",
+      "properties": [
+        {"property_type_id": "id", "name": "id", "field_type": {"type": "String"}, "required": true, "primary_key": true},
+        {"property_type_id": "sop_instance_uid", "name": "sop_instance_uid", "field_type": {"type": "String"}},
+        {"property_type_id": "series_id", "name": "series_id", "field_type": {"type": "String"}},
+        {"property_type_id": "sop_class", "name": "sop_class", "field_type": {"type": "String"}},
+        {"property_type_id": "instance_number", "name": "instance_number", "field_type": {"type": "Number"}},
+        {"property_type_id": "image_url", "name": "image_url", "field_type": {"type": "String"}}
+      ]
+    },
+    {
+      "object_type_id": "medication_request", "name": "MedicationRequest",
+      "description": "An order to administer medication. FHIR R4 MedicationRequest — medication (RxNorm), dosageInstruction.",
+      "extends": "entity",
+      "properties": [
+        {"property_type_id": "id", "name": "id", "field_type": {"type": "String"}, "required": true, "primary_key": true},
+        {"property_type_id": "medication", "name": "medication", "field_type": {"type": "String"}},
+        {"property_type_id": "patient_id", "name": "patient_id", "field_type": {"type": "String"}},
+        {"property_type_id": "status", "name": "status", "field_type": {"type": "String"}},
+        {"property_type_id": "dosage_instruction", "name": "dosage_instruction", "field_type": {"type": "String"}}
+      ]
+    },
+    {
+      "object_type_id": "service_request", "name": "ServiceRequest",
+      "description": "A service or procedure order. FHIR R4 ServiceRequest — code (LOINC/CPT), requester.",
+      "extends": "entity",
+      "properties": [
+        {"property_type_id": "id", "name": "id", "field_type": {"type": "String"}, "required": true, "primary_key": true},
+        {"property_type_id": "code", "name": "code", "field_type": {"type": "String"}},
+        {"property_type_id": "patient_id", "name": "patient_id", "field_type": {"type": "String"}},
+        {"property_type_id": "requester", "name": "requester", "field_type": {"type": "String"}},
+        {"property_type_id": "status", "name": "status", "field_type": {"type": "String"}}
+      ]
+    },
+    {
+      "object_type_id": "knee_finding", "name": "KneeFinding",
+      "description": "A study-level RSNA knee MRI finding, one of the 12 SNOMED-mapped targets. Codes: acl_tear 259002008 (anterior cruciate ligament rupture), mcl_tear 68653009 (medial collateral ligament tear), medial_meniscus_tear 361093009, lateral_meniscus_tear 130087009, medial_oa 399304008, lateral_oa 398388000, pf_oa 108483005, effusion 281573002 (joint effusion), synovitis 279423007, bakers_cyst 38101003 (popliteal cyst), contusion 89705002 (bone contusion), fracture 62575004.",
+      "extends": "entity",
+      "properties": [
+        {"property_type_id": "id", "name": "id", "field_type": {"type": "String"}, "required": true, "primary_key": true},
+        {"property_type_id": "study_id", "name": "study_id", "field_type": {"type": "String"}},
+        {"property_type_id": "finding_name", "name": "finding_name", "field_type": {"type": "String"},
+         "description": "acl_tear | mcl_tear | medial_meniscus_tear | lateral_meniscus_tear | medial_oa | lateral_oa | pf_oa | effusion | synovitis | bakers_cyst | contusion | fracture"},
+        {"property_type_id": "finding_code", "name": "finding_code", "field_type": {"type": "String"}},
+        {"property_type_id": "severity", "name": "severity", "field_type": {"type": "Number"}},
+        {"property_type_id": "confidence", "name": "confidence", "field_type": {"type": "Number"}}
+      ]
+    },
+    {
+      "object_type_id": "knee_study", "name": "KneeStudy",
+      "description": "A single RSNA knee MRI case at study level — StudyInstanceUID, radiologist report text, and the 12 binary label fields (one per SNOMED-mapped finding).",
+      "extends": "entity",
+      "properties": [
+        {"property_type_id": "id", "name": "id", "field_type": {"type": "String"}, "required": true, "primary_key": true},
+        {"property_type_id": "study_instance_uid", "name": "study_instance_uid", "field_type": {"type": "String"}},
+        {"property_type_id": "patient_id", "name": "patient_id", "field_type": {"type": "String"}},
+        {"property_type_id": "report_text", "name": "report_text", "field_type": {"type": "String"}},
+        {"property_type_id": "acl_tear", "name": "acl_tear", "field_type": {"type": "Boolean"}, "required": true},
+        {"property_type_id": "mcl_tear", "name": "mcl_tear", "field_type": {"type": "Boolean"}, "required": true},
+        {"property_type_id": "medial_meniscus_tear", "name": "medial_meniscus_tear", "field_type": {"type": "Boolean"}, "required": true},
+        {"property_type_id": "lateral_meniscus_tear", "name": "lateral_meniscus_tear", "field_type": {"type": "Boolean"}, "required": true},
+        {"property_type_id": "medial_oa", "name": "medial_oa", "field_type": {"type": "Boolean"}, "required": true},
+        {"property_type_id": "lateral_oa", "name": "lateral_oa", "field_type": {"type": "Boolean"}, "required": true},
+        {"property_type_id": "pf_oa", "name": "pf_oa", "field_type": {"type": "Boolean"}, "required": true},
+        {"property_type_id": "effusion", "name": "effusion", "field_type": {"type": "Boolean"}, "required": true},
+        {"property_type_id": "synovitis", "name": "synovitis", "field_type": {"type": "Boolean"}, "required": true},
+        {"property_type_id": "bakers_cyst", "name": "bakers_cyst", "field_type": {"type": "Boolean"}, "required": true},
+        {"property_type_id": "contusion", "name": "contusion", "field_type": {"type": "Boolean"}, "required": true},
+        {"property_type_id": "fracture", "name": "fracture", "field_type": {"type": "Boolean"}, "required": true}
+      ]
+    },
+    {
+      "object_type_id": "report_section",
+      "name": "ReportSection",
+      "description": "One of the six template-303 report blocks (RSNA-KNEE-PLAN.md §1.2): MENISCI, LIGAMENTS, EXTENSOR MECHANISM, FLUID, OSSEOUS/ARTICULAR, IMPRESSION. Per-language header lists ship only where verified: EN headers are the template's own block names; ES/NL headers were INFERRED in the research (RSNA-KNEE-RESEARCH.md §4h — sources 403/404'd) and are deliberately NOT shipped, the extractor measures them from the corpus itself (plan §1.4 gate).",
+      "extends": "entity",
+      "properties": [
+        {"property_type_id": "id", "name": "id", "field_type": {"type": "String"}, "required": true, "primary_key": true},
+        {"property_type_id": "slot", "name": "slot", "field_type": {"type": "String"},
+         "description": "MENISCI | LIGAMENTS | EXTENSOR MECHANISM | FLUID | OSSEOUS/ARTICULAR | IMPRESSION"},
+        {"property_type_id": "headers_en", "name": "headers_en", "field_type": {"type": "String"},
+         "description": "list-valued per language: verified header strings for the block"},
+        {"property_type_id": "headers_es", "name": "headers_es", "field_type": {"type": "String"},
+         "description": "list-valued per language: empty = unverified, NOT shipped"},
+        {"property_type_id": "headers_nl", "name": "headers_nl", "field_type": {"type": "String"},
+         "description": "list-valued per language: empty = unverified, NOT shipped"}
+      ]
+    },
+    {
+      "object_type_id": "report_finding_term",
+      "name": "ReportFindingTerm",
+      "description": "A term family that fires a finding assertion. Each concept carries one TermKind (positive | history_conditional | degenerative | implicit_negative | oa_descriptor — the sibling lexicon::TermKind contract) plus per-language synonym lists. Only VERIFIED vocabulary is shipped: EN distortion family (plan §2a, research §4c), the 'lesion' history-conditional family (plan §2a, ESSR), meniscal degeneration (plan §2a/§4c), the verified EN implicit-negative family (plan §2c), compartment-scoped OA descriptors (plan §2b, research §4e), and 'tricompartmental' (research §4e). Inferred vocabulary is NOT shipped.",
+      "extends": "entity",
+      "properties": [
+        {"property_type_id": "id", "name": "id", "field_type": {"type": "String"}, "required": true, "primary_key": true},
+        {"property_type_id": "term_kind", "name": "term_kind", "field_type": {"type": "String"},
+         "description": "positive | history_conditional | degenerative | implicit_negative | oa_descriptor"},
+        {"property_type_id": "slots", "name": "slots", "field_type": {"type": "String"},
+         "description": "list-valued: report slots the family fires in (MENISCI, LIGAMENTS, EXTENSOR MECHANISM, FLUID, OSSEOUS/ARTICULAR, IMPRESSION)"},
+        {"property_type_id": "en_synonyms", "name": "en_synonyms", "field_type": {"type": "String"},
+         "description": "list-valued: lowercase terms"},
+        {"property_type_id": "es_synonyms", "name": "es_synonyms", "field_type": {"type": "String"},
+         "description": "list-valued: lowercase terms; empty = unverified, NOT shipped"},
+        {"property_type_id": "nl_synonyms", "name": "nl_synonyms", "field_type": {"type": "String"},
+         "description": "list-valued: lowercase terms; empty = unverified, NOT shipped"}
+      ]
+    },
+    {
+      "object_type_id": "report_cue",
+      "name": "ReportCue",
+      "description": "A clause-level cue class (negation | hedge | postop) with per-language cue lists. VERIFIED CUES ONLY (RSNA-KNEE-RESEARCH.md §4h): ES five negation cues carry 87% of ALL negation in 29,682 NUBes sentences; NL negation triggers F 87-93%, kappa 0.93; ES hedge top-5 cover <48% of uncertainty and NL has 3 triggers at F 0.13-0.44 (shipped with that coverage caveat); EN hedge and EN/ES post-op have NO verified cues and ship empty — the Hedged/PostOp/Unknown assertion classes absorb them (plan §3).",
+      "extends": "entity",
+      "properties": [
+        {"property_type_id": "id", "name": "id", "field_type": {"type": "String"}, "required": true, "primary_key": true},
+        {"property_type_id": "cue_kind", "name": "cue_kind", "field_type": {"type": "String"},
+         "description": "negation | hedge | postop"},
+        {"property_type_id": "cues_en", "name": "cues_en", "field_type": {"type": "String"},
+         "description": "list-valued: lowercase cue strings; empty = unverified, NOT shipped"},
+        {"property_type_id": "cues_es", "name": "cues_es", "field_type": {"type": "String"},
+         "description": "list-valued: lowercase cue strings; empty = unverified, NOT shipped"},
+        {"property_type_id": "cues_nl", "name": "cues_nl", "field_type": {"type": "String"},
+         "description": "list-valued: lowercase cue strings; empty = unverified, NOT shipped"}
+      ]
+    }
+  ],
+  "link_types": [
+    {"link_type_id": "subject_of", "name": "subjectOf", "source_type": "observation", "target_type": "patient", "cardinality": "ONE_TO_MANY"},
+    {"link_type_id": "performed_in", "name": "performedIn", "source_type": "observation", "target_type": "encounter", "cardinality": "MANY_TO_ONE"},
+    {"link_type_id": "has_component", "name": "hasComponent", "source_type": "observation", "target_type": "observation", "cardinality": "MANY_TO_MANY", "description": "FHIR Observation.component — a panel result decomposes into component observations"},
+    {"link_type_id": "diagnosed", "name": "diagnosed", "source_type": "condition", "target_type": "patient", "cardinality": "MANY_TO_ONE"},
+    {"link_type_id": "documents", "name": "documents", "source_type": "diagnostic_report", "target_type": "observation", "cardinality": "ONE_TO_MANY"},
+    {"link_type_id": "images", "name": "images", "source_type": "diagnostic_report", "target_type": "imaging_study", "cardinality": "ONE_TO_MANY"},
+    {"link_type_id": "has_series", "name": "hasSeries", "source_type": "imaging_study", "target_type": "imaging_series", "cardinality": "ONE_TO_MANY"},
+    {"link_type_id": "has_instance", "name": "hasInstance", "source_type": "imaging_series", "target_type": "imaging_instance", "cardinality": "ONE_TO_MANY"},
+    {"link_type_id": "orders", "name": "orders", "source_type": "service_request", "target_type": "patient", "cardinality": "MANY_TO_ONE"},
+    {"link_type_id": "prescribes", "name": "prescribes", "source_type": "medication_request", "target_type": "patient", "cardinality": "MANY_TO_ONE"},
+    {"link_type_id": "kneefinding_of", "name": "kneeFindingOf", "source_type": "knee_finding", "target_type": "knee_study", "cardinality": "MANY_TO_ONE"},
+    {"link_type_id": "imagings_of", "name": "imagingsOf", "source_type": "imaging_study", "target_type": "knee_study", "cardinality": "MANY_TO_ONE"},
+    {"link_type_id": "report_section_governs", "name": "reportSectionGoverns", "source_type": "report_section", "target_type": "knee_finding", "cardinality": "ONE_TO_MANY",
+     "description": "Which knee_finding labels a report section is the primary slot for — the plan §1.2 slot map (RSNA-KNEE-PLAN.md §1.2). EXTENSOR MECHANISM has no direct target (it supplies patellar-cartilage descriptors for PF OA via report_finding_term_denotes). Positive assertion in IMPRESSION ∪ primary slot; negatives count in the slot only.",
+     "governs": {
+       "MENISCI": ["medial_meniscus_tear", "lateral_meniscus_tear"],
+       "LIGAMENTS": ["acl_tear", "mcl_tear"],
+       "EXTENSOR MECHANISM": [],
+       "FLUID": ["effusion", "synovitis", "bakers_cyst"],
+       "OSSEOUS/ARTICULAR": ["medial_oa", "lateral_oa", "pf_oa", "contusion", "fracture"],
+       "IMPRESSION": ["acl_tear", "mcl_tear", "medial_meniscus_tear", "lateral_meniscus_tear", "medial_oa", "lateral_oa", "pf_oa", "effusion", "synovitis", "bakers_cyst", "contusion", "fracture"]
+     }},
+    {"link_type_id": "report_finding_term_denotes", "name": "reportFindingTermDenotes", "source_type": "report_finding_term", "target_type": "knee_finding", "cardinality": "MANY_TO_MANY",
+     "description": "Which knee_finding targets a term family's synonyms denote. tear/lesion families denote all four tear targets; meniscal degeneration denotes the two meniscus findings (degenerative signal is NOT a tear — plan §2a, §4c); implicit negatives denote all 12 (normal/unremarkable in a slot → Negative for that slot's labels — plan §2c); OA descriptor families denote the three OA targets, compartment-scoped at the pipeline (plan §2b).",
+     "denotes": {
+       "tear_family": ["acl_tear", "mcl_tear", "medial_meniscus_tear", "lateral_meniscus_tear"],
+       "lesion_family": ["acl_tear", "mcl_tear", "medial_meniscus_tear", "lateral_meniscus_tear"],
+       "meniscal_degeneration_family": ["medial_meniscus_tear", "lateral_meniscus_tear"],
+       "implicit_negative_family": ["acl_tear", "mcl_tear", "medial_meniscus_tear", "lateral_meniscus_tear", "medial_oa", "lateral_oa", "pf_oa", "effusion", "synovitis", "bakers_cyst", "contusion", "fracture"],
+       "oa_descriptor_family": ["medial_oa", "lateral_oa", "pf_oa"],
+       "tricompartmental_oa_family": ["medial_oa", "lateral_oa", "pf_oa"]
+     }},
+    {"link_type_id": "report_cue_negates", "name": "reportCueNegates", "source_type": "report_cue", "target_type": "knee_finding", "cardinality": "MANY_TO_MANY",
+     "description": "Which knee_finding labels a cue class resolves. negation → Asserted::Negated; hedge → Hedged (hedging is NOT lexicographic where unverified — plan §3, the Unknown class absorbs it); postop masks the meniscus/ligament labels only (grade-3 meniscal signal persists indefinitely after repair — plan §3, research §4f).",
+     "negates": {
+       "negation_cue": ["acl_tear", "mcl_tear", "medial_meniscus_tear", "lateral_meniscus_tear", "medial_oa", "lateral_oa", "pf_oa", "effusion", "synovitis", "bakers_cyst", "contusion", "fracture"],
+       "hedge_cue": ["acl_tear", "mcl_tear", "medial_meniscus_tear", "lateral_meniscus_tear", "medial_oa", "lateral_oa", "pf_oa", "effusion", "synovitis", "bakers_cyst", "contusion", "fracture"],
+       "postop_cue": ["acl_tear", "mcl_tear", "medial_meniscus_tear", "lateral_meniscus_tear"]
+     }}
+  ],
+  "action_types": [
+    {"action_type_id": "flag_abnormality", "name": "FlagAbnormality",
+     "parameters": [
+       {"name": "study_id", "data_type": "string"},
+       {"name": "finding_name", "data_type": "string"},
+       {"name": "finding_code", "data_type": "string"},
+       {"name": "severity", "data_type": "double"},
+       {"name": "confidence", "data_type": "double"}
+     ],
+     "description": "Triggered when the knee MRI fold exceeds the anomaly threshold. Emits a KneeFinding for one of the 12 SNOMED-mapped targets."
+    },
+    {"action_type_id": "schedule_mri", "name": "ScheduleMri",
+     "parameters": [
+       {"name": "patient_id", "data_type": "string"},
+       {"name": "priority", "data_type": "string"},
+       {"name": "reason", "data_type": "string"}
+     ],
+     "description": "Creates a ServiceRequest and books a knee MRI encounter based on a flagged abnormality."
+    }
+  ],
+  "concepts": [
+    {"concept_type": "report_section", "concept_id": "menisci_section", "name": "MENISCI", "slot": "MENISCI",
+     "description": "Template-303 block 1. Governs the two meniscus findings (plan §1.2). EN header = the template's block name; ES/NL headers inferred in the research, NOT shipped (empty).",
+     "headers_en": ["menisci"], "headers_es": [], "headers_nl": []},
+    {"concept_type": "report_section", "concept_id": "ligaments_section", "name": "LIGAMENTS", "slot": "LIGAMENTS",
+     "description": "Template-303 block 2. Governs ACL + MCL (PCL is reported but not a target — plan §1.2).",
+     "headers_en": ["ligaments"], "headers_es": [], "headers_nl": []},
+    {"concept_type": "report_section", "concept_id": "extensor_mechanism_section", "name": "EXTENSOR MECHANISM", "slot": "EXTENSOR MECHANISM",
+     "description": "Template-303 block 3. No direct target (plan §1.2); supplies patellar-cartilage descriptors for PF OA via the oa_descriptor_family.",
+     "headers_en": ["extensor mechanism"], "headers_es": [], "headers_nl": []},
+    {"concept_type": "report_section", "concept_id": "fluid_section", "name": "FLUID", "slot": "FLUID",
+     "description": "Template-303 block 4. Governs Effusion, Synovitis, Baker's cyst (plan §1.2). Template ships its negatives here pre-written ('No joint effusion. No Baker's cyst.' — plan §2c).",
+     "headers_en": ["fluid"], "headers_es": [], "headers_nl": []},
+    {"concept_type": "report_section", "concept_id": "osseous_articular_section", "name": "OSSEOUS/ARTICULAR", "slot": "OSSEOUS/ARTICULAR",
+     "description": "Template-303 block 5. Governs the three OA labels + Contusion + Fracture (plan §1.2).",
+     "headers_en": ["osseous/articular"], "headers_es": [], "headers_nl": []},
+    {"concept_type": "report_section", "concept_id": "impression_section", "name": "IMPRESSION", "slot": "IMPRESSION",
+     "description": "Template-303 block 6. Governs all 12 findings; a positive assertion here is authoritative (plan §1.2/§1.3). Impression-only negatives are ignored.",
+     "headers_en": ["impression"], "headers_es": [], "headers_nl": []},
+    {"concept_type": "report_finding_term", "concept_id": "tear_family", "name": "tear_family", "term_kind": "positive",
+     "slots": ["MENISCI", "LIGAMENTS"],
+     "description": "The meniscal/ligament distortion family (plan §2a; research §4c two-kinds-of-evidence: meniscus distortion OR surfacing signal, adjusted OR 3.74). 'rupture' is the SNOMED ACL concept name 259002008 (anterior cruciate ligament rupture) already in this ontology.",
+     "en_synonyms": ["tear", "flap", "displaced fragment", "oblique signal", "rupture"],
+     "es_synonyms": ["desgarro", "rotura"], "nl_synonyms": []},
+    {"concept_type": "report_finding_term", "concept_id": "lesion_family", "name": "lesion_family", "term_kind": "history_conditional",
+     "slots": ["MENISCI", "LIGAMENTS"],
+     "description": "'lesion' is a history-conditional synonym of 'tear' (plan §2a, ESSR): tear only under trauma/acute context, Uncertain otherwise — never a weak positive, never a tear on meniscal degeneration phrases.",
+     "en_synonyms": ["lesion"],
+     "es_synonyms": ["l\u00e9sion"], "nl_synonyms": []},
+    {"concept_type": "report_finding_term", "concept_id": "meniscal_degeneration_family", "name": "meniscal_degeneration_family", "term_kind": "degenerative",
+     "slots": ["MENISCI"],
+     "description": "Intrasubstance/degenerative meniscal signal is NOT a tear (plan §2a; research §4c: signal-only is the weaker kind of evidence — lateral sens 60.8% unreported-criteria vs 81.1% with distortion).",
+     "en_synonyms": ["degeneration", "degenerative", "intrasubstance", "intrasubstance signal", "degenerative signal"],
+     "es_synonyms": [], "nl_synonyms": []},
+    {"concept_type": "report_finding_term", "concept_id": "implicit_negative_family", "name": "implicit_negative_family", "term_kind": "implicit_negative",
+     "slots": ["MENISCI", "LIGAMENTS", "EXTENSOR MECHANISM", "FLUID", "OSSEOUS/ARTICULAR"],
+     "description": "Pre-written negatives (plan §2c, CheXpert): intact/normal/unremarkable in a slot → Negative for that slot's labels, and counts as the slot having fired. The EN family is verified; ES/NL equivalents go through the §1.4 verification gate and are NOT shipped.",
+     "en_synonyms": ["normal", "unremarkable", "intact"], "es_synonyms": [], "nl_synonyms": []},
+    {"concept_type": "report_finding_term", "concept_id": "oa_descriptor_family", "name": "oa_descriptor_family", "term_kind": "oa_descriptor",
+     "slots": ["MENISCI", "EXTENSOR MECHANISM", "OSSEOUS/ARTICULAR"],
+     "description": "Compartment-scoped OA descriptors (plan §2b — never the 'osteoarthritis' lemma): cartilage thinning/loss, osteophytes, subchondral sclerosis/cysts, joint-space narrowing, chondromalacia (patellae → PF family). 'thinning' (grade-I, ICC 0.34, sens 8.8%) → Uncertain and 'loss'/'full-thickness' → Positive at the pipeline level (research §4e).",
+     "en_synonyms": ["cartilage thinning", "cartilage loss", "full thickness", "full-thickness", "osteophyte", "osteophytes", "subchondral sclerosis", "subchondral cyst", "subchondral cysts", "joint space narrowing", "joint-space narrowing", "chondromalacia", "chondromalacia patellae"],
+     "es_synonyms": [], "nl_synonyms": []},
+    {"concept_type": "report_finding_term", "concept_id": "tricompartmental_oa_family", "name": "tricompartmental_oa_family", "term_kind": "degenerative",
+     "slots": ["OSSEOUS/ARTICULAR"],
+     "description": "Blanket 'tricompartmental' without per-compartment descriptors → Uncertain on all three OA labels (plan §2b; research §4e: only 17% of OA is tricompartmental while 'tricompartmental degeneration' is the most common free-text OA phrase — wrong most of the time it is written).",
+     "en_synonyms": ["tricompartmental", "tricompartmental degeneration"],
+     "es_synonyms": [], "nl_synonyms": []},
+    {"concept_type": "report_cue", "concept_id": "negation_cue", "name": "negation", "cue_kind": "negation",
+     "description": "VERIFIED negation cues (research §4h): ES five cues = 87% of ALL negation across 29,682 NUBes sentences; NL triggers F 87-93%, kappa 0.93 (geen 575, geen aanwijzingen voor 98, niet 71, zonder 44, geen tekenen van 21); EN 'no' is the template-303 pre-written negative ('No joint effusion. No Baker's cyst.', plan §2c). No cue, no negation — the assertion falls to uncertain.",
+     "cues_en": ["no"],
+     "cues_es": ["no", "sin", "negativo", "negativos", "niega"],
+     "cues_nl": ["geen", "geen aanwijzingen voor", "niet", "zonder", "geen tekenen van"]},
+    {"concept_type": "report_cue", "concept_id": "hedge_cue", "name": "hedge", "cue_kind": "hedge",
+     "description": "Hedging is a long tail (research §4h): ES top-5 uncertainty cues cover <48% (probable, posible, compatible con, sospecha de, parece); NL has 3 triggers at F 0.13-0.44 (indien 13, als er 3, als ze 1) — no usable NL hedge lexicon. Shipped with the coverage caveat; EN has NO verified hedge lexicon (empty) and the Unknown class absorbs hedging. Never negates.",
+     "cues_en": [],
+     "cues_es": ["probable", "posible", "compatible con", "sospecha de", "parece"],
+     "cues_nl": ["indien", "als er", "als ze"]},
+    {"concept_type": "report_cue", "concept_id": "postop_cue", "name": "postop", "cue_kind": "postop",
+     "description": "Post-op temporality markers (research §4h, ContextD: status na 79, voorgeschiedenis 39, VG 11): grade-3 meniscal signal persists indefinitely after repair, so a post-op marker masks the meniscus/ligament labels (plan §3/§4f; OA/effusion survive with provenance marked). ES 'equivalent antecedent markers' are unnamed in the research → NOT shipped; EN post-op vocabulary is not in the verified set → empty.",
+     "cues_en": [],
+     "cues_es": [],
+     "cues_nl": ["status na", "voorgeschiedenis", "vg"]}
+  ]
+}

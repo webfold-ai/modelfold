@@ -104,19 +104,19 @@ impl VitConfig {
         if self.depth > MAX_DEPTH || self.decoder_depth > MAX_DEPTH {
             return Err(format!("depth exceeds {MAX_DEPTH}"));
         }
-        if self.img % self.patch != 0 {
+        if !self.img.is_multiple_of(self.patch) {
             return Err(format!(
                 "img {} is not divisible by patch {}",
                 self.img, self.patch
             ));
         }
-        if self.dim % self.heads != 0 {
+        if !self.dim.is_multiple_of(self.heads) {
             return Err(format!(
                 "dim {} is not divisible by heads {}",
                 self.dim, self.heads
             ));
         }
-        if self.decoder_dim % self.heads != 0 {
+        if !self.decoder_dim.is_multiple_of(self.heads) {
             return Err(format!(
                 "decoder_dim {} is not divisible by heads {}",
                 self.decoder_dim, self.heads
@@ -900,8 +900,8 @@ impl Vit {
         let (pred, dec_c) = self.decode(&enc_out, vis, masked);
         let mut dpred = vec![0.0f32; if want { n * pd } else { 0 }];
         let mut loss = 0.0f64;
-        for i in 0..n {
-            if !masked[i] {
+        for (i, &is_masked) in masked.iter().enumerate().take(n) {
+            if !is_masked {
                 continue;
             }
             for c in 0..pd {
@@ -1023,8 +1023,7 @@ impl Vit {
             } else {
                 0.0
             };
-            for i in seg.off..seg.off + seg.len {
-                let gi = g[i];
+            for (i, &gi) in g.iter().enumerate().skip(seg.off).take(seg.len) {
                 let m = ADAM_BETA1 * self.adam_m[i] + (1.0 - ADAM_BETA1) * gi;
                 let v = ADAM_BETA2 * self.adam_v[i] + (1.0 - ADAM_BETA2) * gi * gi;
                 self.adam_m[i] = m;
@@ -1367,7 +1366,7 @@ mod tests {
         let loss64 = f64ref::loss(&model, &p64, &batch, &masks);
         println!("masked MSE: f32 forward {loss32:.9}, f64 reference {loss64:.9}");
         assert!(
-            (loss32 as f64 - loss64).abs() < 1e-5,
+            (loss32 - loss64).abs() < 1e-5,
             "f32 and f64 forwards disagree"
         );
 

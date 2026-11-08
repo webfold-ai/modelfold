@@ -1,0 +1,58 @@
+    Finished `release` profile [optimized] target(s) in 0.04s
+     Running `target/release/examples/eo_probe --olmo-dir /tmp/claude-0/-home-user/9a141e9a-2e3b-591b-882f-e0535e7e065d/scratchpad/olmo/feats`
+[stac] train split: S2B_55GCP_20240615_0_L2A (datetime 2024-06-15T00:18:37.948000Z, cloud Some(0.099064)) found among 11 results
+[stac] test split: S2A_55GEP_20240707_0_L2A (datetime 2024-07-07T00:08:34.673000Z, cloud Some(1.85223)) found among 9 results
+[s2] train: read 2048x2048 px x 4 bands + SCL in 16.4s (EPSG 32755, origin 344800.0,5355240.0)
+[worldcover] S45E144: window 3078x1557 px at (13444,0), georef verified, 1.18s
+[worldcover] S42E144: window 3078x750 px at (13444,35250), georef verified, 1.18s
+[train] candidates 256, failed S2 QC 1, kept chips 255, patches total 16320, valid 15727 (nodata 0, share<0.6 593); 20.4s
+[s2] test: read 1280x1280 px x 4 bands + SCL in 10.9s (EPSG 32755, origin 544780.0,5355240.0)
+[worldcover] S45E147: window 1918x850 px at (6459,0), georef verified, 1.25s
+[worldcover] S42E147: window 1918x592 px at (6459,35408), georef verified, 1.21s
+[test] candidates 100, failed S2 QC 0, kept chips 100, patches total 6400, valid 6112 (nodata 0, share<0.6 288); 14.0s
+[classes] kept 5: [10, 30, 60, 80, 90]
+[classes]   10 Tree cover         train 7263 test 3778 mean red    68.6 nir  1716.0
+[classes]   30 Grassland          train 992 test 2280 mean red   135.5 nir  1688.4
+[classes]   60 Bare / sparse      train 147 test 0 mean red  3017.1 nir  3897.2
+[classes]   80 Permanent water    train 7270 test 18 mean red    59.1 nir    51.2
+[classes]   90 Herbaceous wetland train 55 test 0 mean red    97.4 nir  1791.6
+[patches] train kept 15727 / test kept 6076 (test excluded for non-kept class: 36)
+[features] raw and untrained-ViT features computed (ViT params 187488)
+[baseline] majority: {"majority_class_index":3,"test_accuracy":0.0029624753127057276,"test_macro_f1":0.001969149983590417,"train_share":0.46226235137025495}
+[probe] raw_pixel_meanstd lambda 0.1: val acc 0.1384 macro-F1 0.0934 (fit 11732 rows, val 3005 rows)
+[probe] raw_pixel_meanstd lambda 1: val acc 0.1384 macro-F1 0.0934 (fit 11732 rows, val 3005 rows)
+[probe] raw_pixel_meanstd lambda 10: val acc 0.1374 macro-F1 0.0929 (fit 11732 rows, val 3005 rows)
+[probe] raw_pixel_meanstd (standardise=true) chosen lambda 0.1: TEST acc 0.4849 macro-F1 0.2008
+[probe] raw_pixel_meanstd lambda 0.1: val acc 0.1384 macro-F1 0.0934 (fit 11732 rows, val 3005 rows)
+[probe] raw_pixel_meanstd lambda 1: val acc 0.1374 macro-F1 0.0929 (fit 11732 rows, val 3005 rows)
+[probe] raw_pixel_meanstd lambda 10: val acc 0.1348 macro-F1 0.0914 (fit 11732 rows, val 3005 rows)
+[probe] raw_pixel_meanstd (standardise=false) chosen lambda 0.1: TEST acc 0.4849 macro-F1 0.2008
+[probe] vit_untrained lambda 0.1: val acc 0.1478 macro-F1 0.0980 (fit 11732 rows, val 3005 rows)
+[probe] vit_untrained lambda 1: val acc 0.1474 macro-F1 0.0978 (fit 11732 rows, val 3005 rows)
+[probe] vit_untrained lambda 10: val acc 0.1464 macro-F1 0.0973 (fit 11732 rows, val 3005 rows)
+[probe] vit_untrained (standardise=true) chosen lambda 0.1: TEST acc 0.4055 macro-F1 0.2251
+[probe] vit_untrained lambda 0.1: val acc 0.1478 macro-F1 0.0980 (fit 11732 rows, val 3005 rows)
+[probe] vit_untrained lambda 1: val acc 0.1474 macro-F1 0.0978 (fit 11732 rows, val 3005 rows)
+[probe] vit_untrained lambda 10: val acc 0.1464 macro-F1 0.0973 (fit 11732 rows, val 3005 rows)
+[probe] vit_untrained (standardise=false) chosen lambda 0.1: TEST acc 0.4055 macro-F1 0.2251
+[probe] olmo_student128 lambda 0.1: val acc 0.9311 macro-F1 0.8549 (fit 11732 rows, val 3005 rows)
+[probe] olmo_student128 lambda 1: val acc 0.9281 macro-F1 0.8472 (fit 11732 rows, val 3005 rows)
+[probe] olmo_student128 lambda 10: val acc 0.9208 macro-F1 0.8277 (fit 11732 rows, val 3005 rows)
+[probe] olmo_student128 (standardise=true) chosen lambda 0.1: TEST acc 0.6685 macro-F1 0.3831
+[probe] olmo_student128 lambda 0.1: val acc 0.9135 macro-F1 0.8076 (fit 11732 rows, val 3005 rows)
+[probe] olmo_student128 lambda 1: val acc 0.8849 macro-F1 0.7146 (fit 11732 rows, val 3005 rows)
+[probe] olmo_student128 lambda 10: val acc 0.8433 macro-F1 0.5264 (fit 11732 rows, val 3005 rows)
+[probe] olmo_student128 (standardise=false) chosen lambda 0.1: TEST acc 0.6819 macro-F1 0.4179
+[probe] olmo_student64 lambda 0.1: val acc 0.8676 macro-F1 0.6595 (fit 11732 rows, val 3005 rows)
+[probe] olmo_student64 lambda 1: val acc 0.8669 macro-F1 0.6568 (fit 11732 rows, val 3005 rows)
+[probe] olmo_student64 lambda 10: val acc 0.8646 macro-F1 0.6436 (fit 11732 rows, val 3005 rows)
+[probe] olmo_student64 (standardise=true) chosen lambda 0.1: TEST acc 0.6486 macro-F1 0.2287
+[probe] olmo_student64 lambda 0.1: val acc 0.8656 macro-F1 0.6487 (fit 11732 rows, val 3005 rows)
+[probe] olmo_student64 lambda 1: val acc 0.8532 macro-F1 0.5824 (fit 11732 rows, val 3005 rows)
+[probe] olmo_student64 lambda 10: val acc 0.8343 macro-F1 0.4758 (fit 11732 rows, val 3005 rows)
+[probe] olmo_student64 (standardise=false) chosen lambda 0.1: TEST acc 0.6534 macro-F1 0.2349
+[sanity] raw_pixel_meanstd: test acc 0.4849 vs majority 0.0030 -> beats majority
+[sanity] vit_untrained: test acc 0.4055 vs majority 0.0030 -> beats majority
+[sanity] olmo_student128: test acc 0.6685 vs majority 0.0030 -> beats majority
+[sanity] olmo_student64: test acc 0.6486 vs majority 0.0030 -> beats majority
+[done] wrote /home/user/modelfold/eo/results/h2h/results.json and /home/user/modelfold/eo/results/h2h/summary.md in 37.8s

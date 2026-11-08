@@ -1,0 +1,602 @@
+{
+  "area": {
+    "description": "West Tasmania (train) and East Tasmania (test), two Sentinel-2 tiles about 200 km apart; no spatial overlap",
+    "s2_search_window": {
+      "test": "2024-07-07T00:00:00Z/2024-07-07T23:59:59Z",
+      "train": "2024-06-15T00:00:00Z/2024-06-15T23:59:59Z"
+    },
+    "test_search_bbox_lonlat": [
+      147.05,
+      -42.5,
+      148.3,
+      -41.6
+    ],
+    "train_search_bbox_lonlat": [
+      144.6,
+      -42.5,
+      145.9,
+      -41.55
+    ],
+    "utm_epsg": 32755
+  },
+  "baseline_majority": {
+    "majority_class_index": 3,
+    "test_accuracy": 0.0029624753127057276,
+    "test_macro_f1": 0.001969149983590417,
+    "train_share": 0.46226235137025495
+  },
+  "chip_grid": {
+    "test": {
+      "chip_px": 128,
+      "cols": 10,
+      "pixel_m": 10,
+      "rows": 10,
+      "x0": 4480,
+      "y0": 4480
+    },
+    "train": {
+      "chip_px": 128,
+      "cols": 16,
+      "pixel_m": 10,
+      "rows": 16,
+      "x0": 4480,
+      "y0": 4480
+    }
+  },
+  "chips_after_qc": {
+    "test": 100,
+    "train": 255
+  },
+  "classes_dropped_train_below_min": [],
+  "classes_kept": [
+    {
+      "name": "Tree cover",
+      "test_patches": 3778,
+      "train_mean_nir_dn": 1715.9544528991119,
+      "train_mean_red_dn": 68.59182833798017,
+      "train_patches": 7263,
+      "train_patches_all": 7263,
+      "worldcover_code": 10
+    },
+    {
+      "name": "Grassland",
+      "test_patches": 2280,
+      "train_mean_nir_dn": 1688.3534880607358,
+      "train_mean_red_dn": 135.51766081779235,
+      "train_patches": 992,
+      "train_patches_all": 992,
+      "worldcover_code": 30
+    },
+    {
+      "name": "Bare / sparse",
+      "test_patches": 0,
+      "train_mean_nir_dn": 3897.1961894132655,
+      "train_mean_red_dn": 3017.1080463435374,
+      "train_patches": 147,
+      "train_patches_all": 147,
+      "worldcover_code": 60
+    },
+    {
+      "name": "Permanent water",
+      "test_patches": 18,
+      "train_mean_nir_dn": 51.22577050378267,
+      "train_mean_red_dn": 59.09311167469051,
+      "train_patches": 7270,
+      "train_patches_all": 7270,
+      "worldcover_code": 80
+    },
+    {
+      "name": "Herbaceous wetland",
+      "test_patches": 0,
+      "train_mean_nir_dn": 1791.6415482954546,
+      "train_mean_red_dn": 97.38238636363636,
+      "train_patches": 55,
+      "train_patches_all": 55,
+      "worldcover_code": 90
+    }
+  ],
+  "commands": [
+    "cargo build --release --example eo_probe",
+    "cargo run --release --example eo_probe -- --data-only",
+    "cargo run --release --example eo_probe -- --mae-secs 900 > results/run.log 2>&1",
+    "(this run) eo_probe target/release/examples/eo_probe --olmo-dir /tmp/claude-0/-home-user/9a141e9a-2e3b-591b-882f-e0535e7e065d/scratchpad/olmo/feats"
+  ],
+  "features": {
+    "olmo_student128": {
+      "chosen_lambda": 0.1,
+      "chosen_val_macro_f1": 0.8548797214220707,
+      "dim": 128,
+      "lambda_sweep_val": [
+        {
+          "lambda": 0.1,
+          "val_acc": 0.9311148086522463,
+          "val_macro_f1": 0.8548797214220707
+        },
+        {
+          "lambda": 1.0,
+          "val_acc": 0.9281198003327787,
+          "val_macro_f1": 0.8471694274810598
+        },
+        {
+          "lambda": 10.0,
+          "val_acc": 0.9207986688851914,
+          "val_macro_f1": 0.8276793441700254
+        }
+      ],
+      "standardised": true,
+      "test_accuracy": 0.6685319289005925,
+      "test_macro_f1": 0.38306858864564874,
+      "test_per_class": [
+        {
+          "class_index": 0,
+          "f1": 0.7815587266739846,
+          "precision": 0.6676669167291823,
+          "recall": 0.942297511911064,
+          "support": 3778
+        },
+        {
+          "class_index": 1,
+          "f1": 0.329662996329663,
+          "precision": 0.6889818688981869,
+          "recall": 0.21666666666666667,
+          "support": 2280
+        },
+        {
+          "class_index": 2,
+          "f1": 0.0,
+          "precision": 0.0,
+          "recall": 0.0,
+          "support": 0
+        },
+        {
+          "class_index": 3,
+          "f1": 0.42105263157894735,
+          "precision": 0.4,
+          "recall": 0.4444444444444444,
+          "support": 18
+        }
+      ]
+    },
+    "olmo_student64": {
+      "chosen_lambda": 0.1,
+      "chosen_val_macro_f1": 0.6594778692930747,
+      "dim": 64,
+      "lambda_sweep_val": [
+        {
+          "lambda": 0.1,
+          "val_acc": 0.8675540765391015,
+          "val_macro_f1": 0.6594778692930747
+        },
+        {
+          "lambda": 1.0,
+          "val_acc": 0.8668885191347754,
+          "val_macro_f1": 0.6568483029692613
+        },
+        {
+          "lambda": 10.0,
+          "val_acc": 0.8645590682196339,
+          "val_macro_f1": 0.6436449849930174
+        }
+      ],
+      "standardised": true,
+      "test_accuracy": 0.6486175115207373,
+      "test_macro_f1": 0.22869564710940407,
+      "test_per_class": [
+        {
+          "class_index": 0,
+          "f1": 0.7799235774036972,
+          "precision": 0.6394580863674851,
+          "recall": 0.9994706193753309,
+          "support": 3778
+        },
+        {
+          "class_index": 1,
+          "f1": 0.1348590110339191,
+          "precision": 0.9880239520958084,
+          "recall": 0.07236842105263158,
+          "support": 2280
+        },
+        {
+          "class_index": 2,
+          "f1": 0.0,
+          "precision": 0.0,
+          "recall": 0.0,
+          "support": 0
+        },
+        {
+          "class_index": 3,
+          "f1": 0.0,
+          "precision": 0.0,
+          "recall": 0.0,
+          "support": 18
+        }
+      ]
+    },
+    "raw_pixel_meanstd": {
+      "chosen_lambda": 0.1,
+      "chosen_val_macro_f1": 0.09344115004492363,
+      "dim": 8,
+      "lambda_sweep_val": [
+        {
+          "lambda": 0.1,
+          "val_acc": 0.13843594009983362,
+          "val_macro_f1": 0.09344115004492363
+        },
+        {
+          "lambda": 1.0,
+          "val_acc": 0.13843594009983362,
+          "val_macro_f1": 0.09344115004492363
+        },
+        {
+          "lambda": 10.0,
+          "val_acc": 0.13743760399334443,
+          "val_macro_f1": 0.09286115795390669
+        }
+      ],
+      "standardised": true,
+      "test_accuracy": 0.4848584595128374,
+      "test_macro_f1": 0.20083527252150624,
+      "test_per_class": [
+        {
+          "class_index": 0,
+          "f1": 0.7156147850138295,
+          "precision": 0.6815134099616859,
+          "recall": 0.7533086289041822,
+          "support": 3778
+        },
+        {
+          "class_index": 1,
+          "f1": 0.07347972972972973,
+          "precision": 0.9886363636363636,
+          "recall": 0.038157894736842106,
+          "support": 2280
+        },
+        {
+          "class_index": 2,
+          "f1": 0.0,
+          "precision": 0.0,
+          "recall": 0.0,
+          "support": 0
+        },
+        {
+          "class_index": 3,
+          "f1": 0.014246575342465753,
+          "precision": 0.007194244604316547,
+          "recall": 0.7222222222222222,
+          "support": 18
+        }
+      ]
+    },
+    "vit_untrained": {
+      "chosen_lambda": 0.1,
+      "chosen_val_macro_f1": 0.09801324503311258,
+      "dim": 64,
+      "lambda_sweep_val": [
+        {
+          "lambda": 0.1,
+          "val_acc": 0.14775374376039935,
+          "val_macro_f1": 0.09801324503311258
+        },
+        {
+          "lambda": 1.0,
+          "val_acc": 0.14742096505823626,
+          "val_macro_f1": 0.09782488682786794
+        },
+        {
+          "lambda": 10.0,
+          "val_acc": 0.1464226289517471,
+          "val_macro_f1": 0.09725906277630415
+        }
+      ],
+      "standardised": true,
+      "test_accuracy": 0.4055299539170507,
+      "test_macro_f1": 0.22514754419106486,
+      "test_per_class": [
+        {
+          "class_index": 0,
+          "f1": 0.6641366223908919,
+          "precision": 0.6805555555555556,
+          "recall": 0.6484912652196929,
+          "support": 3778
+        },
+        {
+          "class_index": 1,
+          "f1": 0.0008768084173608067,
+          "precision": 1.0,
+          "recall": 0.0004385964912280702,
+          "support": 2280
+        },
+        {
+          "class_index": 3,
+          "f1": 0.010429201764941836,
+          "precision": 0.0052525252525252525,
+          "recall": 0.7222222222222222,
+          "support": 18
+        }
+      ]
+    }
+  },
+  "features_unstandardised_ablation": {
+    "olmo_student128": {
+      "chosen_lambda": 0.1,
+      "chosen_val_macro_f1": 0.8076366264984302,
+      "dim": 128,
+      "lambda_sweep_val": [
+        {
+          "lambda": 0.1,
+          "val_acc": 0.913477537437604,
+          "val_macro_f1": 0.8076366264984302
+        },
+        {
+          "lambda": 1.0,
+          "val_acc": 0.8848585690515807,
+          "val_macro_f1": 0.7145938604177235
+        },
+        {
+          "lambda": 10.0,
+          "val_acc": 0.843261231281198,
+          "val_macro_f1": 0.5263616531487711
+        }
+      ],
+      "standardised": false,
+      "test_accuracy": 0.6818630678077683,
+      "test_macro_f1": 0.41788044947955305,
+      "test_per_class": [
+        {
+          "class_index": 0,
+          "f1": 0.79333838001514,
+          "precision": 0.6706893399158895,
+          "recall": 0.9708840656431975,
+          "support": 3778
+        },
+        {
+          "class_index": 1,
+          "f1": 0.3264592799720378,
+          "precision": 0.8037865748709122,
+          "recall": 0.20482456140350877,
+          "support": 2280
+        },
+        {
+          "class_index": 2,
+          "f1": 0.0,
+          "precision": 0.0,
+          "recall": 0.0,
+          "support": 0
+        },
+        {
+          "class_index": 3,
+          "f1": 0.5517241379310345,
+          "precision": 0.7272727272727273,
+          "recall": 0.4444444444444444,
+          "support": 18
+        }
+      ]
+    },
+    "olmo_student64": {
+      "chosen_lambda": 0.1,
+      "chosen_val_macro_f1": 0.6486909758474684,
+      "dim": 64,
+      "lambda_sweep_val": [
+        {
+          "lambda": 0.1,
+          "val_acc": 0.8655574043261232,
+          "val_macro_f1": 0.6486909758474684
+        },
+        {
+          "lambda": 1.0,
+          "val_acc": 0.8532445923460898,
+          "val_macro_f1": 0.5824317617866005
+        },
+        {
+          "lambda": 10.0,
+          "val_acc": 0.8342762063227953,
+          "val_macro_f1": 0.47579865489701556
+        }
+      ],
+      "standardised": false,
+      "test_accuracy": 0.6533903884134299,
+      "test_macro_f1": 0.23492183499533226,
+      "test_per_class": [
+        {
+          "class_index": 0,
+          "f1": 0.7823023520878666,
+          "precision": 0.6427720074919121,
+          "recall": 0.9992059290629963,
+          "support": 3778
+        },
+        {
+          "class_index": 1,
+          "f1": 0.15738498789346247,
+          "precision": 0.9848484848484849,
+          "recall": 0.08552631578947369,
+          "support": 2280
+        },
+        {
+          "class_index": 2,
+          "f1": 0.0,
+          "precision": 0.0,
+          "recall": 0.0,
+          "support": 0
+        },
+        {
+          "class_index": 3,
+          "f1": 0.0,
+          "precision": 0.0,
+          "recall": 0.0,
+          "support": 18
+        }
+      ]
+    },
+    "raw_pixel_meanstd": {
+      "chosen_lambda": 0.1,
+      "chosen_val_macro_f1": 0.09344115004492363,
+      "dim": 8,
+      "lambda_sweep_val": [
+        {
+          "lambda": 0.1,
+          "val_acc": 0.13843594009983362,
+          "val_macro_f1": 0.09344115004492363
+        },
+        {
+          "lambda": 1.0,
+          "val_acc": 0.13743760399334443,
+          "val_macro_f1": 0.09286115795390669
+        },
+        {
+          "lambda": 10.0,
+          "val_acc": 0.13477537437603992,
+          "val_macro_f1": 0.09137055837563451
+        }
+      ],
+      "standardised": false,
+      "test_accuracy": 0.4848584595128374,
+      "test_macro_f1": 0.20083527252150624,
+      "test_per_class": [
+        {
+          "class_index": 0,
+          "f1": 0.7156147850138295,
+          "precision": 0.6815134099616859,
+          "recall": 0.7533086289041822,
+          "support": 3778
+        },
+        {
+          "class_index": 1,
+          "f1": 0.07347972972972973,
+          "precision": 0.9886363636363636,
+          "recall": 0.038157894736842106,
+          "support": 2280
+        },
+        {
+          "class_index": 2,
+          "f1": 0.0,
+          "precision": 0.0,
+          "recall": 0.0,
+          "support": 0
+        },
+        {
+          "class_index": 3,
+          "f1": 0.014246575342465753,
+          "precision": 0.007194244604316547,
+          "recall": 0.7222222222222222,
+          "support": 18
+        }
+      ]
+    },
+    "vit_untrained": {
+      "chosen_lambda": 0.1,
+      "chosen_val_macro_f1": 0.09801324503311258,
+      "dim": 64,
+      "lambda_sweep_val": [
+        {
+          "lambda": 0.1,
+          "val_acc": 0.14775374376039935,
+          "val_macro_f1": 0.09801324503311258
+        },
+        {
+          "lambda": 1.0,
+          "val_acc": 0.14742096505823626,
+          "val_macro_f1": 0.09782488682786794
+        },
+        {
+          "lambda": 10.0,
+          "val_acc": 0.1464226289517471,
+          "val_macro_f1": 0.09725906277630415
+        }
+      ],
+      "standardised": false,
+      "test_accuracy": 0.4055299539170507,
+      "test_macro_f1": 0.22514754419106486,
+      "test_per_class": [
+        {
+          "class_index": 0,
+          "f1": 0.6641366223908919,
+          "precision": 0.6805555555555556,
+          "recall": 0.6484912652196929,
+          "support": 3778
+        },
+        {
+          "class_index": 1,
+          "f1": 0.0008768084173608067,
+          "precision": 1.0,
+          "recall": 0.0004385964912280702,
+          "support": 2280
+        },
+        {
+          "class_index": 3,
+          "f1": 0.010429201764941836,
+          "precision": 0.0052525252525252525,
+          "recall": 0.7222222222222222,
+          "support": 18
+        }
+      ]
+    }
+  },
+  "lambda_selection": {
+    "lambdas": [
+      0.1,
+      1.0,
+      10.0
+    ],
+    "procedure": "standardise with fit-block stats; fit on train chips with col < 12; choose lambda by held-out macro-F1 on train chips with col >= 13 (col 12 unused); then refit on all train patches and evaluate on test once"
+  },
+  "mae": {
+    "skipped": "olmo-dir run: the OlmoEarth features replace the MAE"
+  },
+  "network": {
+    "bytes": null,
+    "note": "eofold::io exposes RangeReader::requests()/bytes_fetched(), but read_window/read_bands discard their reader (read_window_counted is private), so the counts are not reported here",
+    "requests": null
+  },
+  "patches_after_class_filter": {
+    "test": 6076,
+    "test_excluded_for_non_kept_class": 36,
+    "train": 15727,
+    "train_excluded_for_non_kept_class": 0
+  },
+  "qc": {
+    "min_train_patches_per_class": 50,
+    "patch_rule": "patch label = majority WorldCover class of its 256 pixels; dropped if share < 0.6 or majority is no-data",
+    "rule": "chip dropped if >2% of its pixels are SCL in {0,1,3,8,9,10} or have a zero band value"
+  },
+  "sanity_beats_majority": {
+    "olmo_student128": true,
+    "olmo_student64": true,
+    "raw_pixel_meanstd": true,
+    "vit_untrained": true
+  },
+  "scenes": {
+    "test": {
+      "datetime": "2024-07-07T00:08:34.673000Z",
+      "eo_cloud_cover_percent": 1.85223,
+      "item_id": "S2A_55GEP_20240707_0_L2A"
+    },
+    "train": {
+      "datetime": "2024-06-15T00:18:37.948000Z",
+      "eo_cloud_cover_percent": 0.099064,
+      "item_id": "S2B_55GCP_20240615_0_L2A"
+    }
+  },
+  "splits": {
+    "test": {
+      "candidate_chips": 100,
+      "chips_failed_s2_qc": 0,
+      "chips_kept": 100,
+      "patches_majority_nodata": 0,
+      "patches_majority_share_below_0.6": 288,
+      "patches_total": 6400,
+      "patches_valid": 6112
+    },
+    "train": {
+      "candidate_chips": 256,
+      "chips_failed_s2_qc": 1,
+      "chips_kept": 255,
+      "patches_majority_nodata": 0,
+      "patches_majority_share_below_0.6": 593,
+      "patches_total": 16320,
+      "patches_valid": 15727
+    }
+  },
+  "timing_seconds": {
+    "total": 37.807361102
+  }
+}
