@@ -8,6 +8,7 @@ under [Apache-2.0](./LICENSE).
 ## [Unreleased]
 
 ### Changed
+- **Licence: Apache-2.0** (relicensed 2026-11-08). Earlier entries that mention FSL-1.1-ALv2 are historical.
 - **Caretaker pass** — `CHANGELOG.md` (this file), `CONTRIBUTING.md`,
   `SECURITY.md`, `LICENSE`, `README.md`, `.github/dependabot.yml`,
   `.github/CODEOWNERS`, `docs/PORTFOLIO.md` added.
