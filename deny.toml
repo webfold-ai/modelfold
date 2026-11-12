@@ -81,6 +81,7 @@ unknown-git = "deny"
 allow-registry = ["https://github.com/rust-lang/crates.io-index"]
 allow-git = [
     "https://github.com/Ptyktos/*",
+    "https://github.com/webfold-ai/transcode",
     "https://gitlab.tas.twn.network/twn/ptyktos/*",
     "https://github.com/sanguinehost/*",
     "https://github.com/sang-codspeed/*",

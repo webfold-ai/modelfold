@@ -535,7 +535,12 @@ fn quality_full(alpha_map: &[f32], scene: &Scene) -> (f64, f64, f64) {
 //    images; subjects do not → the surprise read becomes semantic) ──────────────
 
 /// Score an alpha map (patch grid) against a mask image (downscaled to `msize`).
-fn quality_mask(alpha: &[f32], mask: &transcode::Image, p: usize, msize: usize) -> (f64, f64, f64) {
+fn quality_mask(
+    alpha: &[f32],
+    mask: &transcode::png::Image,
+    p: usize,
+    msize: usize,
+) -> (f64, f64, f64) {
     let g = msize / p;
     let mw = mask.width as usize;
     let mh = mask.height as usize;
@@ -604,7 +609,7 @@ fn load_scaled(path: &str, size: usize) -> Vec<u8> {
 // The corpus run: fold one seed over `dir/img/*`, score vs masks on `dir/val/img/*`.
 
 /// Mask code stream for a mask image: patch-center samples binarized at 0.5.
-fn mask_codes(mask: &transcode::Image, msize: usize, p: usize) -> Vec<u32> {
+fn mask_codes(mask: &transcode::png::Image, msize: usize, p: usize) -> Vec<u32> {
     let g = msize / p;
     let mw = mask.width as usize;
     let mh = mask.height as usize;

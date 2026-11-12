@@ -236,16 +236,16 @@
     "transcode": {
       "flake": false,
       "locked": {
-        "lastModified": 1789829410,
-        "narHash": "sha256-tozzY6Z+qnq4EhiKhqBBTw9JR3VjBrQ4+RYcGp5DWsQ=",
+        "lastModified": 1793848503,
+        "narHash": "sha256-H6/C1EluG/sGCYXnrd8AxwCo9DxRuWa4r2qw36rvB/c=",
         "ref": "refs/heads/main",
-        "rev": "f855e4217105863354f58c1d1c840685fff6e44b",
+        "rev": "453f2e6c78748e9984476935486a74f412d33ec9",
         "shallow": true,
         "type": "git",
         "url": "https://github.com/webfold-ai/transcode"
       },
       "original": {
-        "rev": "f855e4217105863354f58c1d1c840685fff6e44b",
+        "rev": "453f2e6c78748e9984476935486a74f412d33ec9",
         "shallow": true,
         "type": "git",
         "url": "https://github.com/webfold-ai/transcode"

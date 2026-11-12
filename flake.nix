@@ -22,7 +22,7 @@
       flake = false;
     };
     transcode = {
-      url = "git+https://github.com/webfold-ai/transcode?rev=f855e4217105863354f58c1d1c840685fff6e44b&shallow=1";
+      url = "git+https://github.com/webfold-ai/transcode?rev=453f2e6c78748e9984476935486a74f412d33ec9&shallow=1";
       flake = false;
     };
   };

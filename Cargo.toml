@@ -34,7 +34,7 @@ rayon = "1.12"
 libc = "0.2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-transcode = { git = "https://github.com/webfold-ai/transcode", rev = "f855e4217105863354f58c1d1c840685fff6e44b", version = "0.2.0" }
+transcode = { git = "https://github.com/webfold-ai/transcode", rev = "453f2e6c78748e9984476935486a74f412d33ec9", version = "0.1.0" }
 cast-cli-macro = { path = "cast-cli-macro", version = "0.1.0" }
 # parquet/arrow: OPTIONAL and behind the `mrnet` feature, deliberately NOT a dev-dependency.
 # Cargo charges dev-deps to every example, and this crate has ~100 of them — the same trap the
