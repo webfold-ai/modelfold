@@ -1,4 +1,4 @@
-# cargo-deny configuration for ptyktos-coding-agent.
+# cargo-deny configuration for modelfold.
 #
 # Run with: cargo deny check
 #
