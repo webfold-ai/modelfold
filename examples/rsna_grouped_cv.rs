@@ -40,7 +40,7 @@
 
 #![forbid(unsafe_code)]
 
-use hashtrinity::{FoldExt, Table};
+use apeiron::map::hashtrinity::{FoldExt, Table};
 use modelfold::medical::msx::{read_slices, HW};
 use modelfold::spectral::Coupling;
 use modelfold::{FoldTrainer, RandomLayer, VecCodebook};

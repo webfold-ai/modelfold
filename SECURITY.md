@@ -1,7 +1,7 @@
 # Security policy
 
 `modelfold` is a Rust ML substrate: closed-form training primitives,
-the fold monoid, hashtrinity codec, AutoUnit distillation, spectral
+the fold monoid, wirefold codec, AutoUnit distillation, spectral
 primitives. The crate is **read-only** in the public release path
 (spectators see outputs, never see the underlying witness set).
 

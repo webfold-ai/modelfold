@@ -2287,12 +2287,11 @@ pub mod nht {
         // Cfg serialization (stored in the seed header; the config is the spec, not the code)
         // ─────────────────────────────────────────────────────────────────────────────────────────────
 
-        /// Parse a HF `config.json` into a [`Cfg`]. Uses hashtrinity's own JSON surface (the substrate,
+        /// Parse a HF `config.json` into a [`Cfg`]. Uses wirefold's own JSON surface (the substrate,
         /// not a hand parser).
         pub fn cfg_from_config_json(raw: &str) -> Option<Cfg> {
-            use hashtrinity::codec::syntax::{Atom, SyntaxTerm};
-            let t =
-                hashtrinity::codec::parse_surface(hashtrinity::codec::Surface::Json, raw).ok()?;
+            use wirefold::codec::syntax::{Atom, SyntaxTerm};
+            let t = wirefold::codec::parse_surface(wirefold::codec::Surface::Json, raw).ok()?;
             let obj = match t {
                 SyntaxTerm::Bu(o) => o,
                 _ => return None,
@@ -3502,11 +3501,11 @@ pub mod nullseed {
         //!
         //! Hand-written forward AND backward in the `rotorlm`/`ridgelm` house style — every backward piece
         //! gradient-checked against finite differences (`grad_check`, the gate); AdamW; the batched matmuls
-        //! run over `hashtrinity::par::Pool` (one dispatch level, contiguous row ranges) with f32 loops
+        //! run over `apeiron::map::hashtrinity::par::Pool` (one dispatch level, contiguous row ranges) with f32 loops
         //! shaped for autovectorization at the x86-64-v3 workspace floor.
 
         use crate::integrity::Integrity;
-        use hashtrinity::par::{Pool, SendPtr};
+        use apeiron::map::hashtrinity::par::{Pool, SendPtr};
 
         // ── the modes ───────────────────────────────────────────────────────────────────────────────────
 
@@ -5934,8 +5933,8 @@ pub mod nullseed {
         use crate::arch::nullseed::core::{gemm_nn, gemm_nt, gemm_tn_add, NullSeedCfg};
         use crate::gpu::{Buffer, DescriptorSet, Dispatch, Gpu, Pipeline};
         use crate::simt::{coopmat_gemm_bytes, f16_from_f32, gemm_dw_bytes, gemv_batch_bytes};
-        use hashtrinity::par::{Pool, SendPtr};
-        use hashtrinity::Table;
+        use apeiron::map::hashtrinity::par::{Pool, SendPtr};
+        use apeiron::map::hashtrinity::Table;
 
         /// Workgroup width for the batched-GEMV path — matches `gpu_gemm_check` (256, the GEMV block).
         const LOCAL: u32 = 256;
@@ -7521,11 +7520,11 @@ pub mod nautilus {
     /// * skewness — `n/((n−1)(n−2))·Σz³` over daily bins (`ReturnsSkewness`)
     ///
     /// The daily bins are the port of `downsample_to_daily_bins`: returns are geometrically
-    /// compounded per UTC day, `(1+r₁)(1+r₂) − 1`, into a [`hashtrinity`] table keyed by the day —
+    /// compounded per UTC day, `(1+r₁)(1+r₂) − 1`, into a [`apeiron`] table keyed by the day —
     /// the streaming face of nautilus's post-hoc BTreeMap.
     #[derive(Clone, Debug)]
     pub struct ReturnsFold {
-        day: hashtrinity::Table<u64, f64>,
+        day: apeiron::map::hashtrinity::Table<u64, f64>,
         sum: f64,
         sum_sq: f64,
         sum_cube: f64,
@@ -7547,7 +7546,7 @@ pub mod nautilus {
     impl ReturnsFold {
         pub fn new() -> Self {
             Self {
-                day: hashtrinity::Table::new(),
+                day: apeiron::map::hashtrinity::Table::new(),
                 sum: 0.0,
                 sum_sq: 0.0,
                 sum_cube: 0.0,
@@ -7867,7 +7866,7 @@ pub mod speclane {
     //! module is the proven fix: `SpectralFold` (`Runtime/SpectralFold.lean`) + `SpectralRecall.lean`.
     //!
     //! The recipe (three primitives, `couplingFromPairs → specTopModes → specEmbed`):
-    //!   1. **coupling** — the co-occurrence B/U accumulator `C[a][b]` over a skip-gram window (a hashtrinity
+    //!   1. **coupling** — the co-occurrence B/U accumulator `C[a][b]` over a skip-gram window (a apeiron
     //!      [`Table`] of the cell's `+` merge); "king" and "monarch" contact the SAME neighbours (crown,
     //!      throne, reign) → they are `C`-twins (`SpectralRecall.twin_same_component`).
     //!   2. **collapse** — `specTopModes`: power-iterate `cover ∘ deflate` to the top eigenmodes (the spinor
@@ -7880,7 +7879,7 @@ pub mod speclane {
     //! is the LSH quantization whose multi-table vote margin `agree − max distractor vote` is governed by
     //! `LSHRecall.needle_beats_iff`.
 
-    use hashtrinity::Table;
+    use apeiron::map::hashtrinity::Table;
 
     /// The B/U merge for the coupling accumulator — a co-occurrence bump adds weights (the cell's `+`).
     fn add_w(old: f64, new: f64) -> f64 {
@@ -7982,7 +7981,7 @@ pub mod speclane {
             iters: usize,
             normalize: bool,
         ) -> Self {
-            // 1. the coupling — the B/U accumulator over the skip-gram pairs (hashtrinity Table, the `+` merge).
+            // 1. the coupling — the B/U accumulator over the skip-gram pairs (apeiron Table, the `+` merge).
             //    symmetric: a co-occurrence bumps both directions (the web's undirected edge).
             let mut tab: Table<(u32, u32), f64> = Table::new();
             for i in 0..tokens.len() {
@@ -8167,7 +8166,8 @@ pub mod speclane {
             let mut acc = 0.0;
             let (ri, rj) = (&self.rows[i as usize], &self.rows[j as usize]);
             // the sparse row merge IS `insertWith(+)` — two folds into one accumulator, order-free.
-            let mut seen: hashtrinity::CoordMap<u32, f64> = hashtrinity::CoordMap::coordinate();
+            let mut seen: apeiron::map::hashtrinity::CoordMap<u32, f64> =
+                apeiron::map::hashtrinity::CoordMap::coordinate();
             for &(k, w) in ri {
                 seen.insert_with(k, w, |new, old| new + old);
             }
@@ -8377,16 +8377,18 @@ pub mod speclane {
         pub fn vote_counts(&self, window: &[u32]) -> Option<Vec<(u32, i32)>> {
             // `CoordMap`, not a std hash map: the key is a `u32` token, so it IS its own address
             // (`Coord::coord`) and `Regen` stores NO key at all. And the accumulate is
-            // `insert_with(tok, 1, +)` — hashtrinity's ONE mutator, i.e. `insertWith`, the B/U fold.
+            // `insert_with(tok, 1, +)` — apeiron's ONE mutator, i.e. `insertWith`, the B/U fold.
             // Written against std's map this was the same arithmetic with the algebra thrown away:
             // order-freedom (`Web.preduceAt_schedule_free`), exact merge, exact unlearn. It also paid
             // SipHash13 per probe and an allocation per call, and `gather_lane` calls this 249 times
             // per gather.
-            let mut votes: hashtrinity::CoordMap<u32, i32> = hashtrinity::CoordMap::coordinate();
+            let mut votes: apeiron::map::hashtrinity::CoordMap<u32, i32> =
+                apeiron::map::hashtrinity::CoordMap::coordinate();
             // `seen` carries the table EPOCH rather than being cleared per table: a token counts as
             // already-voted for table `ti` iff its stored epoch is `ti`. One table, no reset, no
             // per-table allocation — the dedup becomes a fold like everything else.
-            let mut seen: hashtrinity::CoordMap<u32, u32> = hashtrinity::CoordMap::coordinate();
+            let mut seen: apeiron::map::hashtrinity::CoordMap<u32, u32> =
+                apeiron::map::hashtrinity::CoordMap::coordinate();
             for (ti, k) in self.pooled_keys(window).into_iter().enumerate() {
                 let ep = ti as u32 + 1;
                 if let Some(t) = self.tab.get(&k) {
@@ -9988,7 +9990,7 @@ pub mod tokenlm {
     //! a dense `[f64; vocab]`. Port of `sanguine Runtime/Model.lean` at token granularity; the session
     //! two-table read ([`TokenReader::dist_session`], `genDistKN`) gives in-context learning.
 
-    use hashtrinity::Table;
+    use apeiron::map::hashtrinity::Table;
     use std::collections::HashMap; // LOOP-EXEMPT: see `SparseDist::adds` — the std map is 1.24× faster at this site's MEASURED shape (drain-bound).
 
     /// `(order, packed-or-hashed context, token) → count` — the suffix filtration over token ids.
@@ -10248,7 +10250,7 @@ pub mod tokenlm {
         //   * The old note also credited "scalar per-key get". Wrong lever: the INSERT path is a near-tie
         //     — `CoordMap` 15.5 vs std 15.1 ns/insert (0.98×). The whole gap is the **DRAIN**: 4.6 vs
         //     1.0 ns/insert amortized. `SparseDist` drains on every read (`candidates`, `cand_mass`,
-        //     `conf`, `argmax`), and hashtrinity walks one u64 coordinate per slot while hashbrown walks
+        //     `conf`, `argmax`), and apeiron walks one u64 coordinate per slot while hashbrown walks
         //     one control BYTE per slot, 16 at a time — ~8× the drain traffic. `encircle` does not help:
         //     below 2^14 slots it is the same serial scan, and an f64 Σ cannot be reassociated anyway.
         //   * Net at the real shape, identical-output gated (per-map (token, f64 BITS) sets bit-identical
@@ -11368,7 +11370,7 @@ pub mod token_countlm {
     //! attests. [`Reader::dist`] still materializes the dense vector for callers that want it.
 
     use crate::integrity::Integrity;
-    use hashtrinity::{Coord, CoordMap, Table, PHI};
+    use apeiron::map::hashtrinity::{Coord, CoordMap, Table, PHI};
     use rayon::prelude::*;
 
     /// The rolling-hash base: a large odd constant (odd ⇒ invertible mod 2⁶⁴, so the low bits carry
@@ -11380,7 +11382,7 @@ pub mod token_countlm {
     /// while halving the flat key from 48 bytes to 24 and the lane index from 16 to 8.
     const B: u64 = 0x9E37_79B9_7F4A_7C15;
 
-    /// The count store — hashtrinity's **Regen** face ([`CoordMap`]): an integer key regenerates from
+    /// The count store — apeiron's **Regen** face ([`CoordMap`]): an integer key regenerates from
     /// the slot address, so the table stores **no key array at all**, only the count. The previous
     /// `Table<(u64,u64,u32), i64>` used the `Stored` face and kept a padded 24-byte tuple per entry;
     /// that key array, not the counts, was the fold's memory.
@@ -11785,9 +11787,9 @@ pub mod token_countlm {
         /// link-entry count + `(ctx:u64, prev:u64)` entries + an FNV-1a 64 trailer of every preceding byte
         /// ([`crate::integrity`]; `HTCLM02`, the same layout without the trailer, still loads, as
         /// [`Integrity::Unchecked`]) — **raw, not run through
-        /// [`hashtrinity::codec`]** (unlike [`CountLM::save`]'s `.seed`, which is the same collapse
+        /// [`wirefold::codec`]** (unlike [`CountLM::save`]'s `.seed`, which is the same collapse
         /// over its byte-level counts). Measured, not assumed: `codec::compress` on this module's
-        /// packed keys ran at 0.1 MB/s with a 1.00x ratio (`hashtrinity/examples/codec_bench.rs` on a
+        /// packed keys ran at 0.1 MB/s with a 1.00x ratio (`wirefold/examples/codec_bench.rs` on a
         /// 5 MB high-entropy sample) — it's a context-mixing coder built for redundant byte/text
         /// streams, and this module's keys are rolling-hash outputs, which are supposed to look random
         /// by construction. Feeding it that data pays the coder's full modeling cost for zero
@@ -12497,7 +12499,7 @@ pub mod token_countlm {
             assert_eq!(self.order, other.order, "orders must match");
             assert_eq!(self.vocab, other.vocab, "vocabs must match");
             let t_merge = std::time::Instant::now();
-            // `Table::fuse` is hashtrinity's own commutative-merge face (AGENTS.md: "combining two
+            // `Table::fuse` is apeiron's own commutative-merge face (AGENTS.md: "combining two
             // tables (parallel/streaming) -> Table::fuse"); shards are disjoint by home bucket, so
             // fusing shard-for-shard is the whole merge.
             // The shards are disjoint, so the 64 fuses are independent: run them on all cores.
@@ -16331,7 +16333,7 @@ pub mod foldlm {
         //! let calls = extract_tool_calls(&text, &schema);
         //! ```
 
-        use hashtrinity::Table;
+        use apeiron::map::hashtrinity::Table;
 
         /// The argument types the schema accepts. Anything else is rejected at extraction.
         #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]

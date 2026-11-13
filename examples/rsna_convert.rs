@@ -15,10 +15,10 @@
 // Exploratory program: constants, helper fns and record fields kept from earlier variants of the experiment are not all exercised. Scoped to this file, not crate-wide.
 #![allow(dead_code)]
 
-use hashtrinity::sync::s3::S3;
 use modelfold::medical::msx::{self, F_SLICE, HW, PLANES};
 use std::collections::HashMap;
 use std::time::Instant;
+use transport::sync::s3::S3;
 
 impl StudyData {
     fn clone_study(&self) -> StudyData {

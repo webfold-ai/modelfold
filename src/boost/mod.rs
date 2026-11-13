@@ -11,7 +11,7 @@
 //! `d=e=1` specialization of the same file's `weightedRidgeHead` (the completed weighted analogue
 //! of the file's unweighted `ridgeHead`).
 //!
-//! This crate is that fold, on the shared [`hashtrinity`] primitive rather than a hand-rolled
+//! This crate is that fold, on the shared [`apeiron`] primitive rather than a hand-rolled
 //! `Vec<(f64,f64)>` histogram:
 //!
 //! * [`LeafStat`] — the `(Σgrad, Σhess)` ledger, a commutative [`Monoid`] under `+`.
@@ -19,9 +19,9 @@
 //! * [`LeafStat::sub`] (`-`) — **exact** stage/subset removal (`stage_removal_exact`, riding
 //!   `Collapse.streaming_exact_removal`): LightGBM's "histogram subtraction trick" as a proved
 //!   identity, not a heuristic. `total - left = right` for any bin partition.
-//! * [`histogram`] — a feature's per-bin ledgers, one `hashtrinity::Table` accumulate per row
-//!   (the counter face, keyed by bin id — an integer is already its own [`hashtrinity::Coord`],
-//!   so the table stores nothing but the ledgers: [`hashtrinity::Regen`]).
+//! * [`histogram`] — a feature's per-bin ledgers, one `apeiron::map::hashtrinity::Table` accumulate per row
+//!   (the counter face, keyed by bin id — an integer is already its own [`apeiron::map::hashtrinity::Coord`],
+//!   so the table stores nothing but the ledgers: [`apeiron::map::hashtrinity::Regen`]).
 //! * [`best_split`] — the greedy split scan every boosting engine runs, expressed as one
 //!   gain-maximizing fold over the cumulative left/right ledgers.
 //! * [`grow_tree`] — a full greedy tree, pure recursion on the row partition: no imperative loop
@@ -37,7 +37,7 @@
 //!
 //! Three more per-round closed forms, each grounded in the same 12-op algebra `song/lean/Song/kernel/ISA.lean`
 //! proves two renderers for (`Metal.Isa` CPU, `SimtIsa` SPIR-V) — vendored into
-//! `hashtrinity/proof/HashTrinity/Op.lean` (this package has no cross-repo Lake dependency on
+//! `apeiron/proof/HashTrinity/Op.lean` (this package has no cross-repo Lake dependency on
 //! `song`, so the small self-contained algebra is copied rather than import-coupled, the same
 //! choice already made for `Song/Foundation.lean`/`Song/Table.lean`). The split test is `tCmp`;
 //! the leaf/statistic accumulate is `aAdd`; `tMax` picks the better of two candidates:
@@ -78,7 +78,7 @@
 //!   default-direction routing with no separate missing-value pass.
 //!
 //! **What this is not (yet):** an oblivious/symmetric-tree assembler (CatBoost's shape — a
-//! `hashtrinity` coordinate lookup by construction over [`oblivious_key`], the natural next rung
+//! `apeiron` coordinate lookup by construction over [`oblivious_key`], the natural next rung
 //! for genuinely branch-free inference), CatBoost's *ordered* (leakage-safe) target statistic
 //! (only the greedy baseline is built), GOSS/EFB/ordered-boosting/multiclass-and-ranking losses,
 //! or a quantile SKETCH (this reads one pass of the full column — correct and now proof-licensed,
@@ -87,7 +87,7 @@
 //! now proved and reused, four of them the tree-grower's actual default path, not hand-rolled per
 //! engine.
 
-use hashtrinity::{Monoid, Regen, Table};
+use apeiron::map::hashtrinity::{Monoid, Regen, Table};
 
 pub mod quant;
 
@@ -139,7 +139,7 @@ impl LeafStat {
     /// **The L1-regularized (soft-threshold) Newton leaf value** — XGBoost's `ThresholdL1`:
     /// `dw = -ThresholdL1(Σgrad, α) / (Σhess+λ)`. [`value`] is the `α=0` special case. Proved the
     /// global minimizer of `Σgrad·w + (Σhess+λ)/2·w² + α·|w|` in
-    /// `HashTrinity.BoostOps.leafL1_minimizes` (`hashtrinity/proof/HashTrinity/BoostOps.lean`) —
+    /// `HashTrinity.BoostOps.leafL1_minimizes` (`apeiron/proof/HashTrinity/BoostOps.lean`) —
     /// not previously in this corpus, closed there rather than assumed from XGBoost's citation.
     #[inline]
     #[must_use]
@@ -303,7 +303,7 @@ pub fn fold_leaf(rows: impl IntoIterator<Item = (f64, f64)>) -> LeafStat {
         .sum()
 }
 
-/// Build a feature's histogram — one streaming pass, one `hashtrinity` accumulate per row, keyed
+/// Build a feature's histogram — one streaming pass, one `apeiron` accumulate per row, keyed
 /// by the row's discretized bin id. This is the split-finder's inner loop in every boosting
 /// engine (LightGBM/XGBoost/CatBoost's `FeatureHistogram`), here the shared table's counter face
 /// rather than a hand-rolled accumulator array.
@@ -377,7 +377,7 @@ pub fn best_split(bins: &[LeafStat], lambda: f64) -> Option<(usize, f64)> {
 }
 
 /// The oblivious/symmetric-tree lookup — a CatBoost-shaped leaf: `depth` binary feature decisions
-/// (each `bin <= threshold`) packed into one key, addressed in O(1) by [`hashtrinity`]'s coordinate
+/// (each `bin <= threshold`) packed into one key, addressed in O(1) by [`apeiron`]'s coordinate
 /// table rather than walked node-by-node. `decisions[i]` is the `i`-th split's `true`/`false`
 /// outcome for one row; the returned key is stable across rows with the same decision pattern, so
 /// a `Table<u32, LeafStat, Regen<u32>>` built by [`histogram`]-style accumulation over these keys

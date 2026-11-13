@@ -18,7 +18,7 @@
 //! iterations. Correctness first, per carrier, against the f64 GEMV of that carrier's OWN
 //! dequantized weights (rounding is the carrier's, ordering error is the gate's).
 
-use hashtrinity::PHI;
+use apeiron::map::hashtrinity::PHI;
 use modelfold::gpu::*;
 use modelfold::simt::{gemv_bytes, gemv_dp4a_bytes, Carrier};
 use std::process::exit;

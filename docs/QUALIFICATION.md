@@ -268,8 +268,8 @@ current file version:
 | `checkpoint::unpack` | 0 / 65 | 0 / 0 | no checksum, `off + nbytes` unchecked, and a blob cut inside the lineage tail was accepted (5 cases). Now `FLD2` (trailer), checked arithmetic, and the tail must hold every line `to_tsv` writes |
 | `NullSeed::save_nsd` on an `Fp` / `Int4` model | n/a | refused | silently ternarised (reload differed, max logit change 2.1). Now an `InvalidInput` error; the lossy export exists only as `save_nsd_ternarised`; use `save_state` to keep a non-ternary model exactly |
 
-The hash is the crate's own FNV-1a 64 (the `NSS1` pattern, `src/integrity.rs`), not `hashtrinity`'s sha256: it is
-already the crate's integrity hash, costs nothing on a multi-GB `.seed`, and needs no extra `hashtrinity` feature
+The hash is the crate's own FNV-1a 64 (the `NSS1` pattern, `src/integrity.rs`), not `wirefold`'s sha256: it is
+already the crate's integrity hash, costs nothing on a multi-GB `.seed`, and needs no extra `wirefold` feature
 in the manifest. The threat is damage, not an adversary (anyone who can write the file can recompute any hash), and
 a damaged body passes a 64-bit hash with probability 2^-64. Every new magic differs from the old one, so the loaders
 still read the old versions (`NSD1`, bare-codec `.seed`, `HTCLM02`, `FLM2`, `FLL1`, `FOLD`); they now also check the
@@ -289,9 +289,9 @@ undetected (the old-format injection rows, above: 49-59 of 103 for `nsd_v1`, `to
    replacement so there is no consumed-id ledger. A killed run restarts from step 0. This is a gap in the example,
    not in the trainer: with `save_state` and the RNG `u64` carried, resume is exact (checks 6 and 10).
 
-Residual risks in the hardened loaders, stated plainly: (a) an OLD `CountLM` `.seed` is the bare `hashtrinity` codec
+Residual risks in the hardened loaders, stated plainly: (a) an OLD `CountLM` `.seed` is the bare `wirefold` codec
 stream, which cannot be verified; its declared length is bounded, a decoder panic is caught, and 0 of 103 injected
-cases crashed, but the codec's own inner allocations (in `hashtrinity`, not here) are not bounded, so a stream
+cases crashed, but the codec's own inner allocations (in `wirefold`, not here) are not bounded, so a stream
 damaged in a way these cases did not hit could still ask the decoder for a lot of memory. New seeds never reach the
 codec unless the trailer matched. (b) `CountLM::seed_bytes` does not store the resonance canonicalizer `g`: a model
 built with `with_canon` saves and reloads as an identity-`g` model. Not touched here (it is the payload layout).

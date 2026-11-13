@@ -28,7 +28,7 @@ sits ABOVE `guardfold` and consumes it.
 | Crate | Where | Why |
 |---|---|---|
 | [`guardfold`](https://github.com/Ptyktos/guardfold) | path-dep | The split-conformal admission guard. `modelfold::auto::AutoUnit::distill` calibrates its admission boundary using `guardfold::Guard::calibrate`. |
-| `hashtrinity` (git ref) | path-dep | The I/O codec (`parse_surface` / `render_surface`). `modelfold::auto::contract.rs` walks `SyntaxTerm` directly. |
+| `wirefold` (git ref) | git-dep | The I/O codec (`parse_surface` / `render_surface`). `modelfold::auto::contract.rs` walks `SyntaxTerm` directly. |
 | `transcode` (git ref) | path-dep | Optional wire format for the `modelfold::auto::Contract` rule encoding. |
 | `candle-core` (optional) | feature-gated | Used by `modelfold::simt_nn` and `modelfold::text` for tensor ops. Not on the headline path. |
 | `linfa` (optional) | feature-gated | Used by `modelfold::spectral`. Not on the headline path. |
@@ -52,7 +52,7 @@ sits ABOVE `guardfold` and consumes it.
 - [`Ptyktos/caretaker`](https://github.com/Ptyktos/caretaker) — the
   Ptyktos maintenance control plane. Audits `modelfold`'s deps.
 - [`Ptyktos/json-render`](https://github.com/Ptyktos/json-render) —
-  Ptyktos' universal JSON renderer (the source of `hashtrinity`).
+  Ptyktos' universal JSON renderer (the source of `wirefold`).
 - `opsfold`, `bedrock`, `bedrock-fix`, `sangdb`, `ai-gateway`,
   `ptyktos-agent` — other Ptyktos Rust consumers.
 - [`Ptyktos/sdirstat`](https://github.com/Ptyktos/sdirstat),
@@ -91,7 +91,7 @@ Three reasons:
    `sondera-coding-agent-hooks`) need a heads-up. The release
    workflow's `version-bump` job notifies them via
    [`Ptyktos/caretaker`](https://github.com/Ptyktos/caretaker).
-3. **CVE response.** When a CVE lands in `hashtrinity` / `serde`
+3. **CVE response.** When a CVE lands in `wirefold` / `apeiron` / `serde`
    / any dep `modelfold` shares with the consumers, the
    `SECURITY.md` policy at this repo's root calls out the consumer
    list and the response time. This page is the canonical list.

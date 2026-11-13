@@ -12,7 +12,7 @@ pub mod registry {
     //! `registry` — the model lifecycle manager: one config-driven dispatcher over every fold face
     //! this crate has a fold/read-shaped primitive for. Register a model by ID — either imperatively
     //! via a `register_*` call, or declaratively from a [`FaceConfig`] parsed out of a config file
-    //! (`hashtrinity::codec::syntax`'s `Surface::{Json,Yaml,Toon,...}`, this crate's own
+    //! (`wirefold::codec::syntax`'s `Surface::{Json,Yaml,Toon,...}`, this crate's own
     //! serde-derive-equivalent, not a new `serde`/`toml` dependency — see `RegistryConfig`'s docs) —
     //! then train it, then read it. Same three-step lifecycle regardless of which face backs it,
     //! because every face here is `train f data = foldl accumulate zero data` with a different `read`
@@ -67,8 +67,9 @@ pub mod registry {
     use crate::foldtrain::{CpuBackend, FoldTrainer, LinearHead};
     use crate::runtime::action::ActionModel;
     use crate::train::foldjepa::{FoldJepa, FoldJepaReader};
-    use hashtrinity::codec::syntax::{parse_surface, Surface};
-    use hashtrinity::{Table, Term};
+    use apeiron::map::hashtrinity::Table;
+    use wirefold::codec::syntax::{parse_surface, Surface};
+    use wirefold::Term;
 
     /// A tabular model spec: which ObjectType, which properties are features,
     /// which is the target, the ridge lambda.
@@ -164,7 +165,7 @@ pub mod registry {
 
     /// The registry holds trained models by ID. Thread-safe via the caller's lock.
     ///
-    /// Backed by [`hashtrinity::Table`] (`Table::put`/`get`/`remove` — the fold libraries' own
+    /// Backed by [`apeiron::map::hashtrinity::Table`] (`Table::put`/`get`/`remove` — the fold libraries' own
     /// key→value, last-write-wins face; see `AGENTS.md`'s rule), not `std::collections::HashMap`.
     /// `Table` has no `get_mut` — every in-place update here follows the workspace's own idiom:
     /// `remove` the entry, mutate the owned value, `put` it back (see `train_sequence`).
@@ -979,8 +980,8 @@ pub mod registry {
     }
 
     /// Every face's hyperparameters, config-file-loadable. `#[derive(Term)]` is this workspace's
-    /// serde-derive analog (`hashtrinity::codec::syntax::AsTerm`) — no `serde`/`toml` dependency
-    /// added; `modelfold` already carries `hashtrinity`'s `codec`/`syntax` feature.
+    /// serde-derive analog (`wirefold::codec::syntax::AsTerm`) — no `serde`/`toml` dependency
+    /// added; `modelfold` already carries `wirefold`'s `codec`/`syntax` feature.
     #[derive(Term, Clone, Debug)]
     pub enum FaceConfig {
         Tabular {
@@ -1054,7 +1055,7 @@ pub mod registry {
             Self::from_surface(Surface::Yaml, text)
         }
 
-        /// Parse from any `hashtrinity::codec::syntax::Surface` this workspace supports.
+        /// Parse from any `wirefold::codec::syntax::Surface` this workspace supports.
         pub fn from_surface(surface: Surface, text: &str) -> Result<Self, String> {
             let term = parse_surface(surface, text).map_err(|e| format!("{e:?}"))?;
             RegistryConfig::from_term(&term).map_err(|e| format!("{e:?}"))
@@ -1066,7 +1067,7 @@ pub mod registry {
         use super::*;
         use crate::auto::label::Rubric;
         use crate::auto::select::select_face;
-        use hashtrinity::codec::syntax::render_surface;
+        use wirefold::codec::syntax::render_surface;
 
         fn interleaved_witnesses() -> Vec<crate::auto::Witness> {
             Rubric::new("t")
@@ -1118,7 +1119,7 @@ pub mod registry {
         }
 
         /// The config round-trips through real JSON text — the same proof pattern
-        /// `hashtrinity/tests/term_derive.rs` uses: struct -> JSON string -> struct, not just an
+        /// `wirefold/tests/term_derive.rs` uses: struct -> JSON string -> struct, not just an
         /// in-memory `SyntaxTerm` comparison.
         #[test]
         fn config_round_trips_through_json_text() {
@@ -1730,7 +1731,7 @@ pub mod finder {
     //! `ContinuationFinder` — the **SELECT face** of the one attention (`AttentionSpinor` NB / sparse), as a
     //! native token primitive: exact high-order suffix → continuation retrieval, over a BOUNDED memory.
     //!
-    //! This is the token analog of hashtrinity's LZ `RowFinder` (`codec/lz.rs`), the structure Sanguine
+    //! This is the token analog of wirefold's LZ `RowFinder` (`codec/lz.rs`), the structure Sanguine
     //! `FinderRecall.lean` proves: `R` rows × `G` FIFO lanes, hash-routed, so the retention window is the
     //! CAPACITY `R·G` (`finder_recall_is_the_capacity` — a fresh anchor survives every window `< R·G` under
     //! balance; nothing older than its row's `G` newest survives). Flat memory: the finder never grows past
@@ -2208,7 +2209,8 @@ pub mod finder {
             // occupancy-as-dedup on a coordinate table: a `usize` position is its own address, so
             // `Regen` stores no key. `insert_with` returns nothing, so the "was it new" test is the
             // `get` before it — one probe either way, minus SipHash and minus the key array.
-            let mut seen: hashtrinity::CoordMap<usize, ()> = hashtrinity::CoordMap::coordinate();
+            let mut seen: apeiron::map::hashtrinity::CoordMap<usize, ()> =
+                apeiron::map::hashtrinity::CoordMap::coordinate();
             hits.retain(|&(_, p, _)| {
                 if seen.get(&p).is_some() {
                     false
@@ -2763,7 +2765,7 @@ pub mod kn {
 
     /// Pack ≤`lossless` symbols into a u64, oldest highest (so dropping the oldest = masking the high
     /// field → the order-(o−1) continuation context). Above the ceiling it is a rolling FNV hash of the
-    /// whole window — the same key the hashtrinity Table is built to carry, so the context reaches as
+    /// whole window — the same key the apeiron Table is built to carry, so the context reaches as
     /// far as you want. `bits` is the per-symbol width (8 for bytes, 16 for tokens), `lossless` the
     /// number of symbols that fit a u64 exactly.
     #[inline]
@@ -3222,9 +3224,9 @@ pub mod semantic {
         /// `Substrate/Algebra/Web/Web.lean`: a web is TWO maps — `node : HMap ι σ` (the states) and
         /// `adj : HMap ι (List ι)` (the graph, `HashTrinity`'s 4th face, `merge_loop`/`++`). `b` above is
         /// the node map. This is the other one, keyed by binding INDEX, holding `(neighbour, weight)` with
-        /// the weights row-normalised. `hashtrinity::Table<K, Vec<T>>` IS that face — `Face::Link`,
+        /// the weights row-normalised. `apeiron::map::hashtrinity::Table<K, Vec<T>>` IS that face — `Face::Link`,
         /// `link`/`push`/`neighbors` — so no new structure is introduced, only the one that was missing.
-        adj: hashtrinity::Table<u32, Vec<(u32, f32)>>,
+        adj: apeiron::map::hashtrinity::Table<u32, Vec<(u32, f32)>>,
         /// **FRAME B — the CONTEXT population.** Quantised keys with their scales, one per segment
         /// rather than one per position. `b` above is frame A (content). These are the two axes
         /// `readPlus`/`readMinus` pair against, and `readout_gram_nondegenerate` is why the read has to
@@ -3239,10 +3241,10 @@ pub mod semantic {
         /// `‖idf(sketch)‖` per sketch — the cosine denominator, built by [`SemStore::fit_lex`].
         sk_norm: Vec<f32>,
         /// gram → document frequency over SKETCHES (the count face).
-        sk_df: hashtrinity::Table<u32, i64>,
+        sk_df: apeiron::map::hashtrinity::Table<u32, i64>,
         /// gram → the sketches holding it (the link face). The read walks these postings, so its cost is
         /// `Σ_g df(g)` and not `#bindings · #grams`.
-        sk_post: hashtrinity::Table<u32, Vec<u32>>,
+        sk_post: apeiron::map::hashtrinity::Table<u32, Vec<u32>>,
         /// binding → sketch id, `u32::MAX` = none ⇒ that binding scores 0 on the lexical bearing.
         lex: Vec<u32>,
         /// **THE CONTEXT HORIZON — frame-B nodes at or past this id read ZERO.**
@@ -3279,12 +3281,12 @@ pub mod semantic {
                 defl: Vec::new(),
                 defl_p: Vec::new(),
                 nd: 0,
-                adj: hashtrinity::Table::new(),
+                adj: apeiron::map::hashtrinity::Table::new(),
                 ctxs: Vec::new(),
                 sk: Vec::new(),
                 sk_norm: Vec::new(),
-                sk_df: hashtrinity::Table::new(),
-                sk_post: hashtrinity::Table::new(),
+                sk_df: apeiron::map::hashtrinity::Table::new(),
+                sk_post: apeiron::map::hashtrinity::Table::new(),
                 lex: Vec::new(),
                 ctx_horizon: None,
                 route: Route::Dot,
@@ -3512,7 +3514,7 @@ pub mod semantic {
             self.defl_p.clear();
             // the adjacency is indexed by binding index over the whole key set, so a new node invalidates
             // it too — an edge list one node short would silently drop the newest binding from every sweep.
-            self.adj = hashtrinity::Table::new();
+            self.adj = apeiron::map::hashtrinity::Table::new();
         }
 
         /// **The HUBNESS statistic** — `SpectralEmbed::fit_hub`'s CSLS (Conneau et al. 2017,
@@ -3534,8 +3536,8 @@ pub mod semantic {
             };
             let refs: Vec<usize> = (0..n).step_by(step).collect();
             let mut hub = vec![0.0f64; n];
-            let hp = hashtrinity::par::SendPtr(hub.as_mut_ptr());
-            let pool = hashtrinity::par::Pool::global();
+            let hp = apeiron::map::hashtrinity::par::SendPtr(hub.as_mut_ptr());
+            let pool = apeiron::map::hashtrinity::par::Pool::global();
             let nt = pool.width().min(n.div_ceil(8)).max(1);
             pool.dispatch(nt, |t| {
                 let mut top: Vec<f64> = Vec::with_capacity(refs.len());
@@ -3732,7 +3734,7 @@ pub mod semantic {
         /// right cost for measuring whether edge-reading changes the answer; an LSH/ball build is the
         /// replacement if it does.
         pub fn fit_edges(&mut self) {
-            self.adj = hashtrinity::Table::new();
+            self.adj = apeiron::map::hashtrinity::Table::new();
             let n = self.b.len();
             if n < 2 {
                 return;
@@ -3903,7 +3905,7 @@ pub mod semantic {
         }
 
         pub fn fit_edges_mutual(&mut self, d: usize) {
-            self.adj = hashtrinity::Table::new();
+            self.adj = apeiron::map::hashtrinity::Table::new();
             let n = self.b.len();
             if n < 2 || d == 0 {
                 return;
@@ -4188,9 +4190,9 @@ pub mod semantic {
             } else {
                 Vec::new()
             };
-            let pool = hashtrinity::par::Pool::global();
+            let pool = apeiron::map::hashtrinity::par::Pool::global();
             let nt = pool.width().min(self.b.len().div_ceil(64)).max(1);
-            let op = hashtrinity::par::SendPtr(out.as_mut_ptr());
+            let op = apeiron::map::hashtrinity::par::SendPtr(out.as_mut_ptr());
             pool.dispatch(nt, |t| {
                 let mut i = t;
                 while i < self.b.len() {
@@ -4291,10 +4293,10 @@ pub mod semantic {
                         .sqrt()
                 })
                 .collect();
-            let pool = hashtrinity::par::Pool::global();
+            let pool = apeiron::map::hashtrinity::par::Pool::global();
             let nt = pool.width().min(self.b.len().div_ceil(64)).max(1);
-            let op = hashtrinity::par::SendPtr(out.as_mut_ptr());
-            let pp = hashtrinity::par::SendPtr(pos.as_mut_ptr());
+            let op = apeiron::map::hashtrinity::par::SendPtr(out.as_mut_ptr());
+            let pp = apeiron::map::hashtrinity::par::SendPtr(pos.as_mut_ptr());
             pool.dispatch(nt, |t| {
                 let mut i = t;
                 while i < self.b.len() {
@@ -4338,8 +4340,8 @@ pub mod semantic {
             // the idf, the norms and the postings are all over the whole sketch SET, so a new sketch
             // invalidates them rather than silently leaving one document out of every denominator.
             self.sk_norm.clear();
-            self.sk_df = hashtrinity::Table::new();
-            self.sk_post = hashtrinity::Table::new();
+            self.sk_df = apeiron::map::hashtrinity::Table::new();
+            self.sk_post = apeiron::map::hashtrinity::Table::new();
             (self.sk.len() - 1) as u32
         }
 
@@ -4352,8 +4354,8 @@ pub mod semantic {
         /// One pass over the sketches, `O(Σ|sketch|)`. Until it runs, [`Self::lex_scores`] returns all
         /// zeros and the bearing abstains, which is the null control for everything below.
         pub fn fit_lex(&mut self) {
-            self.sk_df = hashtrinity::Table::new();
-            self.sk_post = hashtrinity::Table::new();
+            self.sk_df = apeiron::map::hashtrinity::Table::new();
+            self.sk_post = apeiron::map::hashtrinity::Table::new();
             self.sk_norm = vec![0.0f32; self.sk.len()];
             if self.sk.is_empty() {
                 return;
@@ -5449,7 +5451,7 @@ pub mod semantic {
 pub mod market {
     //! marketfold — systematic trading primitives as one fold.
     //!
-    //! The trading stack, each layer an `x = B/U` fold standing on `hashtrinity` — no pandas, no
+    //! The trading stack, each layer an `x = B/U` fold standing on `apeiron` — no pandas, no
     //! TA-lib, no SGD:
     //!
     //! ```text

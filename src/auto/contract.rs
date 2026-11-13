@@ -171,7 +171,7 @@ pub fn differential_replay_thresholded(
 /// the recorded DATA's shape, not just the model's replay behavior.
 #[must_use]
 pub fn regex_scope_check(witnesses: &[Witness], class: usize, pattern: &str) -> Verdict {
-    let re = match hashtrinity::tregex::Regex::new(pattern) {
+    let re = match apeiron::map::hashtrinity::tregex::Regex::new(pattern) {
         Ok(r) => r,
         Err(e) => {
             return Verdict::Inconclusive {

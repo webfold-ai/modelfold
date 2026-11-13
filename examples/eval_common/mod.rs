@@ -9,7 +9,7 @@
 
 #![allow(dead_code)]
 
-use hashtrinity::crypto::{to_hex, Sha256};
+use apeiron::map::hashtrinity::crypto::{to_hex, Sha256};
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom, Write};
 
@@ -384,7 +384,7 @@ mod tests {
         let path = tmp("digest.bin");
         std::fs::write(&path, &data).unwrap();
         let d = file_digests(&path, (0, 1000), (299_000, 300_000)).unwrap();
-        let h = |b: &[u8]| to_hex(&hashtrinity::crypto::sha256(b));
+        let h = |b: &[u8]| to_hex(&apeiron::map::hashtrinity::crypto::sha256(b));
         assert_eq!(d.file, h(&data));
         assert_eq!(d.train, h(&data[..1000]));
         assert_eq!(d.eval, h(&data[299_000..]));

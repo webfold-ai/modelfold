@@ -1,7 +1,7 @@
 # Contributing to `modelfold`
 
 `modelfold` is the Ptyktos Rust ML substrate: closed-form training
-primitives (the fold), hashtrinity codec, AutoUnit distillation,
+primitives (the fold), wirefold codec, AutoUnit distillation,
 spectral/auto/sparse_fft/cast / simt_nn submodules. Licensed
 under [Apache-2.0](./LICENSE).
 

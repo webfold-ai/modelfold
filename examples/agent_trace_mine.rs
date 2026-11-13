@@ -16,7 +16,7 @@
 //!   cargo run --release -p modelfold --example agent_trace_mine
 //! ```
 
-use hashtrinity::Table;
+use apeiron::map::hashtrinity::Table;
 use modelfold::auto::trace::CensusFold;
 use modelfold::auto::transcript::{census_session, default_roots, session_files, SessionStats};
 use std::time::Instant;

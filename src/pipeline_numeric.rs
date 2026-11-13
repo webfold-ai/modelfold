@@ -58,8 +58,8 @@ use crate::boost::{
 use crate::foldtrain::{CpuBackend, FoldTrainer, LinearHead};
 use crate::runtime::registry::{FaceConfig, ModelRegistry, RegistryConfig};
 use crate::runtime::stats::{repeated_holdout, RepeatedHoldout};
-use hashtrinity::codec::syntax::{parse_surface, Surface};
-use hashtrinity::Term;
+use wirefold::codec::syntax::{parse_surface, Surface};
+use wirefold::Term;
 
 const BOOST_N_BINS: u32 = 16;
 const BOOST_MAX_DEPTH: u32 = 4;
@@ -72,7 +72,7 @@ const RIDGE_LAMBDA: f64 = 1.0;
 const REPEATED_HOLDOUT_TRIALS: usize = 5;
 const SELECT_HOLDOUT_FRAC: f64 = 0.25;
 
-/// One named numeric feature — a named struct, not a `(String, f64)` tuple: `hashtrinity`'s
+/// One named numeric feature — a named struct, not a `(String, f64)` tuple: `apeiron`'s
 /// `Term` derive has no precedent anywhere in this crate for tuples nested in a `Vec`, and
 /// `crate::pipeline::TextClassPair` already established named-struct-only for exactly this
 /// reason.

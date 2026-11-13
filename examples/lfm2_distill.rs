@@ -22,7 +22,7 @@
 //!   <model_dir> <train_text> <eval_text> [order] [top_k]
 //! ```
 
-use hashtrinity::Table;
+use apeiron::map::hashtrinity::Table;
 use modelfold::arch::lfm2::core::{Lfm2, VOCAB};
 use modelfold::arch::token_countlm::TokenCountLM;
 use modelfold::data::safetensors::Checkpoint;

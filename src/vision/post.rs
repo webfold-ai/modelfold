@@ -1,6 +1,6 @@
 //! Deterministic score ordering and non-max suppression.
 
-use hashtrinity::{Dense, Monoid, Table};
+use apeiron::map::hashtrinity::{Dense, Monoid, Table};
 
 use super::geometry::Rect;
 

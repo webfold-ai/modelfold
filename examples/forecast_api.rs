@@ -10,11 +10,11 @@
 //!
 //!   cargo run -p castfold --release --example forecast_api -- <ontology.json> <csv> [--port 8080]
 
-use hashtrinity::codec::syntax::Surface;
 use modelfold::cast::harness::*;
 use modelfold::cast::series::Window;
 use std::io::{BufRead, BufReader, Write};
 use std::net::{TcpListener, TcpStream};
+use wirefold::codec::syntax::Surface;
 
 struct Service {
     task: Task,

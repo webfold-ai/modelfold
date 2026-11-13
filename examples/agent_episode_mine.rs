@@ -18,7 +18,7 @@
 //!   cargo run --release -p modelfold --example agent_episode_mine
 //! ```
 
-use hashtrinity::Table;
+use apeiron::map::hashtrinity::Table;
 use modelfold::auto::episode::{episodes_of_session, Episode};
 use modelfold::auto::transcript::{default_roots, session_files};
 use std::io::Write;

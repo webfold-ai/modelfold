@@ -1,6 +1,6 @@
 # modelfold
 
-The ML primitives of `x = B/U` — **emit**, **carrier**, **the fold** — extracted from the fold monorepo as their own crate. Ptyktos substrate; serves on hashtrinity.
+The ML primitives of `x = B/U` — **emit**, **carrier**, **the fold** — extracted from the fold monorepo as their own crate. Ptyktos substrate; serves on apeiron and wirefold.
 
 ## What it is
 
@@ -10,7 +10,7 @@ The reusable substrate a serving application (the Ptyktos `servefold`) composes.
 - **carrier** — `gptq`, `seal`. Weights as the Float3 chart: integer codes plus a scale, the one float-op the final round. GPTQ-style quantization that reads back as the same chart, no rescaling on the serving path.
 - **the fold** — `foldtrain`, `ridgefold`, `foldnet`, `finetune`, `countlm`. Training as the order-free monoid accumulate: a closed-form ridge solve over the Gram, no SGD, exactly `unfold`-able (order-free, shard-mergeable, exact unlearning). `CountLM` is the language model whose entire state *is* a Table — trains by the count/accumulate merge, reads back via Kneser–Ney.
 
-It stands on the Ptyktos substrate because the lift is fixed (no gradient-trained primary encoder — see `fold/ml-architecture-standard.md` FACE-2) and the training is one fold, not epochs. `countlm` ships the `(B, U)` suffix-filtration ledger over a `hashtrinity::FreqMap`; `tokenlm` and `token_countlm` carry the same shape over BPE token streams. The spectral lane (`speclane::SpectralLane`) folds the co-occurrence coupling into its top eigenmodes for position-aware embedding, the closed-form cousin of the trained attention matrix.
+It stands on the Ptyktos substrate because the lift is fixed (no gradient-trained primary encoder — see `fold/ml-architecture-standard.md` FACE-2) and the training is one fold, not epochs. `countlm` ships the `(B, U)` suffix-filtration ledger over a `apeiron::map::apeiron::FreqMap`; `tokenlm` and `token_countlm` carry the same shape over BPE token streams. The spectral lane (`speclane::SpectralLane`) folds the co-occurrence coupling into its top eigenmodes for position-aware embedding, the closed-form cousin of the trained attention matrix.
 
 ## Surfaces
 

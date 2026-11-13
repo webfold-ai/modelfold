@@ -18,7 +18,7 @@
 //!
 //!   cargo run --release -p modelfold --example ridge_filtration -- [d=384] [tau=0.35]
 
-use hashtrinity::Table;
+use apeiron::map::hashtrinity::Table;
 use modelfold::CountLM;
 
 const SCALES: &[usize] = &[1, 2, 3, 4, 5, 6, 8, 16];

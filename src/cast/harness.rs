@@ -21,9 +21,9 @@ use crate::cast::model::{CastFold, CastReader, Sampling};
 use crate::cast::quantize::Quantizer;
 use crate::cast::series::Window;
 use crate::cast::Coding;
-use hashtrinity::codec::syntax::{parse_surface, Atom, Surface, SyntaxTerm};
-use hashtrinity::seed::Gen;
+use apeiron::map::hashtrinity::seed::Gen;
 use std::io::BufRead;
+use wirefold::codec::syntax::{parse_surface, Atom, Surface, SyntaxTerm};
 
 pub const CLIP: f64 = 5.0;
 

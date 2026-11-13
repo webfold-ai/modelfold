@@ -22,10 +22,10 @@
 //!
 //!   cargo run --release --example omnidoc_ocr -- <omnidocbench_dir> [--train-pages 40] [--test-pages 10]
 
-use hashtrinity::codec::syntax::{Atom, SyntaxTerm};
-use hashtrinity::codec::{parse_surface, Surface};
 use modelfold::{CountLM, TokenCountLM};
 use std::time::Instant;
+use wirefold::codec::syntax::{Atom, SyntaxTerm};
+use wirefold::codec::{parse_surface, Surface};
 
 // ── JSON tree walking (same small helpers as omnidoc_load.rs; parse_surface does the real work) ──
 fn field<'a>(t: &'a SyntaxTerm, k: &str) -> Option<&'a SyntaxTerm> {
@@ -120,7 +120,7 @@ fn segment_uniform(width: usize, n_chars: usize) -> Vec<(usize, usize)> {
 /// insertion and letting test-time novel shapes grow the table further was exactly that bug.
 fn dense_visual_id(
     token: u32,
-    vocab: &mut hashtrinity::Table<u32, u32>,
+    vocab: &mut apeiron::map::hashtrinity::Table<u32, u32>,
     cap: u32,
     oov_hits: &mut usize,
 ) -> u32 {
@@ -281,7 +281,8 @@ fn run(
     train: &[Line],
     test: &[Line],
 ) -> (f64, f64, usize, usize, usize, usize) {
-    let mut visual_vocab: hashtrinity::Table<u32, u32> = hashtrinity::Table::new();
+    let mut visual_vocab: apeiron::map::hashtrinity::Table<u32, u32> =
+        apeiron::map::hashtrinity::Table::new();
     // This pipeline's own visual-id budget (256 reserved for byte values; the rest for visual
     // shapes, saturating not aliasing at the cap — see `dense_visual_id`). Not TOK_BITS itself,
     // which is now 18 (262144 slots); this cap predates that and was never raised, no need to.

@@ -1,20 +1,20 @@
 //! Hashtrinity accumulate micro-bench at the LTSF-count-fold's hot scale (2-3M keys, sparse).
 //!
-//! Times `hashtrinity::Table::accumulate` on 100k, 1M, and 3M unique keys with realistic sparse
+//! Times `apeiron::map::hashtrinity::Table::accumulate` on 100k, 1M, and 3M unique keys with realistic sparse
 //! data (keys drawn from a larger space, growing from empty). Measures ops/sec at each scale.
 //! Compares against `std::collections::HashMap` doing the same accumulation as a baseline.
 //!
 //! **Important caveat:** the count fold's hot path also builds a `Vec<u32>` context per row
 //! (`build_ctx`) and runs a `for s in 0..slots` loop, so a hashtable-only bench is the best case
-//! for hashtrinity throughput — the real fold mixes context-build cost with table ops. The bench
+//! for apeiron throughput — the real fold mixes context-build cost with table ops. The bench
 //! exists to locate the hashtable-only cost; the fold-level bench is `fold_throughput.rs`.
 
-use hashtrinity::Table;
+use apeiron::map::hashtrinity::Table;
 use std::collections::HashMap;
 use std::time::Instant;
 
 fn main() {
-    println!("# hashtrinity::Table::accumulate micro-bench");
+    println!("# apeiron::map::hashtrinity::Table::accumulate micro-bench");
     println!("# keys drawn from a 100M keyspace; growing from empty (no capacity hint)");
     println!("# median of 3 timed runs after 1 untimed warmup\n");
 
@@ -29,7 +29,7 @@ fn main() {
             .collect();
         let acc_per_key: Vec<u32> = (0..n as u64).map(|i| ((i % 7) + 1) as u32).collect();
 
-        // hashtrinity::Table::accumulate
+        // apeiron::map::hashtrinity::Table::accumulate
         let mut t_table = Vec::new();
         for _trial in 0..4 {
             let t0 = Instant::now();

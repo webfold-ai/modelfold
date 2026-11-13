@@ -67,8 +67,8 @@
 
 use std::time::Instant;
 
-use hashtrinity::dense::Dense;
-use hashtrinity::{Monoid, Table};
+use apeiron::map::hashtrinity::dense::Dense;
+use apeiron::map::hashtrinity::{Monoid, Table};
 use rayon::prelude::*;
 
 use modelfold::foldtrain::FoldTrainer;

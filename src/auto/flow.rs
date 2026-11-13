@@ -37,7 +37,7 @@
 // [lints.rust]). Scoped to the module rather than silenced crate-wide; document new public items.
 #![allow(missing_docs)]
 
-use hashtrinity::Table;
+use apeiron::map::hashtrinity::Table;
 
 /// The `n` in n-gram, as a conditioning depth.
 pub const MAX_ORDER: usize = 2;

@@ -68,7 +68,7 @@ pub(crate) use moments as moments_pub;
 /// Ceiling on the pre-sized table. The keyspace *bound* can far exceed what a dataset actually
 /// populates, so the hint is capped and the table grows past it only if the data really is that rich.
 const CAP_HINT: usize = 1_500_000;
-use hashtrinity::{CoordMap, Monoid};
+use apeiron::map::hashtrinity::{CoordMap, Monoid};
 
 /// A `(Σ value, Σ value², count)` accumulator — the commutative monoid the whole model is built
 /// out of. The `sum_sq` field enables variance estimation and probabilistic (CRPS) forecasts

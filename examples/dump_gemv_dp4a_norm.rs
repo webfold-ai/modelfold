@@ -1,6 +1,6 @@
 //! Throwaway: dump the emitted SPIR-V of `gemv_dp4a_norm_bytes` for `spirv-dis` (see the notes below).
 // Throwaway: dump real emitted SPIR-V bytes for gemv_dp4a_norm_bytes (Q8 chart, DP4A path)
-// to a .spv file for spirv-dis, matching hashtrinity's own kernel-bytes-producing API
+// to a .spv file for spirv-dis, matching apeiron's own kernel-bytes-producing API
 // (src/simt_nn.rs). Not part of the crate — for real-instruction-frequency measurement.
 fn main() {
     let bytes = modelfold::simt_nn::gemv_dp4a_norm_bytes(

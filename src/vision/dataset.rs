@@ -1,11 +1,11 @@
 //! Exact-ID sample catalog and deterministic vision-curation queries.
 //!
-//! The catalog uses [`hashtrinity::Table`] rather than an ordered index. ID
+//! The catalog uses [`apeiron::map::hashtrinity::Table`] rather than an ordered index. ID
 //! lookup and membership are expected `O(1)` and use the table's exact stored-key
 //! comparison. Views resolve an explicit ID list in its given order. Curation
 //! queries scan the catalog and then sort their results; they are not `O(1)`.
 
-use hashtrinity::Table;
+use apeiron::map::hashtrinity::Table;
 
 use super::metric::match_detections;
 use super::observation::{Geometry, Observation};
@@ -97,7 +97,7 @@ pub struct LowConfidenceSample {
     pub minimum_score: f32,
 }
 
-/// Exact-ID dataset catalog backed by `hashtrinity`.
+/// Exact-ID dataset catalog backed by `apeiron`.
 #[derive(Clone, Debug, Default)]
 pub struct DatasetCatalog {
     samples: Table<String, Sample>,

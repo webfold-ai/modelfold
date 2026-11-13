@@ -28,7 +28,7 @@
 // Exploratory program: constants, helper fns and record fields kept from earlier variants of the experiment are not all exercised. Scoped to this file, not crate-wide.
 #![allow(dead_code)]
 
-use hashtrinity::CoordMap;
+use apeiron::map::hashtrinity::CoordMap;
 use modelfold::TokenCountLM;
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};

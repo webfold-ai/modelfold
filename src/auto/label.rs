@@ -44,7 +44,7 @@
 #![allow(missing_docs)]
 
 use crate::auto::{holdout_cut, AutoUnit, Decision, DistillConfig, DistillError, Witness};
-use hashtrinity::Table;
+use apeiron::map::hashtrinity::Table;
 
 /// One named class and the seed texts that witness it.
 #[derive(Clone, Debug)]

@@ -1,5 +1,5 @@
 //! tokenizer — BPE, in-process so the engine is self-contained (no Python at serve time).
-//! `tokenizer.json` is **lifted** through hashtrinity's JSON parser (`parse_surface`), not   CITATION-EXEMPT: HuggingFace `tokenizers` artifact, a data file, not a repo path
+//! `tokenizer.json` is **lifted** through wirefold's JSON parser (`parse_surface`), not   CITATION-EXEMPT: HuggingFace `tokenizers` artifact, a data file, not a repo path
 //! hand-scanned — the anti-parser-diff discipline. Two regimes, both read off the config:
 //!
 //! * **byte-level** (SmolLM `ByteLevel`, Qwen cl100k `Split`): no normalizer, every byte becomes a
@@ -25,9 +25,9 @@
 // [lints.rust]). Scoped to the module rather than silenced crate-wide; document new public items.
 #![allow(missing_docs)]
 
-use hashtrinity::codec::syntax::{Atom, SyntaxTerm};
-use hashtrinity::codec::{parse_surface, Surface};
-use hashtrinity::Table;
+use apeiron::map::hashtrinity::Table;
+use wirefold::codec::syntax::{Atom, SyntaxTerm};
+use wirefold::codec::{parse_surface, Surface};
 
 /// The SentencePiece space marker, U+2581 LOWER ONE EIGHTH BLOCK.
 const SP_SPACE: &str = "\u{2581}";
@@ -345,7 +345,7 @@ fn parse_dec(t: &SyntaxTerm) -> Vec<Dec> {
 
 /// A minimal binary min-heap over packed `(rank << 32) | pos` keys — the BPE merge queue, so a merge
 /// costs a `log n` sift instead of a full rescan. Not the standard library's priority queue: the
-/// trinity rule keeps std containers out of the fold libs and `hashtrinity::Table` has no
+/// trinity rule keeps std containers out of the fold libs and `apeiron::map::hashtrinity::Table` has no
 /// ordered/priority face, so the twenty lines live here. Packing means the queue never touches a
 /// `String`.
 ///
@@ -407,7 +407,7 @@ impl Tokenizer {
         let t = parse_surface(Surface::Json, &raw).expect("parse tokenizer.json");
         let model = field(&t, "model").expect("tokenizer.json: model");
 
-        // The fold on both tables is `insert_with(key, value, hashtrinity::set)`: `f(new, old) = new`,
+        // The fold on both tables is `insert_with(key, value, apeiron::map::hashtrinity::set)`: `f(new, old) = new`,
         // i.e. LAST-WINS, which is what a JSON object and a rank-ordered merge list already mean and
         // exactly what the std map's `insert` did here. Nothing is accumulated, so no other `f`
         // applies — but unlike `insert` the merge is explicit, so an accumulating face is one `f` away.
@@ -419,7 +419,7 @@ impl Tokenizer {
         if let Some(SyntaxTerm::Bu(v)) = field(model, "vocab") {
             for (k, val) in v {
                 if let Some(id) = as_u32(val) {
-                    vocab.insert_with(k.clone(), id, hashtrinity::set);
+                    vocab.insert_with(k.clone(), id, apeiron::map::hashtrinity::set);
                 }
             }
         }
@@ -456,7 +456,7 @@ impl Tokenizer {
                 key.push_str(&a);
                 key.push(RANK_SEP);
                 key.push_str(&b);
-                ranks.insert_with(key, rank as u32, hashtrinity::set);
+                ranks.insert_with(key, rank as u32, apeiron::map::hashtrinity::set);
             }
         }
 
@@ -1217,7 +1217,8 @@ mod tests {
     fn bytes_to_unicode_is_a_bijection_with_space_as_g() {
         let m = bytes_to_unicode();
         // occupancy as the fold: `insert_with(c, (), keep-either)` — the set face of the one mutator.
-        let mut uniq: hashtrinity::Table<char, ()> = hashtrinity::Table::with_capacity(256);
+        let mut uniq: apeiron::map::hashtrinity::Table<char, ()> =
+            apeiron::map::hashtrinity::Table::with_capacity(256);
         for &c in m.iter() {
             uniq.insert_with(c, (), |new, _old| new);
         }
@@ -1416,7 +1417,7 @@ impl Tokenizer {
         );
         let mut vocab: Table<String, u32> = Table::with_capacity(tokens.len());
         for (id, t) in tokens.iter().enumerate() {
-            vocab.insert_with(t.clone(), id as u32, hashtrinity::set);
+            vocab.insert_with(t.clone(), id as u32, apeiron::map::hashtrinity::set);
         }
 
         let mut ranks: Table<String, u32> = Table::with_capacity(merges.len());
@@ -1431,7 +1432,7 @@ impl Tokenizer {
             key.push_str(a);
             key.push(RANK_SEP);
             key.push_str(b);
-            ranks.insert_with(key, rank as u32, hashtrinity::set);
+            ranks.insert_with(key, rank as u32, apeiron::map::hashtrinity::set);
         }
 
         // CONTROL (3) and USER_DEFINED (4) are ggml's marks for pieces matched literally in the raw

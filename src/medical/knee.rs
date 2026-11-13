@@ -26,7 +26,7 @@
 //!
 //! WHAT THIS IS. The lift is [`Moments`] — a commutative monoid over voxel intensity —
 //! accumulated into a [`Dense`] table whose **address is the route**
-//! (`contrast × plane × z-bucket × region`). That is `hashtrinity`'s Count face at the identity
+//! (`contrast × plane × z-bucket × region`). That is `apeiron`'s Count face at the identity
 //! address function: no probe, no coordinate column, `fuse` is elementwise and order-free, so the
 //! whole "training pass" is shard-mergeable and reproducible bit-for-bit regardless of the order
 //! slices are visited in. No gradient anywhere (`SEED-2`); the lift is a fixed type choice, not a
@@ -42,7 +42,7 @@
 //!
 //! Verify: `cargo test -p modelfold medical::knee`
 
-use hashtrinity::{Dense, Monoid};
+use apeiron::map::hashtrinity::{Dense, Monoid};
 
 // ── The ruler ─────────────────────────────────────────────────────────────────────────────────
 
@@ -264,7 +264,7 @@ pub const FEATS_PER_ROUTE: usize = 10;
 /// history — is order-free and bit-reproducible. That is what makes the accumulate shardable
 /// across threads and studies with no merge protocol.
 ///
-/// Deliberately **not** a [`hashtrinity::Group`]: `lo`/`hi` are min/max, which have no
+/// Deliberately **not** a [`apeiron::map::hashtrinity::Group`]: `lo`/`hi` are min/max, which have no
 /// inverse, so an exact `unfuse` is not available and claiming it would be a lie. Drop the
 /// extremes if you need reversibility.
 #[derive(Clone, Copy, Debug, PartialEq)]

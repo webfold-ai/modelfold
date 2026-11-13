@@ -1562,7 +1562,7 @@ pub mod seal {
     //! primitive, three faces). The affine chart `w ≈ d·q + m` is the Being floor `B`; the *lossy*
     //! face drops the residual to that bounded floor (the codes `q`) — an *executable* layout the GPU
     //! reads directly. The *lossless* face keeps the exact residual and entropy-codes it (that is
-    //! [`hashtrinity::codec`], the compressing `.seed` used by [`crate::CountLM::save`]). Same collapse; the
+    //! [`wirefold::codec`], the compressing `.seed` used by [`crate::CountLM::save`]). Same collapse; the
     //! residual-treatment knob picks quantize-to-run vs compress-to-store.
     //!
     //! ```
@@ -1806,7 +1806,7 @@ pub mod seal {
     // ── the seal's `.seed` — SEED_SPEC §5.1 realized: entropy-code the streams GGUF stores raw ──
     // The seal's fit is `(codes, d, m)` per block plus the aware chart `s`; GGUF's treaty stores the
     // codes raw (bit-packed) for mmap-dequant and pays the full 4.5–5.0 bits/weight. The `.seed` face
-    // keeps the SAME fit losslessly and routes each stream through the seq coder (`hashtrinity::codec::lz`,
+    // keeps the SAME fit losslessly and routes each stream through the seq coder (`wirefold::codec::lz`,
     // the router picks each stream's own generator): the codes stream is peaked (the fit centers mass),
     // the d/m planes are f32-lane-shaped — both below their raw width. This is the "entropy coder on
     // the index/residue stream" SEED_SPEC names as the one addition that turns competitive into ahead;
@@ -1851,7 +1851,7 @@ pub mod seal {
                 sv.iter().flat_map(|v| v.to_le_bytes()).collect()
             });
             for stream in [&codes, &ds, &ms, &sbytes] {
-                let z = hashtrinity::codec::lz::compress(stream);
+                let z = wirefold::codec::lz::compress(stream);
                 out.extend_from_slice(&(z.len() as u64).to_le_bytes());
                 out.extend_from_slice(&z);
             }
@@ -1871,7 +1871,7 @@ pub mod seal {
             for st in &mut streams {
                 let zl = u64::from_le_bytes(bytes[p..p + 8].try_into().unwrap()) as usize;
                 p += 8;
-                *st = hashtrinity::codec::lz::decompress(&bytes[p..p + zl]);
+                *st = wirefold::codec::lz::decompress(&bytes[p..p + zl]);
                 p += zl;
             }
             let [codes, ds, ms, sbytes] = streams;

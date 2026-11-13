@@ -6,13 +6,13 @@
 //! witnesses, GBM trees, and quantile-bin edges, nothing executable, so there is no code path for
 //! it to do anything except be read by [`crate::auto::AutoUnit::decide`], the one fixed evaluator.
 //!
-//! The content hash is real **BLAKE3** (`hashtrinity-crypto`, bit-identical to the reference,
+//! The content hash is real **BLAKE3** (`apeiron-crypto`, bit-identical to the reference,
 //! verified against its own official test vectors) — the SAME primitive already standing behind
 //! `lore-storage`'s own content-addressed object store (`lore/lore-storage/Cargo.toml`: "Native   CITATION-EXEMPT: `lore`, a tree outside `fold`
-//! BLAKE3 ... zero-dep outside hashtrinity ... Replaces the `blake3` crate"). An earlier pass here
-//! used `hashtrinity::Coord::coord()` (a fast, non-cryptographic avalanche mix) — fine for
+//! BLAKE3 ... zero-dep outside apeiron ... Replaces the `blake3` crate"). An earlier pass here
+//! used `apeiron::map::hashtrinity::Coord::coord()` (a fast, non-cryptographic avalanche mix) — fine for
 //! hashmap-slot placement, the wrong tool for an ADVERSARIAL tamper-evidence property; swapped for
-//! the real digest once `hashtrinity-crypto` turned out to already exist, rather than continuing
+//! the real digest once `apeiron-crypto` turned out to already exist, rather than continuing
 //! to name that as an open gap.
 //!
 //! The [`Registry`] is `Song/Table.lean`'s **`set`** merge (`Table.set : V → V → V := fun new _ =>
@@ -33,15 +33,15 @@
 
 use crate::auto::contract::Verdict;
 use crate::auto::{AutoUnit, DistillError};
-use hashtrinity::crypto::to_hex;
-use hashtrinity::Table;
+use apeiron::map::hashtrinity::crypto::to_hex;
+use apeiron::map::hashtrinity::Table;
 
-/// The content hash: real BLAKE3 (32 bytes), hex-encoded — a hex `String` is `hashtrinity::Coord`
+/// The content hash: real BLAKE3 (32 bytes), hex-encoded — a hex `String` is `apeiron::map::hashtrinity::Coord`
 /// (proven, no new impl needed) and is the conventional, human-readable content-hash form (git,
-/// Lore, and this framework's own `hashtrinity-crypto::to_hex` all agree on it).
+/// Lore, and this framework's own `apeiron-crypto::to_hex` all agree on it).
 #[must_use]
 pub fn content_hash(bytes: &[u8]) -> String {
-    to_hex(&hashtrinity::crypto::blake3(bytes))
+    to_hex(&apeiron::map::hashtrinity::crypto::blake3(bytes))
 }
 
 /// Why [`Artifact::seal`] refused to emit — Auto's own rule, no force flag: `Fail` and
@@ -90,7 +90,7 @@ impl Artifact {
     }
 }
 
-/// A content-addressed artifact store — `hashtrinity::Table`'s `put`/`get` (`Song/Table.lean`'s
+/// A content-addressed artifact store — `apeiron::map::hashtrinity::Table`'s `put`/`get` (`Song/Table.lean`'s
 /// `set` merge), keyed by the artifact's own BLAKE3 content hash.
 #[derive(Default)]
 pub struct Registry {
@@ -191,7 +191,7 @@ mod tests {
 
     #[test]
     fn content_hash_is_a_real_blake3_digest() {
-        // hashtrinity-crypto's blake3 is verified bit-identical to the reference in its own test
+        // apeiron-crypto's blake3 is verified bit-identical to the reference in its own test
         // suite; this just checks the wiring here (32 bytes -> 64 hex chars) is honest about it.
         let h = content_hash(b"hello world");
         assert_eq!(

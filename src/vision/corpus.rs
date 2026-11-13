@@ -11,9 +11,10 @@
 // [lints.rust]). Scoped to the module rather than silenced crate-wide; document new public items.
 #![allow(missing_docs)]
 
-use hashtrinity::codec::syntax::{parse_surface, render_surface, AsTerm, Surface};
-use hashtrinity::crypto::{blake3, to_hex};
-use hashtrinity::{Table, Term};
+use apeiron::map::hashtrinity::crypto::{blake3, to_hex};
+use apeiron::map::hashtrinity::Table;
+use wirefold::codec::syntax::{parse_surface, render_surface, AsTerm, Surface};
+use wirefold::Term;
 
 use std::fmt;
 
@@ -524,7 +525,7 @@ pub fn bom_from_log(
     )
 }
 
-/// In-memory, exact-ID corpus catalog backed by `hashtrinity`.
+/// In-memory, exact-ID corpus catalog backed by `apeiron`.
 ///
 /// Stores datasets keyed by stable id. Each dataset holds its head revision and the field schema.
 /// Sample-level detail lives in the DVC store (Lorelake) under dataset-scoped refs; this catalog

@@ -13,7 +13,7 @@
 //!
 //!   cargo run --release --example train_quant
 //!
-//! CPU-only; pure `hashtrinity::{foldtrain, gptq}`.
+//! CPU-only; pure `modelfold::{foldtrain, gptq}`.
 
 use modelfold::foldtrain::{
     fit_logistic, one_hot, CpuBackend, FoldTrainer, GramBackend, LinearHead,

@@ -18,7 +18,7 @@
 //! | tokenizer | learned encoder + BSQ, trained by SGD | [`quantize::Quantizer`] — per-variable two-stage residual **Lloyd codebook** ([`boostfold::quant`]), fit by accumulate-then-divide |
 //! | autoregressive head | decoder-only Transformer, trained by SGD | [`model::CastFold`] — a slot-factorized **count fold** ([`crate::TokenCountLM`]), read by modified Kneser–Ney |
 //!
-//! Nothing here runs a gradient step. Training is [`Table::add`](hashtrinity::Table::add) over the
+//! Nothing here runs a gradient step. Training is [`Table::add`](apeiron::map::hashtrinity::Table::add) over the
 //! suffix filtration, so the model inherits the count fold's three structural properties, none of
 //! which a backpropagated network has: it is **exactly mergeable** across shards (a group over ℤ),
 //! **exactly unfoldable** (a site or a date range can be *removed* bit-for-bit, not fine-tuned

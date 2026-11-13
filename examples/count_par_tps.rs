@@ -1,6 +1,6 @@
 //! `count_par_tps` — what the radix group-by count actually does on real corpus keys.
 //!
-//! `hashtrinity::FreqMap::count_par` is the two-level GROUP BY: partition by home bucket
+//! `apeiron::map::hashtrinity::FreqMap::count_par` is the two-level GROUP BY: partition by home bucket
 //! (`k·PHI` top bits, `RadixDescent.home_balanced`), prefix-sum, scatter into disjoint ranges, then
 //! aggregate each bucket into its own map. Disjoint keys ⇒ **no merge** (`SharedFold.interleave_exact`).
 //!
@@ -13,7 +13,7 @@
 //!
 //!   cargo run --release --example count_par_tps -- <file> [--mb 256] [--order 5] [--chunk-m 64]
 
-use hashtrinity::{CoordMap, FreqMap};
+use apeiron::map::hashtrinity::{CoordMap, FreqMap};
 use modelfold::TokenCountLM;
 use std::fs::File;
 use std::io::Read;

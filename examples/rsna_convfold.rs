@@ -44,7 +44,7 @@
 
 use std::time::Instant;
 
-use hashtrinity::Table;
+use apeiron::map::hashtrinity::Table;
 use rayon::prelude::*;
 
 use modelfold::foldtrain::{dual_ridge_predict, FoldTrainer};

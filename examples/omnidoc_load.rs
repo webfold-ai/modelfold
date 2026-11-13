@@ -1,7 +1,7 @@
 //! `omnidoc_load` — load real OmniDocBench pages: image + ground truth text, in reading order.
 //!
 //! The first honest step toward a real CER number, and everything it needs already existed:
-//! `hashtrinity::codec::parse_surface(Surface::Json, ..)` reads `OmniDocBench.json` (the anti-   CITATION-EXEMPT: the OmniDocBench dataset, a tree outside `fold`
+//! `wirefold::codec::parse_surface(Surface::Json, ..)` reads `OmniDocBench.json` (the anti-   CITATION-EXEMPT: the OmniDocBench dataset, a tree outside `fold`
 //! parser-diff discipline — the JSON tree is lifted, not hand-scanned); `transcode::decode_image`
 //! decodes the page PNGs (magic-byte dispatch, PNG/JPEG/WebP). No new decoder, no new parser.
 //!
@@ -12,8 +12,8 @@
 //!
 //!   cargo run --release --example omnidoc_load -- <omnidocbench_dir> [--n 20]
 
-use hashtrinity::codec::syntax::{Atom, SyntaxTerm};
-use hashtrinity::codec::{parse_surface, Surface};
+use wirefold::codec::syntax::{Atom, SyntaxTerm};
+use wirefold::codec::{parse_surface, Surface};
 
 fn field<'a>(t: &'a SyntaxTerm, k: &str) -> Option<&'a SyntaxTerm> {
     match t {
@@ -74,7 +74,7 @@ fn main() {
     });
     println!("═══ omnidoc_load — real pages, real ground truth ═══\n");
     println!(
-        "parsing {} MB of JSON via hashtrinity's own surface parser...",
+        "parsing {} MB of JSON via wirefold's own surface parser...",
         raw.len() / 1_000_000
     );
     let t = parse_surface(Surface::Json, &raw).expect("parse OmniDocBench.json");
@@ -84,7 +84,7 @@ fn main() {
     let mut pages: Vec<Page> = Vec::with_capacity(n);
     let (mut decode_fail, mut gt_empty) = (0usize, 0usize);
     // Small, fixed-cardinality tallies (~10 domains, ~5 languages) — a linear Vec scan is the right
-    // primitive at this scale, not a hashmap of any kind, std or hashtrinity's.
+    // primitive at this scale, not a hashmap of any kind, std or apeiron's.
     let mut by_domain: Vec<(String, usize)> = Vec::new();
     let mut by_lang: Vec<(String, usize)> = Vec::new();
 

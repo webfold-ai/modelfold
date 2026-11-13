@@ -19,7 +19,7 @@
 //! RESOLVE_SKIP=700 cargo run --release -p modelfold --example agent_resolve_paths
 //! ```
 
-use hashtrinity::Table;
+use apeiron::map::hashtrinity::Table;
 use modelfold::auto::resolve::Resolver;
 use modelfold::auto::transcript::{
     default_roots, read_session, session_files, Event, UNMATCHED_TOOL,

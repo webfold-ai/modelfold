@@ -20,7 +20,7 @@ pub mod bpe {
     //! bits/char a bigram model over the tokens achieves. Char-level (not byte-level) so fertility is directly
     //! chars/token and the UTF-8 byte tax is reported separately (it is the encoding layer, not the linguistic).
     //!
-    //! **Every keyed accumulator here is a `hashtrinity` fold.** An adjacent pair `(a,b)` packs into one
+    //! **Every keyed accumulator here is a `apeiron` fold.** An adjacent pair `(a,b)` packs into one
     //! `u64` coordinate ([`pk`], injective on `u32×u32`), so the pair counts, the pair→word inverted index
     //! and the encode-time merge ranks are all `CoordMap` — the key regenerates from the slot and is never
     //! stored, and the read is an exact coordinate compare instead of `SipHash13` over 8 bytes. Gated and
@@ -46,10 +46,10 @@ pub mod bpe {
     // addressed by key, and it deliberately holds STALE duplicates that the lazy recompute-at-pop discards.
     // A `Table` is a key→value fold with no order; forcing this into one would mean re-scoring every pair
     // every merge (O(pairs) instead of O(edges·log)). The keyed halves of this file — the pair counts, the
-    // inverted index, the merge ranks, the char ids, the per-merge dedup — ARE folds, and are `hashtrinity`.
+    // inverted index, the merge ranks, the char ids, the per-merge dedup — ARE folds, and are `apeiron`.
     use std::collections::BinaryHeap; // LOOP-EXEMPT: the merge priority queue — ordered, not keyed (above)
 
-    use hashtrinity::{Coord, CoordMap, Table};
+    use apeiron::map::hashtrinity::{Coord, CoordMap, Table};
 
     /// **The pair coordinate.** An adjacent symbol pair `(a, b)` packs into one `u64` as `(a << 32) | b` —
     /// INJECTIVE by construction on `u32 × u32`, so the pair *is* its own 64-bit address. That makes every
@@ -68,7 +68,7 @@ pub mod bpe {
     }
 
     /// A pretokenized word, used as a table key. A `Vec<u32>` is neither an integer nor a byte slice, so it
-    /// has no `Coord`; the sequence gets the SAME fold `hashtrinity` uses for tuples — `c ← c·PHI ⊕ xᵢ`
+    /// has no `Coord`; the sequence gets the SAME fold `apeiron` uses for tuples — `c ← c·PHI ⊕ xᵢ`
     /// (`impl Coord for (A,B,C)`) — extended from a fixed arity to a sequence. The fold has no inverse, so
     /// keys are STORED (`Table`, not `CoordMap`) and every read is `get_exact`, which compares the stored
     /// key; the one write path additionally asserts that no two distinct words share a coordinate.
@@ -78,9 +78,9 @@ pub mod bpe {
     impl Coord for WordKey {
         #[inline]
         fn coord(&self) -> u64 {
-            self.0
-                .iter()
-                .fold(0u64, |c, &x| c.wrapping_mul(hashtrinity::PHI) ^ x as u64)
+            self.0.iter().fold(0u64, |c, &x| {
+                c.wrapping_mul(apeiron::map::hashtrinity::PHI) ^ x as u64
+            })
         }
     }
 
@@ -490,7 +490,7 @@ pub mod ctc {
     //! **Vendored** from `peregrine-unsloth/platonic/src/ctc.rs` (itself ported dep-free from   CITATION-EXEMPT: `peregrine-unsloth`, a tree outside `fold`
     //! `vocalize-rs::ctc`), unchanged but for these docs: it has no dependencies, and `platonic` lives
     //! outside this workspace, so copying the small self-contained module is the same call already made
-    //! for `Song/Foundation.lean` in `hashtrinity/proof`. One CTC, shared.
+    //! for `Song/Foundation.lean` in `apeiron/proof`. One CTC, shared.
     //!
     //! What this is *for* here: a count model has no gradient, so [`ctc_loss`]'s `grad_logits` is not
     //! the point — [`ctc_targets`] is. It returns the per-frame occupancy `γ̂[t][k] = P(label k at frame

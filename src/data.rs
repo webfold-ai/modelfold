@@ -937,19 +937,19 @@ pub mod tabular {
 }
 
 pub mod safetensors {
-    //! Dependency-free safetensors checkpoint reads over exact `hashtrinity::Table` indexes.
+    //! Dependency-free safetensors checkpoint reads over exact `apeiron::map::hashtrinity::Table` indexes.
     //!
     //! Headers are retained, but tensor payloads are read directly from their file ranges. Thus opening
     //! a sharded checkpoint uses `O(number of tensors)` metadata memory and each read uses only the
     //! returned tensor's memory; no shard is resident.
 
-    use hashtrinity::codec::syntax::{Atom, SyntaxTerm};
-    use hashtrinity::codec::{parse_surface, Surface};
-    use hashtrinity::Table;
+    use apeiron::map::hashtrinity::Table;
     use std::fmt;
     use std::fs::File;
     use std::io::{Read, Seek, SeekFrom};
     use std::path::{Path, PathBuf};
+    use wirefold::codec::syntax::{Atom, SyntaxTerm};
+    use wirefold::codec::{parse_surface, Surface};
 
     /// A supported safetensors scalar representation.
     #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -1072,7 +1072,11 @@ pub mod safetensors {
                 if shard_headers.get_exact(shard).is_none() {
                     let shard_path = path.join(shard);
                     let header = parse_file(&shard_path)?;
-                    shard_headers.insert_with(shard.clone(), header, hashtrinity::set);
+                    shard_headers.insert_with(
+                        shard.clone(),
+                        header,
+                        apeiron::map::hashtrinity::set,
+                    );
                 }
             }
             let mut tensors = Table::with_capacity(weight_map.len());
@@ -1088,7 +1092,7 @@ pub mod safetensors {
                         name: name.clone(),
                         shard: shard.clone(),
                     })?;
-                tensors.insert_with(name.clone(), info, hashtrinity::set);
+                tensors.insert_with(name.clone(), info, apeiron::map::hashtrinity::set);
             }
             Ok(Self { tensors })
         }
@@ -1252,7 +1256,7 @@ pub mod safetensors {
                     offset: absolute,
                     byte_len: expected,
                 },
-                hashtrinity::set,
+                apeiron::map::hashtrinity::set,
             );
         }
         Ok(tensors)
@@ -1891,7 +1895,7 @@ pub mod needle {
         /// The first `n_sink` (position, k, v) triples ever seen — never evicted.
         sink: Vec<(usize, Vec<f32>, Vec<f32>)>,
         /// The most recent up to `window` (position, k, v) triples — a ring: oldest evicted first.
-        // LOOP-EXEMPT: FIFO eviction order, not a keyed lookup — hashtrinity's four faces don't cover
+        // LOOP-EXEMPT: FIFO eviction order, not a keyed lookup — apeiron's four faces don't cover
         // ordered-queue semantics (same exception `chunkfold`/`webfold` already use for this pattern).
         ring: std::collections::VecDeque<(usize, Vec<f32>, Vec<f32>)>,
     }
@@ -2572,7 +2576,7 @@ pub mod dna {
     //! (gene, codon-position); the k-mer LM is the register fold keyed by context.
 
     use crate::runtime::kn::{kn_discounts, kn_refine, KnPosterior};
-    use hashtrinity::CoordMap;
+    use apeiron::map::hashtrinity::CoordMap;
 
     /// Encode one nucleotide to 2 bits. Unknown letters (N, gaps) return `None`.
     #[inline]

@@ -40,7 +40,7 @@
 // [lints.rust]). Scoped to the module rather than silenced crate-wide; document new public items.
 #![allow(missing_docs)]
 
-use hashtrinity::Table;
+use apeiron::map::hashtrinity::Table;
 
 /// How a target path was reached from context. Ordered cheapest-first, which is also
 /// most-certain-first.
@@ -328,7 +328,7 @@ pub fn paths_in(text: &str) -> Vec<String> {
 /// cross-product to make queries cheap, then capped the inputs to make the precompute cheap. All
 /// three were compensating for the same mistake: using a vector where the question is membership.
 ///
-/// `hashtrinity`'s faces answer it directly — `mark`/`has` for the relative and base sets — and
+/// `apeiron`'s faces answer it directly — `mark`/`has` for the relative and base sets — and
 /// once membership is O(1) the cross-product is unnecessary. A target path is decomposed into its
 /// own `(prefix, suffix)` splits and each is looked up: at most one hash probe per path component,
 /// no precompute, no caps, and nothing to tune.

@@ -22,10 +22,10 @@
 //!
 //!   cargo run --release --example omnidoc_jepa -- <omnidocbench_dir> [--train-pages 40] [--test-pages 10]
 
-use hashtrinity::codec::syntax::{Atom, SyntaxTerm};
-use hashtrinity::codec::{parse_surface, Surface};
 use modelfold::{FoldJepa, RandomLayer};
 use std::time::Instant;
+use wirefold::codec::syntax::{Atom, SyntaxTerm};
+use wirefold::codec::{parse_surface, Surface};
 
 // ── JSON tree walking (identical to omnidoc_ocr.rs / omnidoc_load.rs) ──
 fn field<'a>(t: &'a SyntaxTerm, k: &str) -> Option<&'a SyntaxTerm> {

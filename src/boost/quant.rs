@@ -19,7 +19,7 @@
 //! [`crate::best_split`] and the `x=B/U` leaf are reused unchanged — only the accumulate is on ℤ.
 
 use crate::boost::LeafStat;
-use hashtrinity::{Monoid, Regen, Table};
+use apeiron::map::hashtrinity::{Monoid, Regen, Table};
 
 /// A δS=0 Lloyd codebook: `K` data-fit levels, their signed integer codes on the `[-nmax, nmax]`
 /// grid, and the dequant scale (`real ≈ code · scale`). The codebook is the whole freedom; `K`

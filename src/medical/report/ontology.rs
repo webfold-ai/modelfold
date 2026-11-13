@@ -5,7 +5,7 @@
 //! the static tables in `lexicon`/`assertion` are the fallback — the marriage test
 //! cross-checks them and reports exactly which concept disagrees.
 //!
-//! Reads the JSON the way `ont reflect` does — `hashtrinity::codec::syntax::parse_surface`
+//! Reads the JSON the way `ont reflect` does — `wirefold::codec::syntax::parse_surface`
 //! over `Surface::Json` (see `examples/medical_ontology.rs`), exit-0 graceful: `load`
 //! returns `None` on absence or parse failure instead of panicking.
 //!
@@ -20,7 +20,7 @@
 // [lints.rust]). Scoped to the module rather than silenced crate-wide; document new public items.
 #![allow(missing_docs)]
 
-use hashtrinity::codec::syntax::{parse_surface, Atom, Surface, SyntaxTerm};
+use wirefold::codec::syntax::{parse_surface, Atom, Surface, SyntaxTerm};
 
 use super::assertion::Assertion;
 use super::lexicon::TermKind;

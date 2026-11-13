@@ -12,7 +12,7 @@
 //! 2. **Cross-source agreement** ([`content_multiplicity`]) — content independently kept by
 //!    multiple sources is a free, model-free quality signal (the deep-research finding this
 //!    session verified from MixMinMatch, arXiv 2512.18834): count exact-duplicate content hashes
-//!    across sources via [`hashtrinity::FoldExt::count_by`]; multiplicity IS the score, no model.
+//!    across sources via [`apeiron::map::hashtrinity::FoldExt::count_by`]; multiplicity IS the score, no model.
 //! 3. **"Quality classifier" replacement** ([`background_relative_bpb`]) — a document's CountLM
 //!    bits-per-byte delta against a clean-corpus background model is the closed-form analog of
 //!    "filter by perplexity under a reference LM" — the standard technique, done with counts.
@@ -28,7 +28,7 @@
 // [lints.rust]). Scoped to the module rather than silenced crate-wide; document new public items.
 #![allow(missing_docs)]
 
-use hashtrinity::{FoldExt, Table};
+use apeiron::map::hashtrinity::{FoldExt, Table};
 
 use super::guard::{jaccard_distance, Sketch};
 use crate::countlm::Reader;

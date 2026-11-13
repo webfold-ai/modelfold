@@ -25,7 +25,7 @@ fn main() {
     let train = std::fs::read(&train_p).expect("train");
     let held = std::fs::read(&held_p).expect("heldout");
     println!(
-        "train {} B, heldout {} B, order {k} — state = hashtrinity::Table",
+        "train {} B, heldout {} B, order {k} — state = apeiron::map::hashtrinity::Table",
         train.len(),
         held.len()
     );

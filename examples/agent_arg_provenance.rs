@@ -34,7 +34,7 @@
 //! cargo run --release -p modelfold --example agent_arg_provenance
 //! ```
 
-use hashtrinity::Table;
+use apeiron::map::hashtrinity::Table;
 use modelfold::auto::action::{ActionSig, ArgShape, Level};
 use modelfold::auto::transcript::{
     default_roots, read_session, session_files, Event, UNMATCHED_TOOL,

@@ -31,7 +31,7 @@
 
 use std::time::Instant;
 
-use hashtrinity::Table;
+use apeiron::map::hashtrinity::Table;
 use modelfold::foldtrain::FoldTrainer;
 use modelfold::medical::knee::{
     cv_auc, series_composition_features, CvAuc, SeriesMeta, RESERVOIR_WIDTH,

@@ -74,7 +74,7 @@
 //!           min_holdout_accuracy: 0.6
 //! ```
 //!
-//! The `face:` shape is `hashtrinity`'s externally-tagged-enum convention (`{Auto: {..fields}}`,
+//! The `face:` shape is `apeiron`'s externally-tagged-enum convention (`{Auto: {..fields}}`,
 //! capitalized variant name as the nesting key) — the same shape [`crate::runtime::registry::RegistryConfig`]
 //! already uses, not a second convention this module invents.
 //!
@@ -102,11 +102,11 @@ use crate::auto::tune::tune_distill_config;
 use crate::auto::{AutoUnit, DistillConfig};
 use crate::runtime::registry::{FaceConfig, ModelRegistry, RegistryConfig};
 use crate::runtime::stats::{repeated_holdout, RepeatedHoldout};
-use hashtrinity::codec::syntax::{parse_surface, Surface};
-use hashtrinity::Term;
+use wirefold::codec::syntax::{parse_surface, Surface};
+use wirefold::Term;
 
 /// One `(class, text)` pair — the shape [`crate::auto::label::Rubric::from_labelled`] already
-/// takes. A named struct, not a bare tuple: `hashtrinity`'s `Term` derive works over named fields
+/// takes. A named struct, not a bare tuple: `wirefold`'s `Term` derive works over named fields
 /// uniformly across every source below, the same discipline `crate::runtime::registry::FaceConfig` already uses.
 #[derive(Term, Clone, Debug)]
 pub struct TextClassPair {

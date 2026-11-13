@@ -7,7 +7,7 @@
 // the module it is written in. The glob is what keeps those links resolving where they did.
 #[allow(unused_imports)]
 use super::*;
-use hashtrinity::Dense;
+use apeiron::map::hashtrinity::Dense;
 
 /// A per-code histogram, plus the `(sum, count)` control, over a flat coordinate-addressed cell
 /// array. No hashing: every key is an index, so two runs on the same bytes produce the same table
@@ -21,11 +21,11 @@ use hashtrinity::Dense;
 ///
 /// # Which face of the basis this is — [`Dense`], the identity address function
 ///
-/// This is **not** an exception to hashtrinity; it is one of its faces. The crate's own header says
+/// This is **not** an exception to apeiron; it is one of its faces. The crate's own header says
 /// *"the key is its own address when it can be"*, and `[global, deviation, phase, horizon]` is
 /// already linearised to a `usize` before it ever reaches a cell — so the address function here is
-/// the **identity**, hashtrinity's best case, not a case it handles badly. Each column is a
-/// [`hashtrinity::Dense`]: the merge (`+`), the identity an absent cell reads as (`0`), the
+/// the **identity**, apeiron's best case, not a case it handles badly. Each column is a
+/// [`apeiron::map::hashtrinity::Dense`]: the merge (`+`), the identity an absent cell reads as (`0`), the
 /// whole-table monoid merge ([`Dense::fuse`]) and its group inverse ([`Dense::unfuse`]) all come
 /// from the proven implementation. No algebra is written in this file.
 ///
@@ -57,7 +57,7 @@ use hashtrinity::Dense;
 ///   no *regrouping* of summands occurs and a fixed pair of tables merges bit-identically — which
 ///   is not order-freedom over arbitrary fold orders.
 ///
-/// # Why this face and not [`hashtrinity::CoordMap`] — measured, not assumed
+/// # Why this face and not [`apeiron::map::hashtrinity::CoordMap`] — measured, not assumed
 ///
 /// The obvious objection to the flat array is that `[global, deviation, phase, horizon]` is a
 /// cross-product and cross-products are supposed to be mostly empty, so this looks like tens of
@@ -78,7 +78,7 @@ use hashtrinity::Dense;
 /// accumulations, and *that* is the 99.6%. A keyed table would make every one of those 20 M
 /// increments a probe instead of an index and would cost, not save.
 ///
-/// The footprint arithmetic agrees. `hashtrinity::CoordMap` is `coords: Box<[u64]>` plus
+/// The footprint arithmetic agrees. `apeiron::map::hashtrinity::CoordMap` is `coords: Box<[u64]>` plus
 /// `vals: Box<[MaybeUninit<V>]>` — **8 bytes of coordinate per slot on top of the value**, in a
 /// power-of-two array that needs slack. At 90.3% fill, holding `L0`'s 399 K live cells needs
 /// ~1.05 M slots against 442 K dense cells: 2.4× more slots, each 8 bytes heavier. On the
@@ -94,7 +94,7 @@ use hashtrinity::Dense;
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Table {
     /// The `Σy` control column. B/U at the identity address; the f64 additions round, and the
-    /// merge is elementwise so no *regrouping* of summands can occur (see [`hashtrinity::dense`]).
+    /// merge is elementwise so no *regrouping* of summands can occur (see [`apeiron::map::hashtrinity::dense`]).
     pub(crate) sum: Dense<f64>,
     /// The `n` control column — the count face proper, exact.
     pub(crate) cnt: Dense<u32>,

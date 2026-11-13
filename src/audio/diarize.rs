@@ -34,7 +34,7 @@ use super::cavity::{CavityConfig, CavityError, CavityLift};
 use super::media::{AudioView, AudioViewError};
 use crate::arch::speclane::cosine_distance_f32 as cosine_distance;
 use crate::spectral::Coupling;
-use hashtrinity::Table;
+use apeiron::map::hashtrinity::Table;
 
 #[derive(Debug)]
 pub enum DiarizeError {

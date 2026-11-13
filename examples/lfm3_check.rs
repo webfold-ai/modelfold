@@ -184,7 +184,9 @@ fn verify(dir: &str, text_path: &str) {
         bits / span_bytes as f64,
         span_bytes
     );
-    let sha = hashtrinity::crypto::to_hex(&hashtrinity::crypto::sha256(text.as_bytes()));
+    let sha = apeiron::map::hashtrinity::crypto::to_hex(
+        &apeiron::map::hashtrinity::crypto::sha256(text.as_bytes()),
+    );
     println!("text sha256 {sha}");
 }
 

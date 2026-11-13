@@ -81,7 +81,7 @@ pub fn pool_fill_module(
     let mut k = Kb::new();
     let kcq = k.ssbo_u(0);
     // V is copied, not read: binding it as u32 moves two halves per instruction and drops the
-    // f16 -> f32 -> f16 round-trip the typed path emits for a pure copy. `hashtrinity`'s own
+    // f16 -> f32 -> f16 round-trip the typed path emits for a pure copy. `apeiron`'s own
     // assembly note is the rule — the packed form IS the operand form, nothing is unpacked.
     let vc = k.ssbo_u(1);
     let sk = k.ssbo_f(2);
