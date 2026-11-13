@@ -6,7 +6,7 @@ use. Companion to `modelfold/music-pwa/`.
 ## Status (2026-08-30)
 
 **Placeholder.** The whole `modelfold` crate is not currently
-wasm32-portable (it transitively pulls in `hashtrinity::sync`,
+wasm32-portable (it transitively pulls in `transport::sync`,
 `transcode`, and `cast` — all unix-specific). The music module's
 source under `modelfold/src/audio/music/` **is** wasm32-portable
 (no `std::os::unix`, no `libc::`, no native syscalls — verified by

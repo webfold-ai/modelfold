@@ -41,10 +41,10 @@
 // [lints.rust]). Scoped to the module rather than silenced crate-wide; document new public items.
 #![allow(missing_docs)]
 
-use hashtrinity::codec::syntax::{
+use std::fmt::Write;
+use wirefold::codec::syntax::{
     parse_surface, render_surface, Atom, Surface, SyntaxError, SyntaxTerm,
 };
-use std::fmt::Write;
 
 pub mod benchmarks;
 

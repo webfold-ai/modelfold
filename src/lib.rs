@@ -1,4 +1,4 @@
-//! modelfold — the ML primitives of `x = B/U`: **emit · carrier · fold**, standing on `hashtrinity`.
+//! modelfold — the ML primitives of `x = B/U`: **emit · carrier · fold**, standing on `apeiron`.
 //!
 //! Three faces, one Table underneath:
 //! - **emit** ([`simt`], [`simt_nn`], [`gpu`]) — a computation lowered to metal. The GPU kernel is a
@@ -27,7 +27,7 @@ pub use crate::arch::speclane::{agree, band_code, cosine, SpectralEmbed, Spectra
 pub use crate::runtime::finder::{ColdStore, ContinuationFinder};
 
 /// Byte-level BPE — the GPT-2/Llama scheme HuggingFace ships, lifted from
-/// `tokenizer.json` through hashtrinity's own JSON parser.   CITATION-EXEMPT: HuggingFace `tokenizers` artifact, a data file, not a repo path
+/// `tokenizer.json` through wirefold's own JSON parser.   CITATION-EXEMPT: HuggingFace `tokenizers` artifact, a data file, not a repo path
 pub use crate::text::bpe::{Bpe, Merge};
 
 /// The shared modified-Kneser–Ney core: the one [`crate::runtime::kn::kn_discounts`], the one
@@ -62,7 +62,7 @@ pub use crate::arch::token_countlm::{FoldPhases, TokenCountLM};
 /// it can be folded. Vendored dep-free from `platonic`; see the module docs.
 
 /// Byte-level BPE — the GPT-2/Llama scheme HuggingFace ships, lifted from `tokenizer.json` through   CITATION-EXEMPT: HuggingFace `tokenizers` artifact, a data file, not a repo path
-/// hashtrinity's own JSON parser. A *model* primitive, not a serving one: every token stream this
+/// wirefold's own JSON parser. A *model* primitive, not a serving one: every token stream this
 /// crate folds (text, and the text half of a fused vision+text stream) is tokenized here, so the
 /// tokenizer sits at the same layer as [`countlm`]/[`token_countlm`] that consume it. `servefold`
 /// re-exports it unchanged.
@@ -73,7 +73,7 @@ pub use crate::arch::token_countlm::{FoldPhases, TokenCountLM};
 pub mod tokenizer;
 pub use crate::tokenizer::Tokenizer;
 
-/// Dependency-free safetensors checkpoint reads over exact `hashtrinity::Table` indexes — no
+/// Dependency-free safetensors checkpoint reads over exact `apeiron::map::hashtrinity::Table` indexes — no
 /// vision dependency, plain tensor I/O. Every text-model loader (`lfm2`, `gemma3`, `needle`,
 /// `nht`) rides this directly; it used to live under `vision::safetensors` and drag those models
 /// behind the unrelated `vision-teachers` feature gate for no reason beyond directory placement.
@@ -243,7 +243,7 @@ pub mod audio;
 /// this crate.
 pub mod checkpoint;
 /// The GPU runtime (device / buffer / pipeline / dispatch) that dispatches the `simt`/`simt_nn`
-/// kernel builders — the device-side parallel of the hashtrinity Table. Sovereign dlopen Vulkan FFI.
+/// kernel builders — the device-side parallel of the apeiron Table. Sovereign dlopen Vulkan FFI.
 #[cfg(feature = "gpu")]
 pub mod gpu;
 /// The shared defence of the persisted formats against truncated and corrupted input: the trailing
@@ -271,10 +271,10 @@ pub mod train;
 /// example sprawl (arc_grade, lm_eval TSV loaders, bAbI scorer, MQAR, induction,
 /// twohop, branching, span, …) with a single binary driven by a YAML config.
 ///
-/// YAML is parsed through `hashtrinity::codec::syntax::parse_surface(Surface::Yaml, …)`
+/// YAML is parsed through `wirefold::codec::syntax::parse_surface(Surface::Yaml, …)`
 /// — the same B-face the ontology ingest uses, so the config format is just another
 /// `SyntaxTerm` and shares the term library's serializers. No serde, no clap, no
-/// `serde_json`/`serde_yaml` — just the B face over hashtrinity.
+/// `serde_json`/`serde_yaml` — just the B face over wirefold.
 pub mod eval;
 
 /// Sparse FFT — the cone-fraction-gated path for k-sparse spectra. The gate

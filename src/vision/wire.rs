@@ -5,7 +5,7 @@
 //! `rect` shape matches the original OpsFold catalog wire so stored lake labels
 //! keep parsing. Every variant round-trips; floats use `to_string()`'s shortest
 //! representation and parse back exactly. The wire rides
-//! `hashtrinity::codec::syntax` (`parse_surface`/`render_surface`) — never a
+//! `wirefold::codec::syntax` (`parse_surface`/`render_surface`) — never a
 //! foreign serializer.
 //!
 //! The codec is total: all eight `Geometry` variants serialize. Rectangle-only
@@ -16,7 +16,7 @@ use crate::vision::observation::{
     DenseDepth, Geometry, Keypoint, Mask, MaskData, MaskRun, OrientedRect, Point2, Point3,
 };
 
-use hashtrinity::codec::syntax::{
+use wirefold::codec::syntax::{
     field, field_str, parse_surface, render_surface, term_num, Atom, Surface, SyntaxTerm,
 };
 
@@ -482,7 +482,7 @@ mod tests {
     use crate::vision::observation::{
         DenseDepth, Keypoint, Mask, MaskData, MaskRun, OrientedRect, Point2, Point3,
     };
-    use hashtrinity::codec::syntax::{parse_surface, render_surface, Surface};
+    use wirefold::codec::syntax::{parse_surface, render_surface, Surface};
 
     fn round_trip(geometry: Geometry) {
         let json = render_surface(&geometry.to_term(), Surface::Json);

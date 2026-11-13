@@ -27,7 +27,7 @@
 //! cargo run --release -p modelfold --example derive_coverage
 //! ```
 
-use hashtrinity::Table;
+use apeiron::map::hashtrinity::Table;
 use modelfold::auto::action::command_heads;
 use modelfold::auto::transcript::{
     default_roots, read_session, session_files, Event, UNMATCHED_TOOL,

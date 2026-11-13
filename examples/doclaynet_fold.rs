@@ -27,7 +27,7 @@
 //!
 //!   cargo run --release --example doclaynet_fold -- <dir> [--holdout 10]
 
-use hashtrinity::CoordMap;
+use apeiron::map::hashtrinity::CoordMap;
 use modelfold::TokenCountLM;
 use rayon::prelude::*;
 use std::fs::File;

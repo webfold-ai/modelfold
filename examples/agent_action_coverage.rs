@@ -15,7 +15,7 @@
 //! cargo run --release -p modelfold --example agent_action_coverage
 //! ```
 
-use hashtrinity::Table;
+use apeiron::map::hashtrinity::Table;
 use modelfold::auto::action::{key_at, ActionSig, Level};
 use modelfold::auto::transcript::{
     default_roots, read_session, session_files, Event, UNMATCHED_TOOL,

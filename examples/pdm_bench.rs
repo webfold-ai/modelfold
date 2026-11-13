@@ -12,7 +12,7 @@
 //! Anomaly = NLL under the model. The model is trained on normal data only (train split,
 //! no failure labels used in training). AUC measured on held-out rows against real labels.
 //!
-//! Resource: model stores token counts in a hashtrinity Table — O(vocab × slots × order)
+//! Resource: model stores token counts in a apeiron Table — O(vocab × slots × order)
 //! memory, O(n) streaming fold time, exactly mergeable/unfoldable. Compare against
 //! gradient-based classifiers (RF/XGB) that hold full feature matrices + tree ensembles.
 

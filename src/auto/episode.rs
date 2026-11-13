@@ -50,7 +50,7 @@
 
 use crate::auto::trace::signature;
 use crate::auto::transcript::{read_session, Event, UNMATCHED_TOOL};
-use hashtrinity::Table;
+use apeiron::map::hashtrinity::Table;
 
 /// One tool call as it appeared inside an episode, in order.
 #[derive(Clone, Debug, PartialEq, Eq)]

@@ -1206,7 +1206,7 @@ fn score_fuzzy_mqar(
     // for. MEASURED (`examples/trinity_sparsedist`, `[twin]`, 600 entries × 2 000 000 gets, results
     // gated identical): std 3.7 ns/get → `CoordMap` 0.4 ns/get, **8.2×**. (The sibling sites in
     // `tokenlm.rs` go the OTHER way and stay on the std map — they are drain-bound, this one is not.)
-    let twin: hashtrinity::CoordMap<u32, u32> = pool
+    let twin: apeiron::map::hashtrinity::CoordMap<u32, u32> = pool
         .iter()
         .map(|&a| {
             let ea = se.embed_ref(a);

@@ -14,7 +14,7 @@ crate-type = ["cdylib", "rlib"]
 wasm-bindgen = "0.2"
 
 # Critical: this crate deliberately does NOT depend on `modelfold`.
-# The modelfold crate transitively pulls in hashtrinity::sync, transcode,
+# The modelfold crate transitively pulls in apeiron::sync, transcode,
 # cast (TensorRT) and other unix-only modules that do not compile for
 # wasm32. The music module's source is wasm32-portable (verified by
 # `rg -l 'std::os::unix|std::os::linux|libc::|nix::|syscall' music/`

@@ -2,7 +2,7 @@
 //!
 //! The fold's cost is one table insert per (position, order). Past L3 the table is ~200 MB, so every
 //! insert is a dependent cache miss and the loop runs at memory latency, not bandwidth —
-//! `hashtrinity::Table::count_each` exists to hide exactly that (16-deep prefetch pipeline, program
+//! `apeiron::map::hashtrinity::Table::count_each` exists to hide exactly that (16-deep prefetch pipeline, program
 //! order preserved so duplicate keys still accumulate).
 //!
 //! This measures the primitive alone: one thread, one buffer, no rayon, no Mixture, no merge.

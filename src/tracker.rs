@@ -408,7 +408,7 @@ pub fn snapshot() -> Vec<Sample> {
 /// (or evolution, or the ontology) supplies a populated namespace.
 #[derive(Clone, Debug, Default)]
 pub struct MetricNamespace {
-    pub map: hashtrinity::Table<String, String>,
+    pub map: apeiron::map::hashtrinity::Table<String, String>,
 }
 
 impl MetricNamespace {

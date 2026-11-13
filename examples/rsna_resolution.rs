@@ -43,7 +43,7 @@
 
 use std::time::Instant;
 
-use hashtrinity::{Dense, Table};
+use apeiron::map::hashtrinity::{Dense, Table};
 use modelfold::foldtrain::FoldTrainer;
 use modelfold::medical::knee::{cv_auc, study_features, CvAuc, Moments, Routes};
 use modelfold::medical::report::{extract, State};

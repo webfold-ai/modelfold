@@ -9,7 +9,7 @@
 //! no `libc::`, no native syscall code — verified by code review).
 //! The whole `modelfold` crate does **not** currently compile for
 //! wasm32 because of unix-specific dependencies in
-//! `hashtrinity::sync` (S3, SFTP, file metadata), `transcode`, and
+//! `apeiron::sync` (S3, SFTP, file metadata), `transcode`, and
 //! `cast` (TensorRT bindings). Extracting the music module into a
 //! standalone `foldmusic` crate is the next arc to ship.
 //!

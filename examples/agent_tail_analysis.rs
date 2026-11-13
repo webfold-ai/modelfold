@@ -22,7 +22,7 @@
 //! Env knobs: `TAIL_MAX_FILES` (cap transcripts), `TAIL_EX` (verbatim examples kept per tail
 //! signature, default 2), `TAIL_GROUPS` (how many tail signature groups to print, default 260).
 
-use hashtrinity::Table;
+use apeiron::map::hashtrinity::Table;
 use modelfold::auto::action::{command_head, ActionSig, ArgShape, Level};
 use modelfold::auto::flow::{perplexity, FlowFold};
 use modelfold::auto::transcript::{

@@ -25,7 +25,7 @@
 //! cargo run --release -p modelfold --example agent_geometry
 //! ```
 
-use hashtrinity::Table;
+use apeiron::map::hashtrinity::Table;
 use modelfold::auto::action::{ActionSig, ArgShape, Level};
 use modelfold::auto::flow::{perplexity, FlowFold};
 use modelfold::auto::template::{skeleton, token_provenance, TemplateFold};

@@ -26,7 +26,7 @@
 //!    anomaly-vs-report-length correlation — the *weak-label extraction hypothesis* check
 //!    ("the report text carries the label": studies whose report length deviates from the
 //!    imaging-protocol-typical pattern are the ones whose labels should be extractable);
-//! 5. builds the study→series ontology — a `hashtrinity::Table<(String, String), i64>`
+//! 5. builds the study→series ontology — a `apeiron::map::hashtrinity::Table<(String, String), i64>`
 //!    edge store (study, series) plus a study → `Vec<plane>` adjacency — and prints the
 //!    graph summary: studies with all three planes, studies missing planes, and the
 //!    per-plane series distribution.
@@ -39,7 +39,7 @@
 
 #![forbid(unsafe_code)]
 
-use hashtrinity::{FoldExt, Table};
+use apeiron::map::hashtrinity::{FoldExt, Table};
 use modelfold::cast::{model::CastFold, quantize::Quantizer, series::Window, Coding};
 use modelfold::{FoldTrainer, LinearHead};
 use std::fs;
@@ -186,7 +186,7 @@ fn main() {
         ));
     }
 
-    // ── The ontology: a hashtrinity edge store for Study→Series ─────────────────────────────
+    // ── The ontology: a apeiron edge store for Study→Series ─────────────────────────────
     // (study, series) → edge count (each series is one edge); Study → Vec<plane> adjacency.
     let edges: Table<(String, String), i64> = series_rows
         .iter()

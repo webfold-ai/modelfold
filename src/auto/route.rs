@@ -85,7 +85,7 @@
 
 use crate::auto::action::command_heads;
 use crate::auto::resolve::{paths_in, Provenance, Resolver};
-use hashtrinity::Table;
+use apeiron::map::hashtrinity::Table;
 
 /// How aggressively the content cache assumes a file was written.
 ///

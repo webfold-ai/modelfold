@@ -1,14 +1,14 @@
 //! Auto's spend-cap ledger (M13: "the spend guardrail is hard — cap-0 refuses pre-send with a
 //! real key loaded; every paid call is ledgered"), restood on `Song/Table.lean`'s proven **`count`**
 //! merge (`Table.count : Nat -> Nat -> Nat := (·+·)`, "combine — counts, histograms, sums"): every
-//! recorded spend is an ACCUMULATE, never an overwrite, so `hashtrinity::Table`'s `add`/`count`
+//! recorded spend is an ACCUMULATE, never an overwrite, so `apeiron::map::hashtrinity::Table`'s `add`/`count`
 //! (the count merge's Rust rung) is the exact right primitive here, not a bespoke counter.
 
 // Documentation backlog: this module predates the crate-wide `missing_docs` lint (Cargo.toml
 // [lints.rust]). Scoped to the module rather than silenced crate-wide; document new public items.
 #![allow(missing_docs)]
 
-use hashtrinity::Table;
+use apeiron::map::hashtrinity::Table;
 
 /// A spend ledger: micro-dollars spent, accumulated per purpose (Auto's own M13 ledgers by
 /// purpose/model — `oracle-call`, `judge-call`, ...), checked against one hard total cap.

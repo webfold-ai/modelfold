@@ -43,7 +43,7 @@
 //! ROUTE_MAX_FILES=50 cargo run --release -p modelfold --example auto_route_prod
 //! ```
 
-use hashtrinity::Table;
+use apeiron::map::hashtrinity::Table;
 use modelfold::auto::resolve::normalize;
 use modelfold::auto::route::{Answer, Invalidation, Router, RouterStats};
 use modelfold::auto::transcript::{

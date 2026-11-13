@@ -47,7 +47,7 @@
 //! let _feat = enc.embed(1);       // node 1's coordinate in each mode
 //! ```
 
-use hashtrinity::CoordMap;
+use apeiron::map::hashtrinity::CoordMap;
 
 /// Pack an undirected edge `(a, b)` into one u64 coordinate, canonical (`a <= b`) so both
 /// directions land on the same slot and the accumulate dedups.

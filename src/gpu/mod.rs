@@ -1,5 +1,5 @@
 //! gpu — the GPU computational primitive: the runtime (device / buffer / pipeline / dispatch) plus
-//! the `simt` / `simt_nn` kernel builders, the device-side parallel of the CPU [`hashtrinity::Table`].
+//! the `simt` / `simt_nn` kernel builders, the device-side parallel of the CPU [`apeiron::map::hashtrinity::Table`].
 //!
 //! Two halves, matching the CPU side (`Coord` + `KeyStore` + `Merge` → one `Table`): the runtime
 //! ([`runtime`]) is the device and its dispatch loop; the ops are the `_bytes` builders in

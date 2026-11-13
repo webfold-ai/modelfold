@@ -29,7 +29,7 @@
 //! cargo run --release -p modelfold --example agent_elimination_budget
 //! ```
 
-use hashtrinity::Table;
+use apeiron::map::hashtrinity::Table;
 use modelfold::auto::action::{command_heads, ArgShape};
 use modelfold::auto::transcript::{
     default_roots, read_session, session_files, Event, UNMATCHED_TOOL,

@@ -317,7 +317,7 @@ fn main() {
     for (i, img) in images.iter().enumerate() {
         let name = img_names[i % IMG_TYPES];
         // The CountLM storage path: image bytes are folded, the .seed is the exact
-        // collapse (hashtrinity codec). Reading back gives bit-identical bytes.
+        // collapse (wirefold codec). Reading back gives bit-identical bytes.
         // We prove this via the signature check (the exactness invariant).
         let bytes = &img[..]; // raw RGBA bytes
         let mut lm = modelfold::CountLM::new(4);

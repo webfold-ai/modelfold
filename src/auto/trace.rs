@@ -9,7 +9,7 @@
 #![allow(missing_docs)]
 
 use crate::fnv1a32;
-use hashtrinity::Table;
+use apeiron::map::hashtrinity::Table;
 
 /// One recorded span: which kind of call, its name, the input it saw, and the output it produced.
 /// Auto's own taxonomy (`model_call`/`tool_call`/`env_read`/...) narrowed to what this crate's
@@ -89,7 +89,7 @@ const MAX_DISTINCT_OUTPUTS: usize = 16;
 /// keeps only what the census actually reads: a count per signature, the distinct output *digests*,
 /// and one truncated input exemplar so a report can name the call it is talking about.
 ///
-/// It is a **commutative monoid** ([`fuse`](Self::fuse)) over `hashtrinity::Table`'s `count` and
+/// It is a **commutative monoid** ([`fuse`](Self::fuse)) over `apeiron::map::hashtrinity::Table`'s `count` and
 /// `link` merges, so a corpus walk can shard across files and merge the shards — the same
 /// streaming/shard-mergeable property `Coupling::fold` has, for the same reason
 /// (`Collapse.lean`'s `streaming_law`: certify the seed once, never re-scan).
@@ -285,7 +285,7 @@ impl Trace {
     /// The grouping IS `Song/Table.lean`'s proven **`link`** merge (`Table.link : List V → List V
     /// → List V := (· ++ ·)`, "link keys — adjacency, graphs, joins"): accumulating every output
     /// ever seen for one signature under one key is exactly the graph/adjacency face, so this
-    /// grounds directly in `hashtrinity::Table::push`/`neighbors` (fold's own Rust rung of that
+    /// grounds directly in `apeiron::map::hashtrinity::Table::push`/`neighbors` (fold's own Rust rung of that
     /// same four-merge trinity) rather than a hand-rolled `BTreeMap<K, Vec<V>>`.
     /// Delegates to [`CensusFold`] rather than re-deriving the grouping, so the batch and
     /// streaming forms cannot drift apart (`streaming_census_equals_batch_census` pins it).

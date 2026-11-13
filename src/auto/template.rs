@@ -38,7 +38,7 @@
 #![allow(missing_docs)]
 
 use crate::auto::action::ArgShape;
-use hashtrinity::Table;
+use apeiron::map::hashtrinity::Table;
 
 /// The slot markers. Distinct strings so a template reads as a signature, not as prose.
 const SLOT_PATH: &str = "<path>";

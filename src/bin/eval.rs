@@ -5,7 +5,7 @@
 //! Reads the YAML, parses it through `parse_surface(Surface::Yaml, …)`, dispatches
 //! each `kind:` to the built-in scorer in `eval::benchmarks::dispatch`, prints a
 //! one-line-per-benchmark table and a JSON report. No serde, no clap, no
-//! `serde_yaml` — just the B face over hashtrinity.
+//! `serde_yaml` — just the B face over wirefold.
 
 use modelfold::eval::{report_json, report_table, EvalConfig};
 

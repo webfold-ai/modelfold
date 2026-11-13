@@ -6,7 +6,7 @@ license = "Apache-2.0"
 description = "Earth-observation ingest (STAC, streaming COG, GeoTIFF write), a pure-Rust MAE ViT, and a closed-form ridge probe for modelfold's EO domain."
 
 # Isolated workspace, the same pattern as bench_h2h/: the crate depends only on crates.io, so it
-# builds without the modelfold git dependencies (guardfold, transcode, hashtrinity).
+# builds without the modelfold git dependencies (guardfold, transcode, apeiron).
 [workspace]
 
 [dependencies]

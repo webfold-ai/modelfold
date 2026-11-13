@@ -16,19 +16,19 @@
 //! `signals_<kind>.csv` (ts_event, signal, position, pnl, cum) + `equity_<kind>.json`.
 //!
 //! `--fetch` pulls Binance klines itself — `curl` as the TLS transport (the syscall cut), the JSON
-//! parsed by hashtrinity's own parser — and writes the CSV, then runs the pipeline on it.
+//! parsed by apeiron's own parser — and writes the CSV, then runs the pipeline on it.
 
 // Exploratory program: constants, helper fns and record fields kept from earlier variants of the experiment are not all exercised. Scoped to this file, not crate-wide.
 #![allow(dead_code)]
 
-use hashtrinity::codec::syntax::{parse_surface, Atom, Surface, SyntaxTerm};
 use modelfold::cast::direct::{Anchor, Config};
 use modelfold::runtime::market::*;
 use std::fs;
 use std::process::Command;
 use std::time::Instant;
+use wirefold::codec::syntax::{parse_surface, Atom, Surface, SyntaxTerm};
 
-/// Fetch Binance klines via `curl` and parse them with hashtrinity's JSON parser. Returns bars
+/// Fetch Binance klines via `curl` and parse them with wirefold's JSON parser. Returns bars
 /// with `ts_event` in nanoseconds.
 fn fetch_binance(symbol: &str, interval: &str, days: u64) -> Vec<Bar> {
     let now_ms = std::time::SystemTime::now()

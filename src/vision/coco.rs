@@ -9,11 +9,10 @@
 
 use std::fmt;
 
-use hashtrinity::codec::syntax::{
-    parse_surface, render_surface, AsTerm, Atom, Surface, SyntaxTerm,
-};
-use hashtrinity::crypto::{blake3, to_hex};
-use hashtrinity::{FoldExt, Table, Term};
+use apeiron::map::hashtrinity::crypto::{blake3, to_hex};
+use apeiron::map::hashtrinity::{FoldExt, Table};
+use wirefold::codec::syntax::{parse_surface, render_surface, AsTerm, Atom, Surface, SyntaxTerm};
+use wirefold::Term;
 
 /// BLAKE3 and byte-length provenance for an imported JSON document.
 #[derive(Clone, Debug, PartialEq, Term)]
@@ -795,7 +794,7 @@ impl CocoRunArtifact {
         artifact
     }
 
-    /// Renders deterministic compact JSON using hashtrinity's universal `Term` codec.
+    /// Renders deterministic compact JSON using wirefold's universal `Term` codec.
     pub fn to_json(&self) -> String {
         render_surface(&self.to_term(), Surface::Json)
     }

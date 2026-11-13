@@ -8,7 +8,7 @@
 //!   1. synthesize ~500 deterministic patient-visit rows (a tiny inline LCG — no data files);
 //!   2. `ingest` them through the harness streaming reader (`load_csv`) — per-visit vitals,
 //!      each column mapped to its LOINC code (the `loinc` value_type);
-//!   3. build the ontology graph as `hashtrinity::Table`s (Patient → Encounter, Encounter →
+//!   3. build the ontology graph as `apeiron::map::hashtrinity::Table`s (Patient → Encounter, Encounter →
 //!      Observation) with the `FoldExt` collectors, and aggregate the vital-sign distribution;
 //!   4. `forecast` one vital (heart rate) per patient across visits — the trajectory — via the
 //!      harness fold (`FoldGenome::seed()` → `Window::fit` → `fit_fold` → `eval_forecast`),
@@ -23,11 +23,11 @@
 
 #![forbid(unsafe_code)]
 
-use hashtrinity::codec::syntax::{parse_surface, Atom, Surface, SyntaxTerm};
-use hashtrinity::{FoldExt, Table};
+use apeiron::map::hashtrinity::{FoldExt, Table};
 use modelfold::cast::harness::{eval_forecast, find_col, fit_fold, load_csv, FoldGenome, CLIP};
 use modelfold::cast::model::Sampling;
 use modelfold::cast::series::Window;
+use wirefold::codec::syntax::{parse_surface, Atom, Surface, SyntaxTerm};
 
 /// The vital columns of the clinical CSV, each mapped to its LOINC code (the `loinc` value_type).
 /// LOINC: hr 8867-4, BP 8480-6 / 8462-4, temp 8310-5, SpO2 2708-6, weight 29463-7, height 8302-2.
@@ -210,7 +210,7 @@ fn main() {
             .join(", ")
     );
 
-    // ── the ontology graph: Patient→Encounter and Encounter→Observation, hashtrinity Tables ──
+    // ── the ontology graph: Patient→Encounter and Encounter→Observation, apeiron Tables ──
     let encounters_by_patient: Table<u32, Vec<u32>> = (0..n)
         .map(|i| (cols[pat_i][i] as u32, cols[study_i][i] as u32))
         .group_by(|kv| kv);

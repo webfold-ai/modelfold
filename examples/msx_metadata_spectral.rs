@@ -51,7 +51,7 @@
 
 #![forbid(unsafe_code)]
 
-use hashtrinity::Table;
+use apeiron::map::hashtrinity::Table;
 use modelfold::medical::msx::{load_labels, read_slices, HW, PLANES};
 use modelfold::spectral::Coupling;
 use modelfold::{FoldTrainer, RandomLayer, VecCodebook};
@@ -114,7 +114,7 @@ struct SeriesMeta {
     field: String,
 }
 
-/// Metadata-atom interning table (hashtrinity, per the fold rule) — value → atom id.
+/// Metadata-atom interning table (apeiron, per the fold rule) — value → atom id.
 struct Atoms {
     tab: Table<String, u32>,
 }

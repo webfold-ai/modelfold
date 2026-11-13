@@ -101,8 +101,8 @@ fn segment_uniform(width: usize, n_chars: usize) -> Vec<(usize, usize)> {
     cells
 }
 
-/// Map raw tokens to a dense visual-vocabulary id using the native hashtrinity Table.
-fn dense_visual_id(token: u32, vocab: &mut hashtrinity::Table<u32, u32>) -> u32 {
+/// Map raw tokens to a dense visual-vocabulary id using the native apeiron Table.
+fn dense_visual_id(token: u32, vocab: &mut apeiron::map::hashtrinity::Table<u32, u32>) -> u32 {
     if let Some(&id) = vocab.get(&token) {
         return id;
     }
@@ -179,7 +179,8 @@ fn main() {
         );
 
         // Build dense visual vocabulary from the canonical tokens of every cell.
-        let mut visual_vocab: hashtrinity::Table<u32, u32> = hashtrinity::Table::new();
+        let mut visual_vocab: apeiron::map::hashtrinity::Table<u32, u32> =
+            apeiron::map::hashtrinity::Table::new();
         let mut all_tokens: Vec<[u32; 4]> = Vec::with_capacity(cells.len());
         for &cell in &cells {
             let toks = canonical_tokens(&resized, rw, COL_HEIGHT, cell);

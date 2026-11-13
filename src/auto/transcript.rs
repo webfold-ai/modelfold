@@ -17,7 +17,7 @@
 //! bytes, not a second copy of the prose one. Two facts were taken from that module rather than
 //! rediscovered, and both are load-bearing:
 //!
-//! - hashtrinity's JSON parser is **byte-oriented** (each UTF-8 byte of a string becomes its own
+//! - wirefold's JSON parser is **byte-oriented** (each UTF-8 byte of a string becomes its own
 //!   `char`, Latin-1 style), so strings must be re-decoded — see [`latin1`].
 //! - a `tool_result` block carries only a `tool_use_id`; the tool NAME has to be carried forward
 //!   from the matching `tool_use`, which arrives in an *earlier* message.
@@ -57,10 +57,10 @@
 #![allow(missing_docs)]
 
 use crate::auto::trace::{CensusFold, Trace};
-use hashtrinity::codec::syntax::{Atom, SyntaxTerm};
-use hashtrinity::codec::{parse_surface, Surface};
-use hashtrinity::Table;
+use apeiron::map::hashtrinity::Table;
 use std::io::BufRead;
+use wirefold::codec::syntax::{Atom, SyntaxTerm};
+use wirefold::codec::{parse_surface, Surface};
 
 /// The span `kind` every tool call is recorded under, so `Trace::witnesses_for(TOOL_CALL, name, …)`
 /// and Auto's own taxonomy agree on one string instead of two spellings of it.
@@ -76,7 +76,7 @@ pub const TOOL_CALL: &str = "tool_call";
 /// the whole compile list was exactly this artefact.
 pub const UNMATCHED_TOOL: &str = "«unmatched»";
 
-/// hashtrinity's JSON parser is byte-oriented: each UTF-8 *byte* of a string arrives as its own
+/// wirefold's JSON parser is byte-oriented: each UTF-8 *byte* of a string arrives as its own
 /// `char`. Recovering the bytes and re-decoding gives back the text that was actually said, rather
 /// than mojibake that would then be mined as if it were a rare identifier. (The same fix
 /// `servefold/corpus.rs` and the tokenizer's `tokenizer.json` read both apply — one finding, not
@@ -183,7 +183,7 @@ pub enum Event {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct SessionStats {
     pub lines_read: usize,
-    /// Lines hashtrinity's JSON parser rejected.
+    /// Lines wirefold's JSON parser rejected.
     pub lines_unparsed: usize,
     /// Lines that parsed but carry no conversation (`file-history-snapshot`, permission-mode, …).
     pub lines_skipped: usize,

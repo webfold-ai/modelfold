@@ -44,7 +44,7 @@ pub mod foldjepa {
     //! ```
 
     use crate::foldtrain::{FoldTrainer, LinearHead};
-    use hashtrinity::CoordMap;
+    use apeiron::map::hashtrinity::CoordMap;
 
     /// Stable hash of a context vector by its exact float bits — equal contexts hash equal, near-equal
     /// ones do not. That is the intent: the memo is for EXACT repeats (a rare fact seen verbatim), and
@@ -787,7 +787,7 @@ pub mod finetune {
     //! has by construction: [`FoldAdapter::unfold`] is exact unlearning — `fold(A+B) − fold(B)` is
     //! bit-for-bit `fold(A)`, no retraining.
     //!
-    //! Token-level (arbitrary vocab, `u32` ids); the count table IS a [`hashtrinity::Table`]. Context order
+    //! Token-level (arbitrary vocab, `u32` ids); the count table IS a [`apeiron::map::hashtrinity::Table`]. Context order
     //! ≤ 4 (packed exactly into a u128 key — the finetune default is 3).
     //!
     //! ```
@@ -798,7 +798,7 @@ pub mod finetune {
     //! let _refined = fa.refine(&base, &[20, 30]);  // base refined by the domain's evidence at this ctx
     //! ```
 
-    use hashtrinity::Table;
+    use apeiron::map::hashtrinity::Table;
 
     /// `(order, packed context) → [(next id, count)]`. The domain fold as a [`Table`]; simple KN (no
     /// continuation lane), so the packed context is all the read needs.

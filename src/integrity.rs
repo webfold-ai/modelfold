@@ -3,9 +3,9 @@
 //!
 //! The pattern is the `NSS1` trainer state's (`NullSeed::save_state`): the NEW version of each format ends
 //! in an FNV-1a 64 of every preceding byte, and the loader checks it BEFORE it trusts a single header word, so
-//! a flipped or missing byte is an `Err` and never a different model. FNV-1a was chosen over `hashtrinity`'s
+//! a flipped or missing byte is an `Err` and never a different model. FNV-1a was chosen over `apeiron`'s
 //! sha256 because it is already the crate's integrity hash (one format family, one trailer), costs nothing
-//! on a multi-GB `.seed`, and needs no extra `hashtrinity` feature in the manifest; the threat is damage
+//! on a multi-GB `.seed`, and needs no extra `apeiron` feature in the manifest; the threat is damage
 //! (truncation, bit rot, a half-written file), not an adversary, and a damaged body slips past a 64-bit hash
 //! with probability 2^-64. It is NOT a security boundary: anyone who can write the file can recompute it.
 //!

@@ -5,7 +5,7 @@
 //! verification is `O(templates * d)`, and identification is
 //! `O(subjects * templates * d)` time with `O(subjects)` score storage.
 
-use hashtrinity::Table;
+use apeiron::map::hashtrinity::Table;
 
 use super::geometry::Rect;
 use super::model::{

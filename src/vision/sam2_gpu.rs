@@ -1,6 +1,6 @@
 //! Vulkan dense-projection backend for SAM2.
 
-use hashtrinity::Table;
+use apeiron::map::hashtrinity::Table;
 
 use crate::gpu::{Buffer, DescriptorSet, Dispatch, Gpu, Pipeline};
 use crate::simt::gemv_batch_bytes;

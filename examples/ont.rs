@@ -14,11 +14,11 @@
 //!
 //! Any surface (JSON/YAML/Turtle/RDF-XML) via `--surface`. New domain = new ontology file.
 
-use hashtrinity::codec::syntax::Surface;
-use hashtrinity::seed::Gen;
+use apeiron::map::hashtrinity::seed::Gen;
 use modelfold::cast::harness::*;
 use modelfold::cast::series::Window;
 use std::io::BufRead;
+use wirefold::codec::syntax::Surface;
 
 fn parse_surface_flag(args: &[String]) -> Surface {
     args.windows(2)
@@ -112,9 +112,9 @@ fn main() {
     // Ontology IDs for display only (reflect) — read straight from the file; the
     // ontology SYSTEM (models, store, bridges) lives in bedrock alone.
     let onto_ids = |key: &str| -> Vec<String> {
-        use hashtrinity::codec::syntax::SyntaxTerm;
+        use wirefold::codec::syntax::SyntaxTerm;
         let body = std::fs::read_to_string(onto_path).unwrap_or_default();
-        let Ok(SyntaxTerm::Bu(fields)) = hashtrinity::codec::syntax::parse_surface(surface, &body)
+        let Ok(SyntaxTerm::Bu(fields)) = wirefold::codec::syntax::parse_surface(surface, &body)
         else {
             return vec![];
         };
@@ -129,8 +129,7 @@ fn main() {
                                     || fk == "action_type_id"
                                     || fk == "link_type_id"
                                 {
-                                    if let SyntaxTerm::B(hashtrinity::codec::syntax::Atom::Str(s)) =
-                                        fv
+                                    if let SyntaxTerm::B(wirefold::codec::syntax::Atom::Str(s)) = fv
                                     {
                                         out.push(s.clone());
                                     }

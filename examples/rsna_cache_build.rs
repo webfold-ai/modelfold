@@ -23,7 +23,7 @@
 //!
 //! | need | used |
 //! |---|---|
-//! | S3 client + SigV4 | `hashtrinity::sync::s3::S3` (the `syncfold` binary's own client) |
+//! | S3 client + SigV4 | `transport::sync::s3::S3` (the `syncfold` binary's own client) |
 //! | DICOM decode | `modelfold::medical::dicom::parse_part10` |
 //! | windowing | `Dataset::window_u8_from_metadata` |
 //! | the store | `Table` / `Dense` — the four faces below |
@@ -61,10 +61,10 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
 use std::time::Instant;
 
-use hashtrinity::sync::s3::S3;
-use hashtrinity::Table;
+use apeiron::map::hashtrinity::Table;
 use modelfold::medical::dicom::{parse_part10, Metadata};
 use modelfold::medical::knee::{CachedSlice, CachedStudy, SeriesMeta, SliceCache};
+use transport::sync::s3::S3;
 
 /// Read one required env var, or explain exactly which one is missing.
 fn env(name: &str) -> String {

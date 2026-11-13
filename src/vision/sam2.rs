@@ -22,7 +22,7 @@ use std::f32::consts::{FRAC_1_SQRT_2, PI};
 use std::fmt;
 use std::path::Path;
 
-use hashtrinity::par::{Pool, SendPtr};
+use apeiron::map::hashtrinity::par::{Pool, SendPtr};
 
 use super::model::{
     ImageView, ImageViewError, PointPrompt, Prompt, PromptedSegmenter, SegmentationRequest,

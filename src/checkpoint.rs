@@ -38,13 +38,13 @@
 //! | `migrate_from_dir`    | read `dir/{manifest,data.bin,meta}.tsv`, then save |
 //! | `append_to_log`       | `log` + `annotate`                               |
 //!
-//! Conventions: no `std::collections` maps/sets (fold rule — `hashtrinity::Table` only); no serde;
+//! Conventions: no `std::collections` maps/sets (fold rule — `apeiron::map::hashtrinity::Table` only); no serde;
 //! `#![forbid(unsafe_code)]` at file scope so an `unsafe` in this adapter fails the build instead
 //! of hiding inside the existing `gpu`/`vulkan` blast radius.
 #![forbid(unsafe_code)]
 
 use crate::integrity::Integrity;
-use hashtrinity::Table;
+use apeiron::map::hashtrinity::Table;
 use std::fs;
 use std::io;
 use std::path::Path;
@@ -54,7 +54,7 @@ use std::path::Path;
 /// The narrow Lorelake contract this adapter requires. `bedrock::sangdb::Lorelake` satisfies
 /// every method via its existing `commit`/`commit_with`/`checkout`/`log`/etc. surface — a
 /// downstream bridge `impl` wires the two sides. Tests use [`TestLake`](self::tests::TestLake),
-/// a hashtrinity-only mock.
+/// a apeiron-only mock.
 pub trait LorelakeApi {
     /// Commit `data` under `ref_name`, returning the version hash. Identical re-commits dedup to
     /// the same version (the byte-identical content-addressing `Lorelake` provides).
@@ -713,13 +713,13 @@ fn read_manifest_str(p: &Path) -> io::Result<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use hashtrinity::crypto::{blake3, to_hex};
+    use apeiron::map::hashtrinity::crypto::{blake3, to_hex};
 
-    /// A minimal `LorelakeApi` over hashtrinity `Table`s — content-defined chunking + version
+    /// A minimal `LorelakeApi` over apeiron `Table`s — content-defined chunking + version
     /// chain + refs + notes, no bedrock dep. This is the test substrate; production code uses
     /// `bedrock::sangdb::Lorelake` (same contract, real persistence).
     ///
-    /// NOT a re-implementation of lorelake — just a hashtrinity-faithful *minimum* the adapter
+    /// NOT a re-implementation of lorelake — just a apeiron-faithful *minimum* the adapter
     /// exercises. The algorithm of the bedrock CAS (gear-hash chunking, ancestry BFS, etc.)
     /// lives in `bedrock::sangdb` and is unchanged by this module.
     pub struct TestLake {

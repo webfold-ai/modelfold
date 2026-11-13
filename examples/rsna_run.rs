@@ -9,12 +9,12 @@
 //!   cargo run --release -p modelfold --example rsna_run -- --endpoint https://10.0.63.12:3905
 //!     [--cache <dir>] [--target ACL] [--codes 16] [--order 2]
 
-use hashtrinity::sync::s3::S3;
 use modelfold::medical::msx::{self, FEAT_D, PLANES, RAND_IN};
 use modelfold::token_countlm::TokenCountLM;
 use modelfold::veccode::VecCodebook;
 use std::collections::HashMap;
 use std::time::Instant;
+use transport::sync::s3::S3;
 
 /// Minimal RFC 4180 CSV field splitter — quoted fields may contain commas and newlines
 /// (the RSNA report column is free text and breaks naive line splitting).
@@ -105,6 +105,7 @@ fn parse_args() -> (S3, String, String, usize, usize) {
         secret: std::env::var("AWS_SECRET_ACCESS_KEY").unwrap(),
         path_style: true,
         verify: false,
+        plain: false,
     };
     (s3, cache, target, codes, order)
 }

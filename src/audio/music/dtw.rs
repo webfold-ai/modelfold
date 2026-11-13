@@ -1,4 +1,4 @@
-//! DTW (dynamic time warping) on the hashtrinity::Table substrate.
+//! DTW (dynamic time warping) on the apeiron::map::hashtrinity::Table substrate.
 //!
 //! The thesis (`docs/MUSIC-AI.md` §5.4): the DP table for `(phone, frame)`
 //! alignment is the same fold the rest of modelfold uses. The cell key
@@ -15,7 +15,7 @@
 //! compute local cost as the negative log-likelihood of the phone at the
 //! frame, run DTW, return the optimal alignment.
 
-use hashtrinity::CoordMap;
+use apeiron::map::hashtrinity::CoordMap;
 
 /// Configuration for DTW.
 #[derive(Clone, Copy, Debug, PartialEq)]

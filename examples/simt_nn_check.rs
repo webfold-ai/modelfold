@@ -57,7 +57,7 @@ fn f16_to_f32(h: u16) -> f32 {
 }
 
 fn cell(i: u64) -> f32 {
-    let h = i.wrapping_mul(hashtrinity::PHI) >> 40;
+    let h = i.wrapping_mul(apeiron::map::hashtrinity::PHI) >> 40;
     (h as f32) / 8_388_608.0 - 1.0
 }
 

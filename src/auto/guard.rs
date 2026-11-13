@@ -34,7 +34,7 @@
 
 /// A text's fingerprint: the sorted, deduplicated set of its lowercase word-unigram and
 /// word-bigram FNV-1a-32 hashes. A sorted `Vec`, not a `HashSet`: the fold workspace's own rule is
-/// "no std::collections maps/sets directly, use `hashtrinity`" — a merge over two sorted lists
+/// "no std::collections maps/sets directly, use `apeiron`" — a merge over two sorted lists
 /// computes Jaccard intersection/union without needing a set at all, so this crate stays
 /// zero-dependency instead of reaching for either.
 ///
@@ -111,7 +111,7 @@ impl Sketch {
         &self.0
     }
 
-    /// Hand-rolled serialization (no serde, per this workspace's own "hashtrinity/hand-rolling
+    /// Hand-rolled serialization (no serde, per this workspace's own "wirefold/hand-rolling
     /// covers it" rule): a length-prefixed array of little-endian `u32` hashes.
     #[must_use]
     pub fn to_bytes(&self) -> Vec<u8> {

@@ -32,7 +32,7 @@
 #![forbid(unsafe_code)]
 
 use crate::cast::harness::stamp_of;
-use hashtrinity::{FoldExt, Table};
+use apeiron::map::hashtrinity::{FoldExt, Table};
 
 /// One discrete regime column to project into a stamp field.
 ///
@@ -170,7 +170,7 @@ fn civil_from_days(z: i64) -> (i64, u32, u32) {
 /// value → 1, …). Each row's output `Vec` holds one field per **resolved** fact, in `facts` order;
 /// facts whose column is missing are skipped. Rows are aligned to `cols[0]`'s length.
 ///
-/// The enum-assignment map is built with `hashtrinity`'s `index_by` collector (no `HashMap`), per
+/// The enum-assignment map is built with `apeiron`'s `index_by` collector (no `HashMap`), per
 /// the fold substrate rule.
 #[must_use]
 pub fn ontology_stamps(ontology: &Ontology, header: &[String], cols: &[Vec<f64>]) -> Vec<Vec<u32>> {
@@ -204,7 +204,7 @@ pub fn ontology_stamps(ontology: &Ontology, header: &[String], cols: &[Vec<f64>]
 
 /// Quantize a column into first-appearance enum indices: first-seen value → 0, next new → 1, …
 ///
-/// Uses `hashtrinity::Table` for the membership set and `FoldExt::index_by` for the value→rank map
+/// Uses `apeiron::map::hashtrinity::Table` for the membership set and `FoldExt::index_by` for the value→rank map
 /// (the fold substrate — no `HashMap`/`HashSet`).
 fn enum_ranks(col: &[f64]) -> Vec<u32> {
     // Distinct values in first-appearance order (membership via Table::mark / Table::has).

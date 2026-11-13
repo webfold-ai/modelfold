@@ -8,7 +8,7 @@ fn stream_sizes(packed: &[u8]) -> Vec<(usize, usize)> {
     for _ in 0..4 {
         let zl = u64::from_le_bytes(packed[p..p + 8].try_into().unwrap()) as usize;
         p += 8;
-        let raw = hashtrinity::codec::lz::decompress(&packed[p..p + zl]).len();
+        let raw = wirefold::codec::lz::decompress(&packed[p..p + zl]).len();
         out.push((zl, raw));
         p += zl;
     }

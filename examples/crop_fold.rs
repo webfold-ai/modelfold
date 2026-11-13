@@ -409,7 +409,7 @@ fn main() {
     let n_hold = n_lines - n_train;
 
     // ── Fold (streamed parallel batches) ─────────────────────────────────────
-    // Generate streams in batches of ~8M keys, fold via fold_batch_par (hashtrinity
+    // Generate streams in batches of ~8M keys, fold via fold_batch_par (apeiron
     // partition/drain).  Each batch: parallel key gen across cores, concurrent shard
     // drain — no locks, no merge.  Streams live only for their batch's lifetime.
     let t_total = Instant::now();

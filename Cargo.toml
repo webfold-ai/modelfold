@@ -3,7 +3,7 @@ name = "modelfold"
 version = "0.1.0"
 edition = "2021"
 license = "Apache-2.0"
-description = "The ML primitives of x = B/U — emit (GPU kernel-gen), carrier (quantization), and the fold (closed-form training) — standing on the hashtrinity Table. The reusable substrate a serving application composes."
+description = "The ML primitives of x = B/U — emit (GPU kernel-gen), carrier (quantization), and the fold (closed-form training) — standing on the apeiron Table. The reusable substrate a serving application composes."
 
 # Rust Implementation Standard clause 4.2 / Annex E.2. The gates read this field to
 # decide which controls apply; a crate with no profile has no controls above the L1 floor.
@@ -15,7 +15,10 @@ missing_docs = "warn"
 
 [dependencies]
 guardfold = { git = "https://github.com/Ptyktos/guardfold" }
-hashtrinity = { git = "https://github.com/Ptyktos/hashtrinity", rev = "4dbdf4045791097f3c76c8e30e024a8361cb7b20", default-features = false, features = ["codec", "compress", "syntax", "derive", "hex", "base64", "syncfold"] }
+wirefold = { git = "https://github.com/webfold-ai/wirefold", rev = "d8bbc576b66ad93d6a1ef6438d4183def00ba6ee", features = ["syntax", "derive"] }
+apeiron = { git = "https://github.com/webfold-ai/apeiron", rev = "95610894305f936d79a477bd96314d54ff9157b2" }
+# S3 + SigV4 for the three RSNA examples only (moved out of apeiron into `transport`). Optional, behind `s3`, so it is not charged to the other examples.
+transport = { git = "https://github.com/Ptyktos/transport", rev = "9b3131f0b6f7aa33a3427a2df908186271a0ffeb", default-features = false, features = ["syncfold"], optional = true }
 rayon = "1.12"
 libc = "0.2"
 serde = { version = "1", features = ["derive"] }
@@ -28,7 +31,7 @@ cast-cli-macro = { path = "cast-cli-macro" }
 parquet = { version = "54", default-features = false, features = ["arrow", "snap", "zstd"], optional = true }
 arrow-array = { version = "54", optional = true }
 arrow-schema = { version = "54", optional = true }
-# subsumed into hashtrinity::crypto
+# subsumed into apeiron::crypto
 
 [dev-dependencies]
 fontdue = "0.9"
@@ -46,9 +49,10 @@ default = ["codec"]
 # MRNet ingest: HuggingFace parquet with Array3D<float16> planes → medical::knee::SliceCache.
 # Optional + feature-gated so arrow is NOT charged to this crate's ~100 examples (see the
 # dev-dependency note above — the same trap, one aisle over).
+s3 = ["dep:transport"]
 mrnet = ["dep:parquet", "dep:arrow-array", "dep:arrow-schema"]
 # The `.seed` store faces (Seal::pack/unpack, CountLM save/load, gptq chart serialization) that ride
-# hashtrinity's codec — the code guarded by `#[cfg(feature = "codec")]` in these modules. On by default.
+# wirefold's codec — the code guarded by `#[cfg(feature = "codec")]` in these modules. On by default.
 codec = []
 # The sovereign GPU runtime (src/gpu): dlopen Vulkan device + dispatch. The kernel-gen (simt/simt_nn)
 # stays always-on; this gates the runtime that dispatches it, and the emit examples that touch it.
@@ -169,11 +173,11 @@ required-features = ["diagnostic-examples"]
 
 [[example]]
 name = "rsna_cache_build"
-required-features = ["diagnostic-examples"]
+required-features = ["diagnostic-examples", "s3"]
 
 [[example]]
 name = "rsna_run"
-required-features = ["diagnostic-examples"]
+required-features = ["diagnostic-examples", "s3"]
 
 [[example]]
 name = "check_code_mean"
@@ -267,3 +271,8 @@ required-features = ["gpu"]
 [[example]]
 name = "mrnet_to_knee"
 required-features = ["mrnet"]
+
+# Pulls its data over S3 through `transport`; build with `--features s3`.
+[[example]]
+name = "rsna_convert"
+required-features = ["s3"]

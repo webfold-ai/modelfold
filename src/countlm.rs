@@ -1,4 +1,4 @@
-//! `CountLM` — the fold-model: a byte language model whose entire state IS a [`hashtrinity::Table`].
+//! `CountLM` — the fold-model: a byte language model whose entire state IS a [`apeiron::map::hashtrinity::Table`].
 //!
 //! The Table's CPU face is a hashmap; its GPU face (`crate::gpu`) is quantized compute; this is its
 //! **learning** face. Training is the count/accumulate merge over the suffix filtration (one pass,
@@ -25,7 +25,7 @@
 
 #[cfg(feature = "codec")]
 use crate::integrity::Integrity;
-use hashtrinity::Table;
+use apeiron::map::hashtrinity::Table;
 
 /// The flat count state: `(order, packed-context, byte) → occurrence count`. The suffix filtration
 /// as one Table; the fold is [`Table::add`] on the `Copy` key (foldhash, no `String`, no per-token
@@ -38,7 +38,7 @@ type Flat = Table<(u8, u64, u16), i64>;
 /// **Order is NOT bounded by 8.** For a context of ≤8 bytes the pack is LOSSLESS (a bijection
 /// into the u64 — exact, zero collisions, and `drop_oldest` masks the high byte for the KN
 /// continuation trick). Above 8 it is a rolling FNV hash of the whole window — the same key the
-/// hashtrinity Table is built to carry, so the context reaches as far as you want (chunk to
+/// apeiron Table is built to carry, so the context reaches as far as you want (chunk to
 /// tokens and each unit is a word; the "8" was only ever the lossless-pack ceiling, not the
 /// architecture). Low orders stay lossless (where collisions would hurt); the long lanes are
 /// exact-match-or-back-off (a seen long context fires, else the KN base carries it).
@@ -347,7 +347,7 @@ impl CountLM {
     /// Serialize the trained counts to the `.seed` **collapse** — the `x=B/U` operation
     /// (`theory/SEED_SPEC.md`: one primitive, three faces — this is the *lossless* face, the exact
     /// residual entropy-coded; quantization is the *lossy* face of the same collapse). The counts
-    /// (as integer columns) go through [`hashtrinity::codec`]'s context-mixing coder, so the `.seed` is
+    /// (as integer columns) go through [`wirefold::codec`]'s context-mixing coder, so the `.seed` is
     /// compressed, not a raw dump. Requires the `codec` feature (the collapse itself). Layout:
     /// `HTCLM01` magic + order + `(order, packed-ctx, byte, count)` entries, then `codec::compress`.
     #[cfg(feature = "codec")]
@@ -364,7 +364,7 @@ impl CountLM {
     #[cfg(feature = "codec")]
     pub fn seed_bytes(&self) -> Vec<u8> {
         let mut out = SEED_MAGIC.to_vec();
-        out.extend_from_slice(&hashtrinity::codec::compress(&self.seed_payload()));
+        out.extend_from_slice(&wirefold::codec::compress(&self.seed_payload()));
         crate::integrity::seal(&mut out);
         out
     }
@@ -398,7 +398,7 @@ impl CountLM {
     #[cfg(feature = "codec")]
     pub fn seed_len(&self) -> usize {
         // magic + codec stream + trailer: the length of the file `save` writes (`train::evolve` prices on it)
-        SEED_MAGIC.len() + hashtrinity::codec::compress(&self.seed_payload()).len() + 8
+        SEED_MAGIC.len() + wirefold::codec::compress(&self.seed_payload()).len() + 8
     }
 
     /// Load a `.seed` written by [`CountLM::save`] (decompress the collapse, replay the counts).
@@ -431,7 +431,7 @@ impl CountLM {
     /// stream) cannot be verified; its declared length is bounded, a decoder panic is caught and reported, and
     /// the payload's entry count is checked against the bytes present before anything is sized from it.
     /// The codec's own inner allocations on a damaged OLD stream are not bounded here (they live in
-    /// `hashtrinity`), which is the reason new seeds carry the trailer.
+    /// `apeiron`), which is the reason new seeds carry the trailer.
     #[cfg(feature = "codec")]
     pub fn from_seed_bytes_checked(bytes: &[u8]) -> std::io::Result<(CountLM, Integrity)> {
         use crate::integrity::{invalid, unseal};
@@ -1252,7 +1252,7 @@ fn decode_seed(stream: &[u8]) -> std::io::Result<Vec<u8>> {
             ))
         }
     }
-    std::panic::catch_unwind(|| hashtrinity::codec::decompress(stream))
+    std::panic::catch_unwind(|| wirefold::codec::decompress(stream))
         .map_err(|_| bad("bad .seed: the codec stream is corrupt"))
 }
 
@@ -2274,7 +2274,7 @@ mod tests {
     #[test]
     fn old_seed_loads_unchecked_and_truncation_never_panics() {
         let m = seed_model();
-        let old = hashtrinity::codec::compress(&m.seed_payload());
+        let old = wirefold::codec::compress(&m.seed_payload());
         let (back, how) = CountLM::from_seed_bytes_checked(&old).unwrap();
         assert_eq!(how, Integrity::Unchecked);
         assert!(same_counts(&m, &back));
@@ -2294,7 +2294,7 @@ mod tests {
     fn seed_payload_counts_and_ranges_are_validated() {
         let seal = |payload: &[u8]| {
             let mut out = SEED_MAGIC.to_vec();
-            out.extend_from_slice(&hashtrinity::codec::compress(payload));
+            out.extend_from_slice(&wirefold::codec::compress(payload));
             crate::integrity::seal(&mut out);
             out
         };

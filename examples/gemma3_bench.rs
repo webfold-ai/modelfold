@@ -370,10 +370,11 @@ fn main() {
             // still lines up between fold time and read time.
             let rounds_text = std::fs::read_to_string(rounds_path)
                 .unwrap_or_else(|e| panic!("read {rounds_path}: {e}"));
-            let mut compact: hashtrinity::Table<u32, u32> = hashtrinity::Table::new();
+            let mut compact: apeiron::map::hashtrinity::Table<u32, u32> =
+                apeiron::map::hashtrinity::Table::new();
             let mut compact_rev: Vec<u32> = Vec::new();
             let to_compact = |real: u32,
-                              compact: &mut hashtrinity::Table<u32, u32>,
+                              compact: &mut apeiron::map::hashtrinity::Table<u32, u32>,
                               rev: &mut Vec<u32>|
              -> u32 {
                 if let Some(&c) = compact.get(&real) {
@@ -491,10 +492,11 @@ fn main() {
                 .map(|l| l.split_whitespace().map(|s| s.parse().unwrap()).collect())
                 .filter(|r: &Vec<u32>| !r.is_empty())
                 .collect();
-            let mut compact: hashtrinity::Table<u32, u32> = hashtrinity::Table::new();
+            let mut compact: apeiron::map::hashtrinity::Table<u32, u32> =
+                apeiron::map::hashtrinity::Table::new();
             let mut compact_rev: Vec<u32> = Vec::new();
             let to_compact = |real: u32,
-                              compact: &mut hashtrinity::Table<u32, u32>,
+                              compact: &mut apeiron::map::hashtrinity::Table<u32, u32>,
                               rev: &mut Vec<u32>|
              -> u32 {
                 if let Some(&c) = compact.get(&real) {

@@ -7,7 +7,7 @@
 #![allow(missing_docs)]
 
 use super::*;
-use hashtrinity::Dense;
+use apeiron::map::hashtrinity::Dense;
 use std::fmt;
 
 // ---------------------------------------------------------------------------------------------

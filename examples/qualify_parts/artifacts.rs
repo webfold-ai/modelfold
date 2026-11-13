@@ -296,7 +296,7 @@ fn fp_f32(h: &mut Vec<u8>, v: &[f32]) {
 /// Canonical digest of a byte `CountLM`: its `.seed` payload entries, sorted (the table iterates in hash order).
 pub fn countlm_digest(lm: &CountLM) -> u64 {
     let b = lm.seed_bytes();
-    let payload = hashtrinity::codec::decompress(&b[5..b.len() - 8]); // `HTCK2` magic, codec stream, trailer
+    let payload = wirefold::codec::decompress(&b[5..b.len() - 8]); // `HTCK2` magic, codec stream, trailer
     let mut ent: Vec<&[u8]> = payload[16..].chunks_exact(19).collect();
     ent.sort_unstable();
     let mut h = payload[..16].to_vec();
