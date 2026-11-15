@@ -34,23 +34,7 @@ dependencies = [
 [[package]]
 name = "apeiron"
 version = "0.1.0"
-source = "git+https://github.com/webfold-ai/apeiron?rev=1c3d4a1da565cde409f6f3cb343086aa6853eb9c#1c3d4a1da565cde409f6f3cb343086aa6853eb9c"
-dependencies = [
- "libc",
-]
-
-[[package]]
-name = "apeiron"
-version = "0.1.0"
-source = "git+https://github.com/webfold-ai/apeiron?rev=95610894305f936d79a477bd96314d54ff9157b2#95610894305f936d79a477bd96314d54ff9157b2"
-dependencies = [
- "libc",
-]
-
-[[package]]
-name = "apeiron"
-version = "0.1.0"
-source = "git+https://github.com/webfold-ai/apeiron?rev=d0eda3226193542949306f767d7280404921546f#d0eda3226193542949306f767d7280404921546f"
+source = "git+https://github.com/webfold-ai/apeiron?rev=85b404b8dc89903c5c588a2cd1d10bfa5b9e64bc#85b404b8dc89903c5c588a2cd1d10bfa5b9e64bc"
 dependencies = [
  "libc",
 ]
@@ -462,7 +446,7 @@ dependencies = [
 [[package]]
 name = "guardfold"
 version = "0.1.0"
-source = "git+https://github.com/Ptyktos/guardfold#d9ef868bcc571c8518e918541c2edae41f48c71f"
+source = "git+https://github.com/webfold-ai/guardfold?rev=1c40b98fd1cceae7b94696feb56eda70c29ee365#1c40b98fd1cceae7b94696feb56eda70c29ee365"
 
 [[package]]
 name = "half"
@@ -629,7 +613,7 @@ checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
 name = "modelfold"
 version = "0.1.0"
 dependencies = [
- "apeiron 0.1.0 (git+https://github.com/webfold-ai/apeiron?rev=95610894305f936d79a477bd96314d54ff9157b2)",
+ "apeiron",
  "arrow-array",
  "arrow-schema",
  "cast-cli-macro",
@@ -642,7 +626,7 @@ dependencies = [
  "serde_json",
  "transcode",
  "transport",
- "wirefold 0.1.0 (git+https://github.com/webfold-ai/wirefold?rev=d8bbc576b66ad93d6a1ef6438d4183def00ba6ee)",
+ "wirefold",
 ]
 
 [[package]]
@@ -839,9 +823,9 @@ dependencies = [
 [[package]]
 name = "relayfold"
 version = "0.1.0"
-source = "git+https://github.com/Ptyktos/relayfold?rev=b50b9e198f41fa9f2c2a7c86cc5dc14ad97e41e4#b50b9e198f41fa9f2c2a7c86cc5dc14ad97e41e4"
+source = "git+https://github.com/Ptyktos/relayfold?rev=ef73381b1133348a786c4713e68de075d526c769#ef73381b1133348a786c4713e68de075d526c769"
 dependencies = [
- "wirefold 0.1.0 (git+https://github.com/webfold-ai/wirefold?rev=ba9a71284844cd1a7f14ae3b7105ad972aaa9e07)",
+ "wirefold",
 ]
 
 [[package]]
@@ -1047,9 +1031,9 @@ source = "git+https://github.com/webfold-ai/transcode?rev=f855e4217105863354f58c
 [[package]]
 name = "transport"
 version = "0.4.0"
-source = "git+https://github.com/Ptyktos/transport?rev=9b3131f0b6f7aa33a3427a2df908186271a0ffeb#9b3131f0b6f7aa33a3427a2df908186271a0ffeb"
+source = "git+https://github.com/Ptyktos/transport?rev=841ef57b78a08a7cf105a3ad58f4a8f07970770b#841ef57b78a08a7cf105a3ad58f4a8f07970770b"
 dependencies = [
- "apeiron 0.1.0 (git+https://github.com/webfold-ai/apeiron?rev=d0eda3226193542949306f767d7280404921546f)",
+ "apeiron",
  "aws-lc-rs",
  "bytes",
  "relayfold",
@@ -1225,24 +1209,16 @@ dependencies = [
 [[package]]
 name = "wirefold"
 version = "0.1.0"
-source = "git+https://github.com/webfold-ai/wirefold?rev=ba9a71284844cd1a7f14ae3b7105ad972aaa9e07#ba9a71284844cd1a7f14ae3b7105ad972aaa9e07"
+source = "git+https://github.com/webfold-ai/wirefold?rev=28d875794d4541eb952d23984be411348dc3f1c0#28d875794d4541eb952d23984be411348dc3f1c0"
 dependencies = [
- "apeiron 0.1.0 (git+https://github.com/webfold-ai/apeiron?rev=d0eda3226193542949306f767d7280404921546f)",
-]
-
-[[package]]
-name = "wirefold"
-version = "0.1.0"
-source = "git+https://github.com/webfold-ai/wirefold?rev=d8bbc576b66ad93d6a1ef6438d4183def00ba6ee#d8bbc576b66ad93d6a1ef6438d4183def00ba6ee"
-dependencies = [
- "apeiron 0.1.0 (git+https://github.com/webfold-ai/apeiron?rev=1c3d4a1da565cde409f6f3cb343086aa6853eb9c)",
+ "apeiron",
  "wirefold_derive",
 ]
 
 [[package]]
 name = "wirefold_derive"
 version = "0.1.0"
-source = "git+https://github.com/webfold-ai/wirefold?rev=d8bbc576b66ad93d6a1ef6438d4183def00ba6ee#d8bbc576b66ad93d6a1ef6438d4183def00ba6ee"
+source = "git+https://github.com/webfold-ai/wirefold?rev=28d875794d4541eb952d23984be411348dc3f1c0#28d875794d4541eb952d23984be411348dc3f1c0"
 
 [[package]]
 name = "wit-bindgen"
@@ -1309,11 +1285,3 @@ dependencies = [
  "cc",
  "pkg-config",
 ]
-
-[[patch.unused]]
-name = "guardfold"
-version = "0.1.0"
-
-[[patch.unused]]
-name = "modelfold"
-version = "0.1.0"
