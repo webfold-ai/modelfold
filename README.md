@@ -39,3 +39,43 @@ cargo build --release
 ## License
 
 Apache-2.0 (see [LICENSE](./LICENSE)). Third-party attributions for the pretrained-model ports are kept in [licenses/NOTICE](./licenses/NOTICE). Ptyktos substrate (fold-extracted).
+
+<!-- webfold-release:start -->
+## What this is
+
+**Modelfold** holds the learned-model primitives the folds call: the linear heads, the logistic fit, and the compact models used for routing, ranking, and reranking.
+
+## Quick start
+
+```bash
+cargo test --release
+```
+
+## Status
+
+Merged on `main`: the closed-form heads and the memorybench-pinned revisions.
+
+## Reproducing the published numbers
+
+The MLCommons atlas, the fleet benchmark, and the pre-print's tables are reproduced by the
+`webfold-ai/repro` package (private during the release window): one setup script, one test runner,
+and a setup guide that names the dataset, the hardware tiers, and the expected values per tier.
+Numbers quoted here are measured outputs of merged `main` commits, not projections.
+
+## Authors and attribution
+
+- **Lucas 'Paperboy' Rose-Winters** — creator of `apeiron` and the machine-proof framework whose Gram/Cholesky path the heads implement; his work inspired and underpins this crate.
+- **Clay Townsend** — co-author of the pre-print and of the closed-form head analysis.
+- **Clay Townsend** and **Liam Lloyd** — core of the pre-print and of the benchmark narrative.
+- **TWN / Webfold AI** (Hobart, Tasmania, Australia) — platform integration, production services,
+  release engineering, and the business framing.
+
+## License
+
+See `LICENSE` in this repository. Third-party datasets and models keep their own terms; the
+reproduction guide names each one and where its licence applies.
+
+## Part of
+
+**Webfold AI** — an Australian AI lab based in Tasmania, Australia. <https://webfold.ai>
+<!-- webfold-release:end -->
