@@ -81,8 +81,8 @@ pub use crate::tokenizer::Tokenizer;
 /// Forward-only finetuning — `FoldAdapter`, a domain count-fold that refines a base model's
 /// distribution by Kneser–Ney lanes (exact, order-free, exactly unfoldable). Beats LoRA without a
 /// gradient (`MLPrimitivesBridge.lean §6b`).
-pub use crate::train::finetune::FoldAdapter;
 
+pub use crate::train::finetune::FoldAdapter;
 pub mod media;
 pub mod quant;
 /// Activation-aware weight quantization — `Seal`, the proven `√τ` chart (`Numerics.lean §N5`) that
@@ -100,6 +100,8 @@ pub mod quant;
 /// does not. Semantics read from a working reference, not inferred; see the module doc.
 pub mod text;
 
+pub use crate::train::crossmoment::{CrossEncoder, CrossMoment};
+pub use crate::train::cca::{Cca, CcaEncoder, LdaEncoder};
 pub use crate::train::ridgefold::{RidgeFold, RidgeStream};
 /// The Nemotron-H CPU decode forward (Mamba2 + MoE + Attention).
 
@@ -213,14 +215,12 @@ pub mod plant;
 /// ceiling that `foldjepa`'s docs identify as the limit on every contestant (SGD, Adam and a
 /// transformer all tie at it). Order-free, shard-mergeable and exactly unfoldable — proven in
 /// `Song/Moments` (UNVERIFIED: no such module on any `song` branch) §6 (`cca_is_a_fold`, `cca_shards_in_any_order`, `cca_unfolds_exactly`).
-pub use crate::train::crossmoment::{CrossEncoder, CrossMoment};
 
 /// Real CCA — the whitened rung above [`crossmoment`]'s PLS: `Sxx⁻ᐟ² Sxy Syy⁻ᐟ²`, closed-form,
 /// via the two moments [`foldtrain::FoldTrainer`] already accumulates for ridge (no new O(d²)
 /// mechanism) and the same power-iteration idiom [`spectral`] uses for the eigensolve. Its
 /// singular values are canonical CORRELATIONS, provably in `[0,1]` — the bound PLS cannot give,
 /// checked directly against PLS on the same data in `cca`'s own test suite.
-pub use crate::train::cca::{Cca, CcaEncoder, LdaEncoder};
 
 /// A learned vector Lloyd codebook — the generalisation of `boostfold::quant::fit`
 /// (`Song/BoostKernel` (on song's unmerged branch `clay/song-boost-tabular-integer-grid`, `4dec433`)'s `lloydFit`) from a scalar to an arbitrary-dimensional feature.
@@ -241,15 +241,14 @@ pub mod audio;
 /// free of a `bedrock` dep — the cycle `bedrock → modelfold → bedrock` would otherwise form).
 /// The downstream `impl LorelakeApi for bedrock::sangdb::Lorelake` bridge is a one-liner outside
 /// this crate.
-pub mod checkpoint;
 /// The GPU runtime (device / buffer / pipeline / dispatch) that dispatches the `simt`/`simt_nn`
 /// kernel builders — the device-side parallel of the apeiron Table. Sovereign dlopen Vulkan FFI.
+pub mod checkpoint;
 #[cfg(feature = "gpu")]
 pub mod gpu;
 /// The shared defence of the persisted formats against truncated and corrupted input: the trailing
 /// checksum the new format versions end in, and a bounds-checked reader for untrusted bytes.
 pub mod integrity;
-pub mod tracker;
 pub use crate::data::column::{Column, ColumnField};
 
 /// Model-neutral vision geometry, observations, post-processing, and evaluation. Detection,
@@ -275,7 +274,6 @@ pub mod train;
 /// — the same B-face the ontology ingest uses, so the config format is just another
 /// `SyntaxTerm` and shares the term library's serializers. No serde, no clap, no
 /// `serde_json`/`serde_yaml` — just the B face over wirefold.
-pub mod eval;
 
 /// Sparse FFT — the cone-fraction-gated path for k-sparse spectra. The gate
 /// decision is proved in `proof/Substrate/Algebra/SparseFFT/SparseFFTGate.lean`;
