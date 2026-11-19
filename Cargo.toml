@@ -104,39 +104,11 @@ name = "food_inspect"
 required-features = ["ont-tools"]
 
 [[example]]
-name = "voice_agent_bridge"
-required-features = ["voice-tools"]
-
-[[example]]
 name = "select_face_demo"
 required-features = ["diagnostic-examples"]
 
 [[example]]
-name = "spectral_debug"
-required-features = ["diagnostic-examples"]
-
-[[example]]
-name = "verify_ridge"
-required-features = ["diagnostic-examples"]
-
-[[example]]
-name = "test_dct"
-required-features = ["diagnostic-examples"]
-
-[[example]]
-name = "rotor_capacity_sweep"
-required-features = ["diagnostic-examples"]
-
-[[example]]
-name = "inspect_bright_codes"
-required-features = ["diagnostic-examples"]
-
-[[example]]
 name = "qwen35_debug"
-required-features = ["diagnostic-examples"]
-
-[[example]]
-name = "rotor_forward_mode_check"
 required-features = ["diagnostic-examples"]
 
 [[example]]
@@ -148,63 +120,9 @@ name = "ridge_quant_bench"
 required-features = ["diagnostic-examples"]
 
 [[example]]
-name = "rotor_rope_fold"
-required-features = ["diagnostic-examples"]
-
-[[example]]
-name = "single_patch_test"
-required-features = ["diagnostic-examples"]
-
-[[example]]
-name = "trace_denoise"
-required-features = ["diagnostic-examples"]
-
-[[example]]
-name = "trace_worst"
-required-features = ["diagnostic-examples"]
-
-[[example]]
-name = "inspect_cases"
-required-features = ["diagnostic-examples"]
-
-[[example]]
 name = "flow_fold"
 required-features = ["diagnostic-examples"]
 
-[[example]]
-name = "rsna_cache_build"
-required-features = ["diagnostic-examples", "s3"]
-
-[[example]]
-name = "rsna_run"
-required-features = ["diagnostic-examples", "s3"]
-
-[[example]]
-name = "check_code_mean"
-required-features = ["diagnostic-examples"]
-
-[[example]]
-name = "inspect_ridge"
-required-features = ["diagnostic-examples"]
-
-[[example]]
-name = "trace_pixels"
-required-features = ["diagnostic-examples"]
-
-[[example]]
-name = "debug_bad_codes"
-required-features = ["diagnostic-examples"]
-
-[[example]]
-name = "debug_bright_ridge"
-required-features = ["diagnostic-examples"]
-
-[[example]]
-name = "test_one_img"
-required-features = ["diagnostic-examples"]
-
-# Examples that dispatch on the GPU runtime (src/gpu) — gated on `gpu` so a featureless build
-# compiles the kernel-gen alone. The rest (foldtrain/countlm/foldnet_demo/… CPU folds) auto-discover.
 [[example]]
 name = "gemv_coop_bench"
 required-features = ["gpu"]
@@ -268,11 +186,3 @@ required-features = ["gpu"]
 name = "submit_latency"
 required-features = ["gpu"]
 
-[[example]]
-name = "mrnet_to_knee"
-required-features = ["mrnet"]
-
-# Pulls its data over S3 through `transport`; build with `--features s3`.
-[[example]]
-name = "rsna_convert"
-required-features = ["s3"]
