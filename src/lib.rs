@@ -166,6 +166,7 @@ pub use crate::quant::veccode::VecCodebook;
 /// kernel builders — the device-side parallel of the apeiron Table. Sovereign dlopen Vulkan FFI.
 pub mod checkpoint;
 #[cfg(feature = "gpu")]
+pub mod gramvt;
 pub mod gpu;
 /// The shared defence of the persisted formats against truncated and corrupted input: the trailing
 /// checksum the new format versions end in, and a bounds-checked reader for untrusted bytes.
