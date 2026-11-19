@@ -1,0 +1,13 @@
+[package]
+name = "ontology-forecast"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "The ontology-conditioned forecaster -- the ontology's link topology becomes tabular features concatenated onto a model's input. Kept separate from sangdb::ontology so the core store doesn't pull in modelfold."
+publish = false
+
+[dependencies]
+sangdb = { git = "https://github.com/Ptyktos/sangdb" }
+modelfold = { git = "https://gitlab.tas.twn.network/twn/ptyktos/modelfold.git", branch = "main" }
+
+[workspace]
