@@ -28,9 +28,9 @@ cast-cli-macro = { path = "cast-cli-macro" }
 # parquet/arrow: OPTIONAL and behind the `mrnet` feature, deliberately NOT a dev-dependency.
 # Cargo charges dev-deps to every example, and this crate has ~100 of them — the same trap the
 # bedrock note below records. Only a build that asks for `--features mrnet` pays for arrow.
-parquet = { version = "54", default-features = false, features = ["arrow", "snap", "zstd"], optional = true }
-arrow-array = { version = "54", optional = true }
-arrow-schema = { version = "54", optional = true }
+parquet = { version = "58", default-features = false, features = ["arrow", "snap", "zstd"], optional = true }
+arrow-array = { version = "58", optional = true }
+arrow-schema = { version = "58", optional = true }
 # subsumed into apeiron::crypto
 
 [dev-dependencies]
