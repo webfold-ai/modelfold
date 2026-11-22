@@ -758,84 +758,18 @@ mod lift_tests {
         assert_eq!(lift.cone_fraction(), 0.0);
     }
 
-    // ---- a minimal PNG writer, so the decoder is tested against real bytes ----
+    // ---- the PNG bytes come from the same codec that decodes them ----
 
-    fn crc32(data: &[u8]) -> u32 {
-        let mut table = [0_u32; 256];
-        for (i, entry) in table.iter_mut().enumerate() {
-            let mut c = i as u32;
-            for _ in 0..8 {
-                c = if c & 1 != 0 {
-                    0xEDB8_8320 ^ (c >> 1)
-                } else {
-                    c >> 1
-                };
-            }
-            *entry = c;
-        }
-        let mut c = 0xFFFF_FFFF_u32;
-        for b in data {
-            c = table[((c ^ u32::from(*b)) & 0xFF) as usize] ^ (c >> 8);
-        }
-        c ^ 0xFFFF_FFFF
-    }
-
-    fn adler32(data: &[u8]) -> u32 {
-        let mut a = 1_u32;
-        let mut b = 0_u32;
-        for byte in data {
-            a = (a + u32::from(*byte)) % 65521;
-            b = (b + a) % 65521;
-        }
-        (b << 16) | a
-    }
-
-    /// A zlib stream of stored (uncompressed) deflate blocks.
-    fn zlib_stored(raw: &[u8]) -> Vec<u8> {
-        let mut out = vec![0x78, 0x01];
-        let mut i = 0;
-        while i < raw.len() {
-            let take = (raw.len() - i).min(65535);
-            let last = if i + take >= raw.len() { 1_u8 } else { 0_u8 };
-            out.push(last);
-            out.extend_from_slice(&(take as u16).to_le_bytes());
-            out.extend_from_slice(&(!(take as u16)).to_le_bytes());
-            out.extend_from_slice(&raw[i..i + take]);
-            i += take;
-        }
-        out.extend_from_slice(&adler32(raw).to_be_bytes());
-        out
-    }
-
-    fn png_chunk(kind: &[u8; 4], body: &[u8]) -> Vec<u8> {
-        let mut out = Vec::new();
-        out.extend_from_slice(&(body.len() as u32).to_be_bytes());
-        out.extend_from_slice(kind);
-        out.extend_from_slice(body);
-        let mut crc_input = kind.to_vec();
-        crc_input.extend_from_slice(body);
-        out.extend_from_slice(&crc32(&crc_input).to_be_bytes());
-        out
-    }
-
-    /// A `w * h` RGB PNG of one colour.
+    /// A `w * h` PNG of one colour, encoded by the crate's own PNG codec.
+    ///
+    /// The codec takes RGBA, so the buffer is RGBA with an opaque alpha.
     fn solid_png(w: u32, h: u32, rgb: [u8; 3]) -> Vec<u8> {
-        let mut raw = Vec::with_capacity((h as usize) * (1 + 3 * w as usize));
-        for _ in 0..h {
-            raw.extend_from_slice(&[0_u8]); // filter: none
-            for _ in 0..w {
-                raw.extend_from_slice(&rgb);
-            }
+        let mut pixels = Vec::with_capacity((w as usize) * (h as usize) * 4);
+        for _ in 0..w * h {
+            pixels.extend_from_slice(&rgb);
+            pixels.push(255);
         }
-        let mut ihdr = Vec::new();
-        ihdr.extend_from_slice(&w.to_be_bytes());
-        ihdr.extend_from_slice(&h.to_be_bytes());
-        ihdr.extend_from_slice(&[8, 2, 0, 0, 0]); // 8-bit, truecolour
-        let mut png = vec![0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
-        png.extend_from_slice(&png_chunk(b"IHDR", &ihdr));
-        png.extend_from_slice(&png_chunk(b"IDAT", &zlib_stored(&raw)));
-        png.extend_from_slice(&png_chunk(b"IEND", &[]));
-        png
+        transcode::png::encode(w, h, &pixels, true).expect("the PNG codec encodes")
     }
 
     /// A real PNG decodes to planar RGB in `[0, 1]`.
