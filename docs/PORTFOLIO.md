@@ -20,7 +20,7 @@ sits ABOVE `guardfold` and consumes it.
 | [`Ptyktos/hermes-agent`](https://github.com/Ptyktos/hermes-agent) | `modelfold::auto` for tool-call admission. | Path-dep. |
 | [`Ptyktos/sondera-coding-agent-hooks`](https://github.com/Ptyktos/sondera-coding-agent-hooks) | `modelfold::auto` for per-hook admission. | Path-dep. |
 | `ptyktos-agent` (Ptyktos' agent runtime) | `modelfold::auto` for tool-decision. | Path-dep. |
-| `sangdb` | Indirect — `modelfold::auto` powers the `auto_unit` decision. | Path-dep. |
+| `iotadb` | Indirect — `modelfold::auto` powers the `auto_unit` decision. | Path-dep. |
 | `ai-gateway` | `modelfold::auto::Decision` shape for the verdict flow. | Path-dep. |
 
 ## `modelfold` consumes
@@ -53,7 +53,7 @@ sits ABOVE `guardfold` and consumes it.
   Ptyktos maintenance control plane. Audits `modelfold`'s deps.
 - [`Ptyktos/json-render`](https://github.com/Ptyktos/json-render) —
   Ptyktos' universal JSON renderer (the source of `wirefold`).
-- `opsfold`, `bedrock`, `bedrock-fix`, `sangdb`, `ai-gateway`,
+- `opsfold`, `bedrock`, `bedrock-fix`, `iotadb`, `ai-gateway`,
   `ptyktos-agent` — other Ptyktos Rust consumers.
 - [`Ptyktos/sdirstat`](https://github.com/Ptyktos/sdirstat),
   [`Ptyktos/youtube-transcript-search`](https://github.com/Ptyktos/youtube-transcript-search),
@@ -69,7 +69,7 @@ with `modelfold`:
 | Project | What it is | Relation |
 |---|---|---|
 | [`Tasmanian-Cloud/loro`](https://github.com/Tasmanian-Cloud/loro) | The Ptyktos-local event log (CRDT). | Pairs with `modelfold::auto`'s decision for the audit trail. |
-| [`Tasmanian-Cloud/logosgraph`](https://github.com/Tasmanian-Cloud/logosgraph) | Knowledge graph. | Adjacent (powers the `sangdb` ontology store). |
+| [`Tasmanian-Cloud/logosgraph`](https://github.com/Tasmanian-Cloud/logosgraph) | Knowledge graph. | Adjacent (powers the `iotadb` ontology store). |
 | [`Tasmanian-Cloud/iroh`](https://github.com/Tasmanian-Cloud/iroh) (and `-blobs`, `-gossip`, `-services`, `-doctor`, `-tor-transport`, `-ssh`) | iroh mesh stack. | N/A directly. |
 | [`Tasmanian-Cloud/freighter`](https://github.com/Tasmanian-Cloud/freighter) | The Ptyktos container-image registry. | Publishes modelfold images. |
 | [`Tasmanian-Cloud/cloud-detect`](https://github.com/Tasmanian-Cloud/cloud-detect) | Small detection utility. | N/A. |

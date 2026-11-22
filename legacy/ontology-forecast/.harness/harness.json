@@ -1,5 +1,5 @@
 {
-  "task": "Verify ontology-forecast crate builds against sangdb::ontology instead of the abandoned ontology-store",
+  "task": "Verify ontology-forecast crate builds against iotadb::ontology instead of the abandoned ontology-store",
   "repo_root": "/home/ctown/projects/ontology-forecast",
   "created_by": "syndesi harness",
   "phase": "Planning",

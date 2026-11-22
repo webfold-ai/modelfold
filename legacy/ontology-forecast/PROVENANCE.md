@@ -11,11 +11,11 @@ validation MAE, and feeds them to the **DirectFold** global channel.
 ontology wiring, and that belongs wherever an `OntologyStore` is in scope.
 
 **It does not build, and did not build before the move.** Its two dependencies were
-`sangdb` from `github.com/Ptyktos/sangdb` (retired org) and `modelfold` from
+`iotadb` from `github.com/webfold-ai/iotadb` (retired org) and `modelfold` from
 `gitlab.tas.twn.network/twn/ptyktos/modelfold.git` (retired internal GitLab) — a stale copy of this very
 repository, pinned by branch. `Cargo.toml.legacy`/`Cargo.lock.legacy` are renamed so this workspace's
 build is untouched.
 
-To revive it: point the sangdb dep at `webfold-ai/iotadb` (or the store crate), replace `modelfold::`
+To revive it: point the iotadb dep at `webfold-ai/iotadb` (or the store crate), replace `modelfold::`
 paths with `crate::`, and gate it behind a feature so the model library does not acquire a store
 dependency for everyone.

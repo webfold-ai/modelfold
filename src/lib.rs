@@ -239,7 +239,7 @@ pub mod audio;
 /// peregrine-unsloth's lossless `{manifest.tsv, data.bin, meta.tsv}` face and a Lorelake-shaped
 /// CAS substrate (consumed through the [`crate::checkpoint::LorelakeApi`] trait so modelfold stays
 /// free of a `bedrock` dep — the cycle `bedrock → modelfold → bedrock` would otherwise form).
-/// The downstream `impl LorelakeApi for bedrock::sangdb::Lorelake` bridge is a one-liner outside
+/// The downstream `impl LorelakeApi for bedrock::iotadb::Lorelake` bridge is a one-liner outside
 /// this crate.
 pub mod checkpoint;
 /// The GPU runtime (device / buffer / pipeline / dispatch) that dispatches the `simt`/`simt_nn`

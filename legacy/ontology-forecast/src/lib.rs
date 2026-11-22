@@ -37,8 +37,8 @@
 //! The forecaster doesn't know what region it's in. It traverses whatever
 //! relationships the store defines.
 
-use sangdb::ontology::OntologyStore;
-use sangdb::ontology::Relationship;
+use iotadb::ontology::OntologyStore;
+use iotadb::ontology::Relationship;
 use modelfold::cast::direct::{detect_period, ema, Config, DirectFold};
 
 /// A variable registered in the ontology store, with its time-series data.

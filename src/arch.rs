@@ -11799,7 +11799,7 @@ pub mod token_countlm {
         }
 
         /// The `.seed` bytes — exactly what [`Self::save`] writes, built in memory. Split out so a
-        /// caller holding the model in a content-addressed store (e.g. `bedrock::sangdb`/lorelake) has
+        /// caller holding the model in a content-addressed store (e.g. `bedrock::iotadb`/lorelake) has
         /// the bytes with no path to give, the same reason [`CountLM::seed_bytes`] is split out.
         pub fn seed_bytes(&self) -> Vec<u8> {
             // Two passes (count, then write straight into `payload`), not a collected

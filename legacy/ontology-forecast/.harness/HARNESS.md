@@ -1,4 +1,4 @@
-# Harness — Verify ontology-forecast crate builds against sangdb::ontology instead of the abandoned ontology-store
+# Harness — Verify ontology-forecast crate builds against iotadb::ontology instead of the abandoned ontology-store
 
 repo: /home/ctown/projects/ontology-forecast · phase: Planning
 

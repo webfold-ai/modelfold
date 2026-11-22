@@ -279,7 +279,7 @@ pub struct BomVerificationReport {
 /// Minimal store interface needed to verify a sealed BOM's reproduction closure.
 ///
 /// Defined as a trait so the verification function lives in `modelfold` without depending on
-/// `bedrock`. The natural implementor is `bedrock::sangdb::DatasetStore`, whose
+/// `bedrock`. The natural implementor is `bedrock::iotadb::DatasetStore`, whose
 /// `checkout(version_hash)` and `get_media(content_digest)` already do exactly this work — the
 /// methods are renamed here so the trait does not collide with that store's own API.
 pub trait BomStore {

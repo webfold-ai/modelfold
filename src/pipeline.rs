@@ -118,7 +118,7 @@ pub struct TextClassPair {
 /// around, so this crate cannot reach into `bedrock::ontology::OntologyStore` OR
 /// `bedrock::ops::federation`/dialkey-resolved lorelake peers directly — both compose one level up:
 /// an orchestrating binary in `bedrock` mounts the dialkey (`federation::Federation::mount`,
-/// `svc::LORELAKE`), pulls the dataset via `sangdb::Lorelake::peer_fetch` (content-addressed,
+/// `svc::LORELAKE`), pulls the dataset via `iotadb::Lorelake::peer_fetch` (content-addressed,
 /// P2P, CRDT-mergeable — the real mechanism, not a raw S3 credential dance this crate has no
 /// business doing), parses it with [`parse_tsv_corpus`], and hands the result in here as
 /// [`DataSource::Pairs`]. That is not a workaround; it is the correct place for the dependency —
