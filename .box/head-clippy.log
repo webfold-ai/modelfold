@@ -1,0 +1,3895 @@
+    Checking modelfold v0.1.0 (/home/ctown-admin/factory/image-lift)
+error: empty line after doc comment
+  --> src/lib.rs:24:1
+   |
+24 | / /// the SAME finder with `G = ∞`: an unbounded hash chain, so recall is COMPLETE.
+25 | |
+   | |_^
+26 |   /// Semantic storage — the surface-token position index built over `crate::runtime::finder::ColdStore`.
+27 |   pub use crate::runtime::finder::{ColdStore, ContinuationFinder};
+   |   - the comment documents this `use` import
+   |
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#empty_line_after_doc_comments
+   = note: `-D clippy::empty-line-after-doc-comments` implied by `-D warnings`
+   = help: to override `-D warnings` add `#[allow(clippy::empty_line_after_doc_comments)]`
+   = help: if the empty line is unintentional, remove it
+help: if the documentation should include the empty line include it in the comment
+   |
+25 | ///
+   |
+
+error: empty line after doc comment
+  --> src/lib.rs:36:1
+   |
+36 | / /// unique machinery and call into this core.
+37 | |
+   | |_^
+...
+40 |   pub mod countlm;
+   |   --------------- the comment documents this module
+   |
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#empty_line_after_doc_comments
+   = help: if the empty line is unintentional, remove it
+help: if the documentation should include the empty line include it in the comment
+   |
+37 | ///
+   |
+
+error: empty lines after doc comment
+  --> src/lib.rs:51:1
+   |
+51 | / /// combined bit-exactly, reweighted without refolding, and removable by exact unlearning.
+52 | |
+53 | | /// The search loop over `CountLM` genomes — the free energy `F = bits(M) + bits(D|M)` as one score,
+54 | | /// speed as a gate rather than a term, and revert-by-`unfold` (exact, O(delta), no snapshot).
+55 | | /// Executable face of `Song/Evolve` (UNVERIFIED: no such module on any `song` branch).
+56 | |
+   | |_^
+...
+59 |   pub use crate::arch::token_countlm::{FoldPhases, TokenCountLM};
+   |   - the comment documents this `use` import
+   |
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#empty_line_after_doc_comments
+   = help: if the empty lines are unintentional, remove them
+help: if the documentation should include the empty lines include them in the comment
+   |
+52 + ///
+53 | /// The search loop over `CountLM` genomes — the free energy `F = bits(M) + bits(D|M)` as one score,
+54 | /// speed as a gate rather than a term, and revert-by-`unfold` (exact, O(delta), no snapshot).
+55 | /// Executable face of `Song/Evolve` (UNVERIFIED: no such module on any `song` branch).
+56 + ///
+   |
+
+error: empty line after doc comment
+  --> src/lib.rs:62:1
+   |
+62 | / /// it can be folded. Vendored dep-free from `platonic`; see the module docs.
+63 | |
+   | |_^
+...
+73 |   pub mod tokenizer;
+   |   ----------------- the comment documents this module
+   |
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#empty_line_after_doc_comments
+   = help: if the empty line is unintentional, remove it
+help: if the documentation should include the empty line include it in the comment
+   |
+63 | ///
+   |
+
+error: empty line after doc comment
+  --> src/lib.rs:79:1
+   |
+79 | / /// behind the unrelated `vision-teachers` feature gate for no reason beyond directory placement.
+80 | |
+   | |_^
+...
+84 |   pub use crate::train::finetune::FoldAdapter;
+   |   - the comment documents this `use` import
+   |
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#empty_line_after_doc_comments
+   = help: if the empty line is unintentional, remove it
+help: if the documentation should include the empty line include it in the comment
+   |
+80 | ///
+   |
+
+error: empty line after doc comment
+    --> src/quant.rs:2046:9
+     |
+2046 | /         /// All centroids, flat `[k, dim]` — the codebook's full content (the carrier's chart).
+2047 | |
+     | |_^
+2048 |           pub fn centroids(&self) -> &[f32] {
+     |           ---------------- the comment documents this function
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#empty_line_after_doc_comments
+     = help: if the empty line is unintentional, remove it
+
+error: empty lines after doc comment
+   --> src/lib.rs:89:1
+    |
+ 89 | / /// minimizes the true forward distortion, producing the (code, d, m) chart the GPU gemv consumes.
+ 90 | |
+ 91 | | /// GPTQ-ternary — error-feedback quantization of an *existing* model to balanced trits, producing
+ 92 | | /// the `(code, d, m)` chart the DP4A carriers consume. The training fold ([`foldtrain`]) turned on
+...   |
+ 95 | | /// The PrismML fork's `block_q1_0`/`block_q2_0` carriers (1.125 / 2.125 bits/weight), byte-exact.
+ 96 | |
+    | |_^
+...
+101 |   pub mod text;
+    |   ------------ the comment documents this module
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#empty_line_after_doc_comments
+    = help: if the empty lines are unintentional, remove them
+help: if the documentation should include the empty lines include them in the comment
+    |
+ 90 + ///
+ 91 | /// GPTQ-ternary — error-feedback quantization of an *existing* model to balanced trits, producing
+ 92 | /// the `(code, d, m)` chart the DP4A carriers consume. The training fold ([`foldtrain`]) turned on
+ 93 | /// quantization: reuses `foldtrain::solve_spd` for `H⁻¹`. Post-hoc 4-bit→3-trit within ~1% of fp16.
+ 94 + ///
+ 95 | /// The PrismML fork's `block_q1_0`/`block_q2_0` carriers (1.125 / 2.125 bits/weight), byte-exact.
+ 96 + ///
+    |
+
+error: empty lines after doc comment
+   --> src/lib.rs:104:1
+    |
+104 | / /// The Nemotron-H CPU decode forward (Mamba2 + MoE + Attention).
+105 | |
+106 | | /// Nemotron-H 30B-A3B hybrid (Mamba2 + MoE + Attention) — the `.nht` seed format, the lift from
+107 | | /// a sharded BF16 safetensors checkpoint, and the CPU forward. Lowered to the q20 carrier.
+...   |
+130 | | /// The Nemotron-H CPU decode forward (Mamba2 + MoE + Attention), correctness-first.
+131 | |
+    | |_^
+...
+135 |   pub use auto::guard::{fnv1a32, Guard, Sketch};
+    |   - the comment documents this `use` import
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#empty_line_after_doc_comments
+    = help: if the empty lines are unintentional, remove them
+help: if the documentation should include the empty lines include them in the comment
+    |
+105 + ///
+106 | /// Nemotron-H 30B-A3B hybrid (Mamba2 + MoE + Attention) — the `.nht` seed format, the lift from
+107 | /// a sharded BF16 safetensors checkpoint, and the CPU forward. Lowered to the q20 carrier.
+108 + ///
+109 | /// The Nemotron-H CPU decode forward (Mamba2 + MoE + Attention).
+110 + ///
+111 | /// LiquidAI LFM2 (hybrid short-conv + GQA attention) — real HF safetensors in, CPU forward out,
+...
+114 | /// Loads via [`crate::data::safetensors::Checkpoint`] — plain tensor I/O, no vision dependency.
+115 + ///
+116 | /// LFM2.5-8B-A1B natively: the hybrid conv/attention stack with a routed MoE FFN, loaded from
+117 | /// the real safetensors checkpoint. See the module doc for what is read vs. what is verified.
+118 + ///
+119 | /// Gemma3 (sandwich-norm + dual-RoPE GQA attention, `google/functiongemma-270m-it`) — same
+120 | /// discipline as `lfm2`: real HF safetensors in, CPU forward out, `rayon`-parallel from the
+121 | /// start. See `examples/gemma3_bench.rs` for the parity check and bits/byte measurement.
+122 + ///
+123 | /// Needle (`Cactus-Compute/needle-hf`) — encoder-decoder, GQA attention with per-head Q/K
+124 | /// RMSNorm and RoPE, sigmoid-gated residuals, **no MLP layer at all**. Real HF safetensors in,
+125 | /// CPU forward out, `rayon`-parallel from the start. See `examples/needle_bench.rs`.
+126 + ///
+127 | /// Nemotron-H 30B-A3B hybrid (Mamba2 + MoE + Attention) — the `.nht` seed format, the lift from
+128 | /// a sharded BF16 safetensors checkpoint, and the CPU forward. Lowered to the q20 carrier.
+129 + ///
+130 | /// The Nemotron-H CPU decode forward (Mamba2 + MoE + Attention), correctness-first.
+131 + ///
+    |
+
+error: empty line after doc comment
+   --> src/cast/model.rs:463:5
+    |
+463 | /     /// both sides.
+464 | |
+    | |_^
+465 |       pub fn calibrate_loo(
+    |       -------------------- the comment documents this function
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#empty_line_after_doc_comments
+    = help: if the empty line is unintentional, remove it
+
+error: empty lines after doc comment
+   --> src/lib.rs:159:1
+    |
+159 | / /// adapters into one shared head. Any layer serves at fp16/4-bit/3-trit.
+160 | |
+161 | | /// The NullSeed native-ternary from-scratch trainer — the six-ops cell char-LM whose weight is
+162 | | /// born in the trinity `{−1,0,+1}·scale` (§18), trained by STE; the Rust re-stand of
+163 | | /// `experiments/seed/train_nullcell.py` against the Model.lean §5h record (the SGD REFERENCE row).
+164 | |
+    | |_^
+...
+168 |   pub use crate::arch::foldnet::{FoldNet, RandomLayer};
+    |   - the comment documents this `use` import
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#empty_line_after_doc_comments
+    = help: if the empty lines are unintentional, remove them
+help: if the documentation should include the empty lines include them in the comment
+    |
+160 + ///
+161 | /// The NullSeed native-ternary from-scratch trainer — the six-ops cell char-LM whose weight is
+162 | /// born in the trinity `{−1,0,+1}·scale` (§18), trained by STE; the Rust re-stand of
+163 | /// `experiments/seed/train_nullcell.py` against the Model.lean §5h record (the SGD REFERENCE row).
+164 + ///
+    |
+
+error: digits of hex, binary or octal literal not in groups of equal size
+   --> src/causal.rs:648:27
+    |
+648 |         let mut rng = Rng(0x5EED_C0FF_EE);
+    |                           ^^^^^^^^^^^^^^ help: consider: `0x005E_EDC0_FFEE`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#unusual_byte_groupings
+    = note: `-D clippy::unusual-byte-groupings` implied by `-D warnings`
+    = help: to override `-D warnings` add `#[allow(clippy::unusual_byte_groupings)]`
+
+error: this function has too many arguments (8/7)
+   --> src/simt/dp4a.rs:95:1
+    |
+ 95 | / pub fn gemv_dp4a_moe_bytes(
+ 96 | |     m: u32,
+ 97 | |     k: u32,
+ 98 | |     local: u32,
+...   |
+103 | |     x_slot: bool,
+104 | | ) -> Vec<u8> {
+    | |____________^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#too_many_arguments
+    = note: `-D clippy::too-many-arguments` implied by `-D warnings`
+    = help: to override `-D warnings` add `#[allow(clippy::too_many_arguments)]`
+
+error: manual implementation of `.is_multiple_of()`
+   --> src/simt/dp4a.rs:142:13
+    |
+142 |     assert!(k % 32 == 0, "chart carriers need k % 32 == 0");
+    |             ^^^^^^^^^^^ help: replace with: `k.is_multiple_of(32)`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#manual_is_multiple_of
+    = note: `-D clippy::manual-is-multiple-of` implied by `-D warnings`
+    = help: to override `-D warnings` add `#[allow(clippy::manual_is_multiple_of)]`
+
+error: manual implementation of `.is_multiple_of()`
+   --> src/simt/dp4a.rs:961:13
+    |
+961 |     assert!(k % 32 == 0, "chart carriers need k % 32 == 0");
+    |             ^^^^^^^^^^^ help: replace with: `k.is_multiple_of(32)`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#manual_is_multiple_of
+
+error: redundant closure
+    --> src/simt/dp4a.rs:1033:38
+     |
+1033 |     let c_jf: Vec<u32> = (0..bt).map(|j| uconst(j)).collect();
+     |                                      ^^^^^^^^^^^^^ help: replace the closure with the function itself: `uconst`
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#redundant_closure
+     = note: `-D clippy::redundant-closure` implied by `-D warnings`
+     = help: to override `-D warnings` add `#[allow(clippy::redundant_closure)]`
+
+error: manual implementation of `.is_multiple_of()`
+    --> src/simt/dp4a.rs:1445:9
+     |
+1445 |         unroll % 8 == 0,
+     |         ^^^^^^^^^^^^^^^ help: replace with: `unroll.is_multiple_of(8)`
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#manual_is_multiple_of
+
+error: manual implementation of `.is_multiple_of()`
+   --> src/simt/gemv.rs:102:13
+    |
+102 |     assert!(m % pack == 0, "m must be divisible by the carrier pack");
+    |             ^^^^^^^^^^^^^ help: replace with: `m.is_multiple_of(pack)`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#manual_is_multiple_of
+
+error: manual implementation of `.is_multiple_of()`
+   --> src/simt/gemv.rs:103:23
+    |
+103 |     assert!(!chart || k % 32 == 0, "chart carriers need k % 32 == 0");
+    |                       ^^^^^^^^^^^ help: replace with: `k.is_multiple_of(32)`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#manual_is_multiple_of
+
+error: manual implementation of `.is_multiple_of()`
+    --> src/simt/gemv.rs:1087:9
+     |
+1087 |         mp % 16 == 0 && np % 16 == 0 && kp % 16 == 0,
+     |         ^^^^^^^^^^^^ help: replace with: `mp.is_multiple_of(16)`
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#manual_is_multiple_of
+
+error: manual implementation of `.is_multiple_of()`
+    --> src/simt/gemv.rs:1087:25
+     |
+1087 |         mp % 16 == 0 && np % 16 == 0 && kp % 16 == 0,
+     |                         ^^^^^^^^^^^^ help: replace with: `np.is_multiple_of(16)`
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#manual_is_multiple_of
+
+error: manual implementation of `.is_multiple_of()`
+    --> src/simt/gemv.rs:1087:41
+     |
+1087 |         mp % 16 == 0 && np % 16 == 0 && kp % 16 == 0,
+     |                                         ^^^^^^^^^^^^ help: replace with: `kp.is_multiple_of(16)`
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#manual_is_multiple_of
+
+error: manual implementation of `.is_multiple_of()`
+  --> src/simt/superblock.rs:63:13
+   |
+63 |     assert!(k % 32 == 0, "chart carriers need k % 32 == 0");
+   |             ^^^^^^^^^^^ help: replace with: `k.is_multiple_of(32)`
+   |
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#manual_is_multiple_of
+
+error: the loop variable `u` is used to index `c_ustep`
+   --> src/simt/superblock.rs:160:14
+    |
+160 |     for u in 0..rt as usize {
+    |              ^^^^^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#needless_range_loop
+    = note: `-D clippy::needless-range-loop` implied by `-D warnings`
+    = help: to override `-D warnings` add `#[allow(clippy::needless_range_loop)]`
+help: consider using an iterator and enumerate()
+    |
+160 -     for u in 0..rt as usize {
+160 +     for (u, <item>) in c_ustep.iter().enumerate().take(rt as usize) {
+    |
+
+error: the loop variable `j` is used to index `c_j`
+   --> src/simt/superblock.rs:179:14
+    |
+179 |     for j in 0..bt as usize {
+    |              ^^^^^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#needless_range_loop
+help: consider using an iterator and enumerate()
+    |
+179 -     for j in 0..bt as usize {
+179 +     for (j, <item>) in c_j.iter().enumerate().take(bt as usize) {
+    |
+
+error: the loop variable `u` is only used to index `rowc`
+   --> src/simt/superblock.rs:218:14
+    |
+218 |     for u in 0..rt as usize {
+    |              ^^^^^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#needless_range_loop
+help: consider using an iterator
+    |
+218 -     for u in 0..rt as usize {
+218 +     for <item> in rowc.iter().take(rt as usize) {
+    |
+
+error: the loop variable `j` is only used to index `xbase`
+   --> src/simt/superblock.rs:233:14
+    |
+233 |     for j in 0..bt as usize {
+    |              ^^^^^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#needless_range_loop
+help: consider using an iterator
+    |
+233 -     for j in 0..bt as usize {
+233 +     for <item> in xbase.iter().take(bt as usize) {
+    |
+
+error: the loop variable `u` is only used to index `wr`
+   --> src/simt/superblock.rs:244:18
+    |
+244 |         for u in 0..rt as usize {
+    |                  ^^^^^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#needless_range_loop
+help: consider using an iterator
+    |
+244 -         for u in 0..rt as usize {
+244 +         for <item> in wr.iter().take(rt as usize) {
+    |
+
+error: the loop variable `j` is only used to index `xr`
+   --> src/simt/superblock.rs:258:22
+    |
+258 |             for j in 0..bt as usize {
+    |                      ^^^^^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#needless_range_loop
+help: consider using an iterator
+    |
+258 -             for j in 0..bt as usize {
+258 +             for <item> in xr.iter().take(bt as usize) {
+    |
+
+error: the loop variable `u` is only used to index `wword`
+   --> src/simt/superblock.rs:271:22
+    |
+271 |             for u in 0..rt as usize {
+    |                      ^^^^^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#needless_range_loop
+help: consider using an iterator
+    |
+271 -             for u in 0..rt as usize {
+271 +             for <item> in wword.iter().take(rt as usize) {
+    |
+
+error: the loop variable `u` is used to index `src`
+   --> src/simt/superblock.rs:292:22
+    |
+292 |             for u in 0..rt as usize {
+    |                      ^^^^^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#needless_range_loop
+help: consider using an iterator and enumerate()
+    |
+292 -             for u in 0..rt as usize {
+292 +             for (u, <item>) in src.iter().enumerate().take(rt as usize) {
+    |
+
+error: the loop variable `j` is used to index `xw`
+   --> src/simt/superblock.rs:293:26
+    |
+293 |                 for j in 0..bt as usize {
+    |                          ^^^^^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#needless_range_loop
+help: consider using an iterator and enumerate()
+    |
+293 -                 for j in 0..bt as usize {
+293 +                 for (j, <item>) in xw.iter().enumerate().take(bt as usize) {
+    |
+
+error: the loop variable `j` is only used to index `sbase`
+   --> src/simt/superblock.rs:313:14
+    |
+313 |     for j in 0..bt as usize {
+    |              ^^^^^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#needless_range_loop
+help: consider using an iterator
+    |
+313 -     for j in 0..bt as usize {
+313 +     for <item> in sbase.iter().take(bt as usize) {
+    |
+
+error: this function has too many arguments (8/7)
+   --> src/simt/superblock.rs:847:1
+    |
+847 | / pub fn gemv_dp4a_sb_module_ex(
+848 | |     m: u32,
+849 | |     k: u32,
+850 | |     local: u32,
+...   |
+855 | |     pb: bool,
+856 | | ) -> Vec<u32> {
+    | |_____________^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#too_many_arguments
+
+error: manual implementation of `.is_multiple_of()`
+   --> src/simt/superblock.rs:858:9
+    |
+858 |         k % 128 == 0,
+    |         ^^^^^^^^^^^^ help: replace with: `k.is_multiple_of(128)`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#manual_is_multiple_of
+
+error: the loop variable `u` is used to index `c_ustep`
+    --> src/simt/superblock.rs:1062:14
+     |
+1062 |     for u in 0..rt as usize {
+     |              ^^^^^^^^^^^^^^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#needless_range_loop
+help: consider using an iterator and enumerate()
+     |
+1062 -     for u in 0..rt as usize {
+1062 +     for (u, <item>) in c_ustep.iter().enumerate().take(rt as usize) {
+     |
+
+error: the loop variable `j` is used to index `c_j`
+    --> src/simt/superblock.rs:1081:14
+     |
+1081 |     for j in 0..bt as usize {
+     |              ^^^^^^^^^^^^^^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#needless_range_loop
+help: consider using an iterator and enumerate()
+     |
+1081 -     for j in 0..bt as usize {
+1081 +     for (j, <item>) in c_j.iter().enumerate().take(bt as usize) {
+     |
+
+error: unneeded late initialization
+    --> src/simt/superblock.rs:1133:9
+     |
+1133 |         let sb;
+     |         ^^^^^^^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#needless_late_init
+     = note: `-D clippy::needless-late-init` implied by `-D warnings`
+     = help: to override `-D warnings` add `#[allow(clippy::needless_late_init)]`
+help: move the declaration `sb` here and remove the assignments from the branches
+     |
+1133 ~         
+1134 |         let (b_ohdr, b_ochk, b_obody, b_ocont, b_omerge) = (id!(), id!(), id!(), id!(), id!());
+ ...
+1141 |         }
+1142 ~         let sb = if looped {
+1143 |             e!((3 << 16) | OP_STORE, cvar, sk_lo);
+ ...
+1155 |             e!((4 << 16) | OP_LOAD, uint, t, cvar);
+1156 ~             t
+1157 |         } else {
+1158 ~             c_full // the tail superblock's index is a compile-time constant
+1159 ~         };
+     |
+
+error: the loop variable `u` is only used to index `rowc`
+    --> src/simt/superblock.rs:1167:18
+     |
+1167 |         for u in 0..rt as usize {
+     |                  ^^^^^^^^^^^^^^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#needless_range_loop
+help: consider using an iterator
+     |
+1167 -         for u in 0..rt as usize {
+1167 +         for <item> in rowc.iter().take(rt as usize) {
+     |
+
+error: the loop variable `it` is used to index `c_itl`
+    --> src/simt/superblock.rs:1215:23
+     |
+1215 |             for it in 0..(sstride * bt).div_ceil(local) as usize {
+     |                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#needless_range_loop
+help: consider using an iterator and enumerate()
+     |
+1215 -             for it in 0..(sstride * bt).div_ceil(local) as usize {
+1215 +             for (it, <item>) in c_itl.iter().enumerate().take((sstride * bt).div_ceil(local) as usize) {
+     |
+
+error: the loop variable `u` is only used to index `wr`
+    --> src/simt/superblock.rs:1298:26
+     |
+1298 |                 for u in 0..rt as usize {
+     |                          ^^^^^^^^^^^^^^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#needless_range_loop
+help: consider using an iterator
+     |
+1298 -                 for u in 0..rt as usize {
+1298 +                 for <item> in wr.iter().take(rt as usize) {
+     |
+
+error: the loop variable `u` is only used to index `wu_base`
+    --> src/simt/superblock.rs:1325:26
+     |
+1325 |                 for u in 0..rt as usize {
+     |                          ^^^^^^^^^^^^^^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#needless_range_loop
+help: consider using an iterator
+     |
+1325 -                 for u in 0..rt as usize {
+1325 +                 for <item> in wu_base.iter().take(rt as usize) {
+     |
+
+error: the loop variable `u` is only used to index `wword`
+    --> src/simt/superblock.rs:1393:30
+     |
+1393 |                     for u in 0..rt as usize {
+     |                              ^^^^^^^^^^^^^^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#needless_range_loop
+help: consider using an iterator
+     |
+1393 -                     for u in 0..rt as usize {
+1393 +                     for <item> in wword.iter().take(rt as usize) {
+     |
+
+error: the loop variable `u` is used to index `src`
+    --> src/simt/superblock.rs:1412:30
+     |
+1412 |                     for u in 0..rt as usize {
+     |                              ^^^^^^^^^^^^^^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#needless_range_loop
+help: consider using an iterator and enumerate()
+     |
+1412 -                     for u in 0..rt as usize {
+1412 +                     for (u, <item>) in src.iter().enumerate().take(rt as usize) {
+     |
+
+error: the loop variable `j` is used to index `xw`
+    --> src/simt/superblock.rs:1413:34
+     |
+1413 |                         for j in 0..bt as usize {
+     |                                  ^^^^^^^^^^^^^^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#needless_range_loop
+help: consider using an iterator and enumerate()
+     |
+1413 -                         for j in 0..bt as usize {
+1413 +                         for (j, <item>) in xw.iter().enumerate().take(bt as usize) {
+     |
+
+error: the loop variable `u` is used to index `dv`
+    --> src/simt/superblock.rs:1460:18
+     |
+1460 |         for u in 0..rt as usize {
+     |                  ^^^^^^^^^^^^^^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#needless_range_loop
+help: consider using an iterator and enumerate()
+     |
+1460 -         for u in 0..rt as usize {
+1460 +         for (u, <item>) in dv.iter().enumerate().take(rt as usize) {
+     |
+
+error: manual implementation of `.is_multiple_of()`
+    --> src/simt/superblock.rs:1961:13
+     |
+1961 |     assert!(k % 32 == 0, "the 3-bit chart is per-32-block");
+     |             ^^^^^^^^^^^ help: replace with: `k.is_multiple_of(32)`
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#manual_is_multiple_of
+
+error: manual implementation of `.is_multiple_of()`
+   --> src/simt/mod.rs:283:11
+    |
+283 |     while bytes.len() % 4 != 0 {
+    |           ^^^^^^^^^^^^^^^^^^^^ help: replace with: `!bytes.len().is_multiple_of(4)`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#manual_is_multiple_of
+
+error: manual implementation of `.is_multiple_of()`
+   --> src/simt_nn/batch.rs:369:13
+    |
+369 |     assert!(n % 32 == 0, "the activation chart is per-32-block");
+    |             ^^^^^^^^^^^ help: replace with: `n.is_multiple_of(32)`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#manual_is_multiple_of
+
+error: manual implementation of `.is_multiple_of()`
+   --> src/simt_nn/batch.rs:453:13
+    |
+453 |     assert!(n % 32 == 0, "the activation chart is per-32-block");
+    |             ^^^^^^^^^^^ help: replace with: `n.is_multiple_of(32)`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#manual_is_multiple_of
+
+error: manual implementation of `.is_multiple_of()`
+   --> src/simt_nn/batch.rs:493:9
+    |
+493 |         n % 32 == 0,
+    |         ^^^^^^^^^^^ help: replace with: `n.is_multiple_of(32)`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#manual_is_multiple_of
+
+error: manual implementation of `.is_multiple_of()`
+   --> src/simt_nn/batch.rs:580:9
+    |
+580 |         n % 32 == 0,
+    |         ^^^^^^^^^^^ help: replace with: `n.is_multiple_of(32)`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#manual_is_multiple_of
+
+error: float has excessive precision
+   --> src/simt_nn/batch.rs:886:28
+    |
+886 |             let cc1 = k.cf(6.283203125_f32);
+    |                            ^^^^^^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#excessive_precision
+    = note: `-D clippy::excessive-precision` implied by `-D warnings`
+    = help: to override `-D warnings` add `#[allow(clippy::excessive_precision)]`
+help: consider changing the type or truncating it to
+    |
+886 -             let cc1 = k.cf(6.283203125_f32);
+886 +             let cc1 = k.cf(6.283_203_f32);
+    |
+
+error: float has excessive precision
+   --> src/simt_nn/batch.rs:887:57
+    |
+887 |             let cc2 = k.cf(2.0 * std::f32::consts::PI - 6.283203125_f32);
+    |                                                         ^^^^^^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#excessive_precision
+help: consider changing the type or truncating it to
+    |
+887 -             let cc2 = k.cf(2.0 * std::f32::consts::PI - 6.283203125_f32);
+887 +             let cc2 = k.cf(2.0 * std::f32::consts::PI - 6.283_203_f32);
+    |
+
+error: manual implementation of `.is_multiple_of()`
+   --> src/simt_nn/coop.rs:115:13
+    |
+115 |     assert!(local % rows_per_wg == 0, "rows_per_wg must divide local");
+    |             ^^^^^^^^^^^^^^^^^^^^^^^^ help: replace with: `local.is_multiple_of(rows_per_wg)`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#manual_is_multiple_of
+
+error: manual implementation of `.is_multiple_of()`
+   --> src/simt_nn/coop.rs:117:13
+    |
+117 |     assert!(k % 32 == 0, "the chart is per-32-block");
+    |             ^^^^^^^^^^^ help: replace with: `k.is_multiple_of(32)`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#manual_is_multiple_of
+
+error: this function has too many arguments (8/7)
+  --> src/simt_nn/glue.rs:54:1
+   |
+54 | / pub fn fused_rope_kv_module(
+55 | |     nh: u32,
+56 | |     nkv: u32,
+57 | |     hd: u32,
+...  |
+62 | |     v8: bool,
+63 | | ) -> Vec<u32> {
+   | |_____________^
+   |
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#too_many_arguments
+
+error: manual implementation of `.is_multiple_of()`
+   --> src/simt_nn/glue.rs:118:28
+    |
+118 |         rope_dims <= hd && rope_dims % 2 == 0,
+    |                            ^^^^^^^^^^^^^^^^^^ help: replace with: `rope_dims.is_multiple_of(2)`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#manual_is_multiple_of
+
+error: float has excessive precision
+   --> src/simt_nn/glue.rs:220:27
+    |
+220 |             let c1 = k.cf(6.283203125_f32); // 2π high part, exact in f32 (13 bits)
+    |                           ^^^^^^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#excessive_precision
+help: consider changing the type or truncating it to
+    |
+220 -             let c1 = k.cf(6.283203125_f32); // 2π high part, exact in f32 (13 bits)
+220 +             let c1 = k.cf(6.283_203_f32); // 2π high part, exact in f32 (13 bits)
+    |
+
+error: float has excessive precision
+   --> src/simt_nn/glue.rs:221:56
+    |
+221 |             let c2 = k.cf(2.0 * std::f32::consts::PI - 6.283203125_f32); // 2π low part
+    |                                                        ^^^^^^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#excessive_precision
+help: consider changing the type or truncating it to
+    |
+221 -             let c2 = k.cf(2.0 * std::f32::consts::PI - 6.283203125_f32); // 2π low part
+221 +             let c2 = k.cf(2.0 * std::f32::consts::PI - 6.283_203_f32); // 2π low part
+    |
+
+error: this function has too many arguments (11/7)
+   --> src/simt_nn/glue.rs:766:1
+    |
+766 | / pub fn flash_partial_bytes(
+767 | |     nh: u32,
+768 | |     nkv: u32,
+769 | |     hd: u32,
+...   |
+777 | |     nb_list: u32,
+778 | | ) -> Vec<u8> {
+    | |____________^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#too_many_arguments
+
+error: this function has too many arguments (10/7)
+   --> src/simt_nn/glue.rs:800:1
+    |
+800 | / pub fn theta_select_bytes(
+801 | |     nh: u32,
+802 | |     tmax: u32,
+803 | |     blk: u32,
+...   |
+810 | |     iters: u32,
+811 | | ) -> Vec<u8> {
+    | |____________^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#too_many_arguments
+
+error: manual implementation of `.is_multiple_of()`
+   --> src/simt_nn/norm.rs:156:23
+    |
+156 |     assert!(!chart || k % 32 == 0, "chart carriers need k % 32 == 0");
+    |                       ^^^^^^^^^^^ help: replace with: `k.is_multiple_of(32)`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#manual_is_multiple_of
+
+error: manual implementation of `.is_multiple_of()`
+   --> src/simt_nn/norm.rs:157:13
+    |
+157 |     assert!(m % carrier.pack() == 0, "m must divide the carrier pack");
+    |             ^^^^^^^^^^^^^^^^^^^^^^^ help: replace with: `m.is_multiple_of(carrier.pack())`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#manual_is_multiple_of
+
+error: manual implementation of `.is_multiple_of()`
+   --> src/simt_nn/norm.rs:365:13
+    |
+365 |     assert!(k % 32 == 0, "chart carriers need k % 32 == 0");
+    |             ^^^^^^^^^^^ help: replace with: `k.is_multiple_of(32)`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#manual_is_multiple_of
+
+error: doc list item without indentation
+   --> src/simt_nn/prefill.rs:269:5
+    |
+269 | /// A key past a row's causal length contributes `fmax(·,−1e30)`, `+0.0` and `0.0·0.0` respectively —
+    |     ^
+    |
+    = help: if this is supposed to be its own paragraph, add a blank line
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#doc_lazy_continuation
+    = note: `-D clippy::doc-lazy-continuation` implied by `-D warnings`
+    = help: to override `-D warnings` add `#[allow(clippy::doc_lazy_continuation)]`
+help: indent this line
+    |
+269 | ///     A key past a row's causal length contributes `fmax(·,−1e30)`, `+0.0` and `0.0·0.0` respectively —
+    |     ++++
+
+error: doc list item without indentation
+   --> src/simt_nn/prefill.rs:270:5
+    |
+270 | /// all three are exact identities on the accumulator, so masking a wider tile costs no bits.
+    |     ^
+    |
+    = help: if this is supposed to be its own paragraph, add a blank line
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#doc_lazy_continuation
+help: indent this line
+    |
+270 | ///     all three are exact identities on the accumulator, so masking a wider tile costs no bits.
+    |     ++++
+
+error: manual implementation of `.is_multiple_of()`
+   --> src/simt_nn/prefill.rs:297:23
+    |
+297 |     assert!(ct > 0 && hd % ct == 0, "ct must divide hd");
+    |                       ^^^^^^^^^^^^ help: replace with: `hd.is_multiple_of(ct)`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#manual_is_multiple_of
+
+error: manual implementation of `.is_multiple_of()`
+   --> src/simt_nn/prefill.rs:298:24
+    |
+298 |     assert!(rts > 0 && rows % rts == 0, "rts must divide rows");
+    |                        ^^^^^^^^^^^^^^^ help: replace with: `rows.is_multiple_of(rts)`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#manual_is_multiple_of
+
+error: manual implementation of `.is_multiple_of()`
+   --> src/simt_nn/prefill.rs:304:9
+    |
+304 |         tsz % hd == 0,
+    |         ^^^^^^^^^^^^^ help: replace with: `tsz.is_multiple_of(hd)`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#manual_is_multiple_of
+
+error: manual implementation of `.is_multiple_of()`
+   --> src/simt_nn/prefill.rs:309:9
+    |
+309 |         rows % fslots == 0,
+    |         ^^^^^^^^^^^^^^^^^^ help: replace with: `rows.is_multiple_of(fslots)`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#manual_is_multiple_of
+
+error: manual implementation of `.is_multiple_of()`
+   --> src/simt_nn/prefill.rs:455:22
+    |
+455 |         dstep > 0 && hd % dstep == 0,
+    |                      ^^^^^^^^^^^^^^^ help: replace with: `hd.is_multiple_of(dstep)`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#manual_is_multiple_of
+
+error: this function has too many arguments (10/7)
+   --> src/simt_nn/sparse.rs:280:1
+    |
+280 | / pub fn theta_select_module(
+281 | |     nh: u32,
+282 | |     tmax: u32,
+283 | |     blk: u32,
+...   |
+290 | |     iters: u32,
+291 | | ) -> Vec<u32> {
+    | |_____________^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#too_many_arguments
+
+error: manual implementation of `.is_multiple_of()`
+   --> src/simt_nn/mod.rs:151:11
+    |
+151 |     while bytes.len() % 4 != 0 {
+    |           ^^^^^^^^^^^^^^^^^^^^ help: replace with: `!bytes.len().is_multiple_of(4)`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#manual_is_multiple_of
+
+error: this function has too many arguments (10/7)
+   --> src/simt_nn/mod.rs:800:5
+    |
+800 | /     fn rmsnorm_wg(
+801 | |         &mut self,
+802 | |         src: u32,
+803 | |         gain: u32,
+...   |
+810 | |         out: NormOut,
+811 | |     ) {
+    | |_____^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#too_many_arguments
+
+error: this function has too many arguments (9/7)
+    --> src/simt_nn/mod.rs:1572:5
+     |
+1572 | /     fn direct_fold(
+1573 | |         &mut self,
+1574 | |         w: u32,
+1575 | |         r: u32,
+...    |
+1581 | |         carrier: crate::simt::Carrier,
+1582 | |     ) -> u32 {
+     | |____________^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#too_many_arguments
+
+error: consider using `sort_unstable_by_key`
+   --> src/countlm.rs:154:9
+    |
+154 |         tris.sort_unstable_by(|a, b| (a.o, a.p, a.b).cmp(&(b.o, b.p, b.b)));
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#unnecessary_sort_by
+    = note: `-D clippy::unnecessary-sort-by` implied by `-D warnings`
+    = help: to override `-D warnings` add `#[allow(clippy::unnecessary_sort_by)]`
+help: try
+    |
+154 -         tris.sort_unstable_by(|a, b| (a.o, a.p, a.b).cmp(&(b.o, b.p, b.b)));
+154 +         tris.sort_unstable_by_key(|a| (a.o, a.p, a.b));
+    |
+
+error: manual implementation of `.is_multiple_of()`
+    --> src/countlm.rs:1049:31
+     |
+1049 |         assert!(bands >= 1 && r % bands == 0, "bands must divide r");
+     |                               ^^^^^^^^^^^^^^ help: replace with: `r.is_multiple_of(bands)`
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#manual_is_multiple_of
+
+error: the loop variable `j` is only used to index `vecs`
+    --> src/countlm.rs:1136:18
+     |
+1136 |         for j in 0..256 {
+     |                  ^^^^^^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#needless_range_loop
+help: consider using an iterator
+     |
+1136 -         for j in 0..256 {
+1136 +         for <item> in vecs.iter_mut().take(256) {
+     |
+
+error: the loop variable `j` is only used to index `cent`
+    --> src/countlm.rs:1181:26
+     |
+1181 |                 for j in 0..256 {
+     |                          ^^^^^^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#needless_range_loop
+help: consider using an iterator
+     |
+1181 -                 for j in 0..256 {
+1181 +                 for <item> in cent.iter_mut().take(256) {
+     |
+
+error: consider using `sort_by_key`
+   --> src/tokenizer.rs:488:9
+    |
+488 |         specials.sort_by(|a, b| b.0.len().cmp(&a.0.len())); // longest-match first
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#unnecessary_sort_by
+help: try
+    |
+488 -         specials.sort_by(|a, b| b.0.len().cmp(&a.0.len())); // longest-match first
+488 +         specials.sort_by_key(|b| std::cmp::Reverse(b.0.len())); // longest-match first
+    |
+
+error: this `map_or` can be simplified
+   --> src/tokenizer.rs:639:20
+    |
+639 |                 if hit.map_or(true, |(bp, _, _)| p < bp) {
+    |                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#unnecessary_map_or
+    = note: `-D clippy::unnecessary-map-or` implied by `-D warnings`
+    = help: to override `-D warnings` add `#[allow(clippy::unnecessary_map_or)]`
+help: use `is_none_or` instead
+    |
+639 -                 if hit.map_or(true, |(bp, _, _)| p < bp) {
+639 +                 if hit.is_none_or(|(bp, _, _)| p < bp) {
+    |
+
+error: this `map_or` can be simplified
+   --> src/tokenizer.rs:867:24
+    |
+867 |                     if best.map_or(true, |(_, br)| r < br) {
+    |                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#unnecessary_map_or
+help: use `is_none_or` instead
+    |
+867 -                     if best.map_or(true, |(_, br)| r < br) {
+867 +                     if best.is_none_or(|(_, br)| r < br) {
+    |
+
+error: consider using `sort_by_key`
+    --> src/tokenizer.rs:1447:9
+     |
+1447 |         specials.sort_by(|a, b| b.0.len().cmp(&a.0.len()));
+     |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#unnecessary_sort_by
+help: try
+     |
+1447 -         specials.sort_by(|a, b| b.0.len().cmp(&a.0.len()));
+1447 +         specials.sort_by_key(|b| std::cmp::Reverse(b.0.len()));
+     |
+
+error: it looks like you're manually copying between slices
+   --> src/media.rs:479:13
+    |
+479 | /             for i in 0..g * g {
+480 | |                 codes[i] = seed_z0[i];
+481 | |             }
+    | |_____________^ help: try replacing the loop by: `codes[..(g * g)].copy_from_slice(&seed_z0[..(g * g)]);`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#manual_memcpy
+    = note: `-D clippy::manual-memcpy` implied by `-D warnings`
+    = help: to override `-D warnings` add `#[allow(clippy::manual_memcpy)]`
+
+error: the loop variable `bi` is used to index `scales`
+   --> src/quant.rs:554:19
+    |
+554 |         for bi in 0..nb {
+    |                   ^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#needless_range_loop
+help: consider using an iterator and enumerate()
+    |
+554 -         for bi in 0..nb {
+554 +         for (bi, <item>) in scales.iter_mut().enumerate().take(nb) {
+    |
+
+error: this function has too many arguments (10/7)
+   --> src/quant.rs:811:5
+    |
+811 | /     pub fn floor_awq_inplace(
+812 | |         w: &mut Vec<f32>,
+813 | |         in_dim: usize,
+814 | |         out_dim: usize,
+...   |
+821 | |         important_rows: Option<&[usize]>,
+822 | |     ) -> (usize, usize) {
+    | |_______________________^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#too_many_arguments
+
+error: writing `&mut Vec` instead of `&mut [_]` involves a new object where a slice will do
+   --> src/quant.rs:812:12
+    |
+812 |         w: &mut Vec<f32>,
+    |            ^^^^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#ptr_arg
+    = note: `-D clippy::ptr-arg` implied by `-D warnings`
+    = help: to override `-D warnings` add `#[allow(clippy::ptr_arg)]`
+help: change this to
+    |
+812 -         w: &mut Vec<f32>,
+812 +         w: &mut [f32],
+    |
+
+error: this expression creates a reference which is immediately dereferenced by the compiler
+   --> src/quant.rs:922:32
+    |
+922 |             if recon_rms(&smp, &cb.centroids(), &idx) <= tau {
+    |                                ^^^^^^^^^^^^^^^ help: change this to: `cb.centroids()`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#needless_borrow
+    = note: `-D clippy::needless-borrow` implied by `-D warnings`
+    = help: to override `-D warnings` add `#[allow(clippy::needless_borrow)]`
+
+error: manual implementation of `.is_multiple_of()`
+    --> src/quant.rs:1107:13
+     |
+1107 |             x.len() % QK_PRISM == 0,
+     |             ^^^^^^^^^^^^^^^^^^^^^^^ help: replace with: `x.len().is_multiple_of(QK_PRISM)`
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#manual_is_multiple_of
+
+error: manual implementation of `.is_multiple_of()`
+    --> src/quant.rs:1131:13
+     |
+1131 |             bytes.len() % Q2_0_BLOCK_BYTES == 0
+     |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: replace with: `bytes.len().is_multiple_of(Q2_0_BLOCK_BYTES)`
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#manual_is_multiple_of
+
+error: manual implementation of `.is_multiple_of()`
+    --> src/quant.rs:1215:13
+     |
+1215 |             x.len() % QK_PRISM == 0,
+     |             ^^^^^^^^^^^^^^^^^^^^^^^ help: replace with: `x.len().is_multiple_of(QK_PRISM)`
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#manual_is_multiple_of
+
+error: manual implementation of `.is_multiple_of()`
+    --> src/quant.rs:1241:13
+     |
+1241 |             bytes.len() % Q4_0_BLOCK_BYTES == 0
+     |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: replace with: `bytes.len().is_multiple_of(Q4_0_BLOCK_BYTES)`
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#manual_is_multiple_of
+
+error: manual implementation of `.is_multiple_of()`
+    --> src/quant.rs:1262:13
+     |
+1262 |             x.len() % QK_PRISM == 0,
+     |             ^^^^^^^^^^^^^^^^^^^^^^^ help: replace with: `x.len().is_multiple_of(QK_PRISM)`
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#manual_is_multiple_of
+
+error: manual implementation of `.is_multiple_of()`
+    --> src/quant.rs:1288:13
+     |
+1288 |             bytes.len() % Q1_0_BLOCK_BYTES == 0
+     |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: replace with: `bytes.len().is_multiple_of(Q1_0_BLOCK_BYTES)`
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#manual_is_multiple_of
+
+error: manual implementation of `.is_multiple_of()`
+    --> src/quant.rs:1325:13
+     |
+1325 |             x.len() % QK_PRISM == 0,
+     |             ^^^^^^^^^^^^^^^^^^^^^^^ help: replace with: `x.len().is_multiple_of(QK_PRISM)`
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#manual_is_multiple_of
+
+error: manual implementation of `.is_multiple_of()`
+    --> src/quant.rs:2074:63
+     |
+2074 |             assert!(k >= 1 && dim >= 1 && !flat.is_empty() && flat.len() % dim == 0);
+     |                                                               ^^^^^^^^^^^^^^^^^^^^^ help: replace with: `flat.len().is_multiple_of(dim)`
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#manual_is_multiple_of
+
+error: this `map_or` can be simplified
+   --> src/text.rs:388:28
+    |
+388 |                         if best.map_or(true, |(b, _)| nid < b) {
+    |                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#unnecessary_map_or
+help: use `is_none_or` instead
+    |
+388 -                         if best.map_or(true, |(b, _)| nid < b) {
+388 +                         if best.is_none_or(|(b, _)| nid < b) {
+    |
+
+error: manual implementation of `.is_multiple_of()`
+   --> src/text.rs:568:16
+    |
+568 |             if s % 2 == 0 {
+    |                ^^^^^^^^^^ help: replace with: `s.is_multiple_of(2)`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#manual_is_multiple_of
+
+error: useless conversion to the same type: `&str`
+  --> src/auto/derive.rs:67:17
+   |
+67 |             by: by.into(),
+   |                 ^^^^^^^^^ help: consider removing `.into()`: `by`
+   |
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#useless_conversion
+   = note: `-D clippy::useless-conversion` implied by `-D warnings`
+   = help: to override `-D warnings` add `#[allow(clippy::useless_conversion)]`
+
+error: this `if` statement can be collapsed
+   --> src/auto/derive.rs:174:9
+    |
+174 | /         if triggers
+175 | |             .iter()
+176 | |             .any(|t| lower.contains(&t.to_ascii_lowercase()))
+...   |
+181 | |         }
+    | |_________^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#collapsible_if
+    = note: `-D clippy::collapsible-if` implied by `-D warnings`
+    = help: to override `-D warnings` add `#[allow(clippy::collapsible_if)]`
+help: collapse nested if block
+    |
+176 ~             .any(|t| lower.contains(&t.to_ascii_lowercase()))
+177 ~             && !hits.contains(name) {
+178 |                 hits.push(name);
+179 ~             }
+    |
+
+error: using `contains()` instead of `iter().any()` is more efficient
+   --> src/auto/derive.rs:253:17
+    |
+253 |         "wc" if toks.iter().any(|t| *t == "-l") => Some((Slice::Count, (*path).to_string())),
+    |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: try: `toks.contains(&"-l")`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#manual_contains
+    = note: `-D clippy::manual-contains` implied by `-D warnings`
+    = help: to override `-D warnings` add `#[allow(clippy::manual_contains)]`
+
+error: usage of `contains_key` followed by `insert` on a `HashMap`
+   --> src/auto/dual.rs:222:13
+    |
+222 | /             if !map.contains_key(&word) {
+223 | |                 let patch = word_patch(&word, n, 0);
+224 | |                 map.insert(word, nearest_centroid(&patch, centroids));
+225 | |             }
+    | |_____________^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#map_entry
+    = note: `-D clippy::map-entry` implied by `-D warnings`
+    = help: to override `-D warnings` add `#[allow(clippy::map_entry)]`
+help: try
+    |
+222 ~             map.entry(word).or_insert_with(|| {
+223 +                 let patch = word_patch(&word, n, 0);
+224 +                 nearest_centroid(&patch, centroids)
+225 +             });
+    |
+
+error: the loop variable `i` is only used to index `f_mat`
+   --> src/auto/dual.rs:256:22
+    |
+256 |             for i in 0..n {
+    |                      ^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#needless_range_loop
+help: consider using an iterator
+    |
+256 -             for i in 0..n {
+256 +             for <item> in f_mat.iter().take(n) {
+    |
+
+error: the loop variable `i` is only used to index `l_mat`
+   --> src/auto/dual.rs:275:22
+    |
+275 |             for i in 0..k {
+    |                      ^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#needless_range_loop
+help: consider using an iterator
+    |
+275 -             for i in 0..k {
+275 +             for <item> in l_mat.iter().take(k) {
+    |
+
+error: the loop variable `c` is used to index `scores`
+   --> src/auto/dual.rs:453:22
+    |
+453 |             for c in 0..n_c {
+    |                      ^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#needless_range_loop
+help: consider using an iterator and enumerate()
+    |
+453 -             for c in 0..n_c {
+453 +             for (c, <item>) in scores.iter_mut().enumerate().take(n_c) {
+    |
+
+error: explicit call to `.into_iter()` in function argument accepting `IntoIterator`
+   --> src/auto/dual.rs:521:47
+    |
+521 |         for (&order, bg) in orders.iter().zip(bg_readers.into_iter()) {
+    |                                               ^^^^^^^^^^^^^^^^^^^^^^
+    |
+note: this parameter accepts any `IntoIterator`, so you don't need to call `.into_iter()`
+   --> /rustc/ac68faa20c58cbccd01ee7208bf3b6e93a7d7f96/library/core/src/iter/traits/iterator.rs:634:11
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#useless_conversion
+help: consider removing the `.into_iter()`
+    |
+521 -         for (&order, bg) in orders.iter().zip(bg_readers.into_iter()) {
+521 +         for (&order, bg) in orders.iter().zip(bg_readers) {
+    |
+
+error: length comparison to zero
+   --> src/auto/route.rs:448:48
+    |
+448 |                     if self.static_registry && self.registry.len() > 0 {
+    |                                                ^^^^^^^^^^^^^^^^^^^^^^^ help: using `!is_empty` is clearer and more explicit: `!self.registry.is_empty()`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#len_zero
+    = note: `-D clippy::len-zero` implied by `-D warnings`
+    = help: to override `-D warnings` add `#[allow(clippy::len_zero)]`
+
+error: length comparison to zero
+   --> src/auto/route.rs:519:12
+    |
+519 |         if self.cache.len() > 0 {
+    |            ^^^^^^^^^^^^^^^^^^^^ help: using `!is_empty` is clearer and more explicit: `!self.cache.is_empty()`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#len_zero
+
+error: very complex type used. Consider factoring parts into `type` definitions
+   --> src/auto/transcript.rs:272:22
+    |
+272 |     let mut pending: Table<String, (String, String, Vec<(String, String)>)> = Table::new();
+    |                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#type_complexity
+    = note: `-D clippy::type-complexity` implied by `-D warnings`
+    = help: to override `-D warnings` add `#[allow(clippy::type_complexity)]`
+
+error: very complex type used. Consider factoring parts into `type` definitions
+   --> src/auto/transcript.rs:398:22
+    |
+398 |     let mut orphans: Vec<(String, String, Vec<(String, String)>)> =
+    |                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#type_complexity
+
+error: redundant closure
+   --> src/auto/witness.rs:149:18
+    |
+149 |             .map(|l| unescape(l))
+    |                  ^^^^^^^^^^^^^^^ help: replace the closure with the function itself: `unescape`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#redundant_closure
+
+error: this function has too many arguments (9/7)
+    --> src/boost/mod.rs:1013:1
+     |
+1013 | / pub fn grow_tree(
+1014 | |     feature_bins: &[Vec<u32>],
+1015 | |     grad: &[f64],
+1016 | |     hess: &[f64],
+...    |
+1022 | |     min_rows_leaf: usize,
+1023 | | ) -> TreeNode {
+     | |_____________^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#too_many_arguments
+
+error: redundant closure
+  --> src/cast/cli.rs:90:14
+   |
+90 |         .map(|s| std::path::PathBuf::from(s));
+   |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: replace the closure with the associated function itself: `std::path::PathBuf::from`
+   |
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#redundant_closure
+
+error: clamp-like pattern without using clamp function
+   --> src/cast/direct.rs:274:19
+    |
+274 |           let cap = keyspace(&cfg)
+    |  ___________________^
+275 | |             .min(origins.saturating_mul(cfg.horizon))
+276 | |             .min(CAP_HINT)
+277 | |             .max(1024);
+    | |______________________^
+    |
+    = note: clamp will panic if max < min
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#manual_clamp
+    = note: `-D clippy::manual-clamp` implied by `-D warnings`
+    = help: to override `-D warnings` add `#[allow(clippy::manual_clamp)]`
+help: replace with clamp
+    |
+274 ~         let cap = keyspace(&cfg)
+275 ~             .min(origins.saturating_mul(cfg.horizon)).clamp(1024, CAP_HINT);
+    |
+
+error: clamp-like pattern without using clamp function
+   --> src/cast/direct.rs:312:19
+    |
+312 |           let cap = keyspace(&cfg)
+    |  ___________________^
+313 | |             .min(origins.saturating_mul(cfg.horizon))
+314 | |             .min(CAP_HINT)
+315 | |             .max(1024);
+    | |______________________^
+    |
+    = note: clamp will panic if max < min
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#manual_clamp
+help: replace with clamp
+    |
+312 ~         let cap = keyspace(&cfg)
+313 ~             .min(origins.saturating_mul(cfg.horizon)).clamp(1024, CAP_HINT);
+    |
+
+error: this function has too many arguments (8/7)
+   --> src/cast/direct.rs:469:5
+    |
+469 | /     pub fn fold_ema(
+470 | |         &mut self,
+471 | |         cols: &[Vec<f64>],
+472 | |         glob: Option<&[f64]>,
+...   |
+477 | |         stride: usize,
+478 | |     ) {
+    | |_____^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#too_many_arguments
+
+error: this function has too many arguments (8/7)
+   --> src/cast/direct.rs:839:5
+    |
+839 | /     pub fn predict_variance_ema(
+840 | |         &self,
+841 | |         c: &[f64],
+842 | |         glob: Option<&[f64]>,
+...   |
+847 | |         out_std: &mut [f64],
+848 | |     ) {
+    | |_____^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#too_many_arguments
+
+error: field assignment outside of initializer for an instance created with Default::default()
+   --> src/cast/foundation.rs:146:13
+    |
+146 |             cfg.max_horizon = horizon;
+    |             ^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+note: consider initializing the variable with `cast::phasefold::config::DfConfig { max_horizon: horizon, ..Default::default() }` and removing relevant reassignments
+   --> src/cast/foundation.rs:145:13
+    |
+145 |             let mut cfg = DfConfig::default();
+    |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#field_reassign_with_default
+    = note: `-D clippy::field-reassign-with-default` implied by `-D warnings`
+    = help: to override `-D warnings` add `#[allow(clippy::field_reassign_with_default)]`
+
+error: this call to `clone` can be replaced with `std::slice::from_ref`
+   --> src/cast/foundation.rs:198:45
+    |
+198 |                 let f = reader.forecast(&q, &[tail_ctx.clone()], tail_ctx.len(), horizon, &opt);
+    |                                             ^^^^^^^^^^^^^^^^^^^ help: try: `std::slice::from_ref(&tail_ctx)`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#cloned_ref_to_slice_refs
+    = note: `-D clippy::cloned-ref-to-slice-refs` implied by `-D warnings`
+    = help: to override `-D warnings` add `#[allow(clippy::cloned_ref_to_slice_refs)]`
+
+error: field assignment outside of initializer for an instance created with Default::default()
+   --> src/cast/foundation.rs:242:17
+    |
+242 |                 cfg.max_horizon = self.horizon;
+    |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+note: consider initializing the variable with `cast::phasefold::config::DfConfig { max_horizon: self.horizon, ..Default::default() }` and removing relevant reassignments
+   --> src/cast/foundation.rs:241:17
+    |
+241 |                 let mut cfg = DfConfig::default();
+    |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#field_reassign_with_default
+
+error: this call to `clone` can be replaced with `std::slice::from_ref`
+   --> src/cast/foundation.rs:254:25
+    |
+254 |                 lf.fold(&[self.z.clone()], &[], 0, n, 1);
+    |                         ^^^^^^^^^^^^^^^^^ help: try: `std::slice::from_ref(&self.z)`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#cloned_ref_to_slice_refs
+
+error: this call to `clone` can be replaced with `std::slice::from_ref`
+   --> src/cast/foundation.rs:260:37
+    |
+260 |                 let w = Window::fit(&[self.z.clone()], 0, n, CLIP);
+    |                                     ^^^^^^^^^^^^^^^^^ help: try: `std::slice::from_ref(&self.z)`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#cloned_ref_to_slice_refs
+
+error: this call to `clone` can be replaced with `std::slice::from_ref`
+   --> src/cast/foundation.rs:261:36
+    |
+261 |                 let norm = w.apply(&[self.z.clone()]);
+    |                                    ^^^^^^^^^^^^^^^^^ help: try: `std::slice::from_ref(&self.z)`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#cloned_ref_to_slice_refs
+
+error: this call to `clone` can be replaced with `std::slice::from_ref`
+   --> src/cast/foundation.rs:308:36
+    |
+308 |                 let norm = w.apply(&[self.z.clone()]);
+    |                                    ^^^^^^^^^^^^^^^^^ help: try: `std::slice::from_ref(&self.z)`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#cloned_ref_to_slice_refs
+
+error: this call to `clone` can be replaced with `std::slice::from_ref`
+   --> src/cast/foundation.rs:421:40
+    |
+421 |                     let norm = w.apply(&[self.z.clone()]);
+    |                                        ^^^^^^^^^^^^^^^^^ help: try: `std::slice::from_ref(&self.z)`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#cloned_ref_to_slice_refs
+
+error: manual implementation of `.is_multiple_of()`
+   --> src/cast/gluonts.rs:321:8
+    |
+321 |     if base % n == 0 {
+    |        ^^^^^^^^^^^^^ help: replace with: `base.is_multiple_of(n)`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#manual_is_multiple_of
+
+error: this call to `clone` can be replaced with `std::slice::from_ref`
+   --> src/cast/harness.rs:412:25
+    |
+412 |     let w = Window::fit(&[train_imputed.clone()], 0, train_imputed.len(), CLIP);
+    |                         ^^^^^^^^^^^^^^^^^^^^^^^^ help: try: `std::slice::from_ref(&train_imputed)`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#cloned_ref_to_slice_refs
+
+error: the loop variable `h` is used to index `val_target`
+   --> src/cast/harness.rs:436:14
+    |
+436 |     for h in 0..horizon {
+    |              ^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#needless_range_loop
+help: consider using an iterator and enumerate()
+    |
+436 -     for h in 0..horizon {
+436 +     for (h, <item>) in val_target.iter().enumerate().take(horizon) {
+    |
+
+error: this call to `clone` can be replaced with `std::slice::from_ref`
+   --> src/cast/harness.rs:521:29
+    |
+521 |         let w = Window::fit(&[train.clone()], start, cap, CLIP);
+    |                             ^^^^^^^^^^^^^^^^ help: try: `std::slice::from_ref(&train)`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#cloned_ref_to_slice_refs
+
+error: large size difference between variants
+  --> src/cast/heads.rs:27:1
+   |
+27 | /   pub enum ForecastHead {
+28 | |       /// Discretize-and-generate (the Kronos class): Lloyd codebook + Kneser-Ney count fold.
+29 | | /     Cast {
+30 | | |         q: Quantizer,
+31 | | |         fold: CastFold,
+32 | | |         hist: usize,
+33 | | |     },
+   | | |_____- the second-largest variant contains at least 184 bytes
+...  |
+37 | | /     Direct {
+38 | | |         fold: DirectFold,
+39 | | |         cfg: DfConfig,
+40 | | |         season: usize,
+41 | | |     },
+   | | |_____- the largest variant contains at least 944 bytes
+...  |
+49 | |       },
+50 | |   }
+   | |___^ the entire enum is at least 944 bytes
+   |
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#large_enum_variant
+   = note: `-D clippy::large-enum-variant` implied by `-D warnings`
+   = help: to override `-D warnings` add `#[allow(clippy::large_enum_variant)]`
+help: consider boxing the large fields or introducing indirection in some other way to reduce the total size of the enum
+   |
+38 -         fold: DirectFold,
+38 +         fold: Box<DirectFold>,
+   |
+
+error: using `clone` on type `DfConfig` which implements the `Copy` trait
+  --> src/cast/heads.rs:70:62
+   |
+70 |         let fold = DirectFold::fit(&history[lo..hi], season, cfg.clone());
+   |                                                              ^^^^^^^^^^^ help: try removing the `clone` call: `cfg`
+   |
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#clone_on_copy
+   = note: `-D clippy::clone-on-copy` implied by `-D warnings`
+   = help: to override `-D warnings` add `#[allow(clippy::clone_on_copy)]`
+
+error: using `clone` on type `DfConfig` which implements the `Copy` trait
+   --> src/cast/heads.rs:103:84
+    |
+103 |                 let window = DirectFold::fit(&history_or_norm[0][lo..hi], *season, cfg.clone());
+    |                                                                                    ^^^^^^^^^^^ help: try dereferencing it: `*cfg`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#clone_on_copy
+
+error: using `clone` on type `DfConfig` which implements the `Copy` trait
+   --> src/cast/heads.rs:122:84
+    |
+122 |                 let window = DirectFold::fit(&history_or_norm[0][lo..hi], *season, cfg.clone());
+    |                                                                                    ^^^^^^^^^^^ help: try dereferencing it: `*cfg`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#clone_on_copy
+
+error: this function has too many arguments (8/7)
+   --> src/cast/knfold.rs:244:5
+    |
+244 | /     fn context(
+245 | |         &self,
+246 | |         c: &[f64],
+247 | |         glob: Option<&[f64]>,
+...   |
+252 | |         buf: &mut [u32; MAX_ORDER],
+253 | |     ) -> usize {
+    | |______________^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#too_many_arguments
+
+error: the loop variable `t` is only used to index `c`
+   --> src/cast/linear.rs:217:18
+    |
+217 |         for t in o - self.lookback..o {
+    |                  ^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#needless_range_loop
+help: consider using an iterator
+    |
+217 -         for t in o - self.lookback..o {
+217 +         for <item> in c.iter().take(o).skip(o - self.lookback) {
+    |
+
+error: the loop variable `t` is only used to index `g`
+   --> src/cast/linear.rs:222:22
+    |
+222 |             for t in o - self.lookback..o {
+    |                      ^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#needless_range_loop
+help: consider using an iterator
+    |
+222 -             for t in o - self.lookback..o {
+222 +             for <item> in g.iter().take(o).skip(o - self.lookback) {
+    |
+
+error: the loop variable `t` is only used to index `c`
+   --> src/cast/linear.rs:364:18
+    |
+364 |         for t in o - l..o {
+    |                  ^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#needless_range_loop
+help: consider using an iterator
+    |
+364 -         for t in o - l..o {
+364 +         for <item> in c.iter().take(o).skip(o - l) {
+    |
+
+error: the loop variable `t` is only used to index `g`
+   --> src/cast/linear.rs:369:22
+    |
+369 |             for t in o - l..o {
+    |                      ^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#needless_range_loop
+help: consider using an iterator
+    |
+369 -             for t in o - l..o {
+369 +             for <item> in g.iter().take(o).skip(o - l) {
+    |
+
+error: this function has too many arguments (8/7)
+   --> src/cast/linear.rs:519:5
+    |
+519 | /     pub fn new(
+520 | |         structure: Structure,
+521 | |         chans: usize,
+522 | |         lookback: usize,
+...   |
+527 | |         nglob: usize,
+528 | |     ) -> Panel {
+    | |______________^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#too_many_arguments
+
+error: manual implementation of `.is_multiple_of()`
+   --> src/cast/metrics.rs:239:8
+    |
+239 |     if base_seasonality % n == 0 {
+    |        ^^^^^^^^^^^^^^^^^^^^^^^^^ help: replace with: `base_seasonality.is_multiple_of(n)`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#manual_is_multiple_of
+
+error: the loop variable `s` is used to index `step`
+   --> src/cast/model.rs:252:22
+    |
+252 |             for s in 0..slots {
+    |                      ^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#needless_range_loop
+help: consider using an iterator and enumerate()
+    |
+252 -             for s in 0..slots {
+252 +             for (s, <item>) in step.iter().enumerate().take(slots) {
+    |
+
+error: the loop variable `s` is used to index `step`
+   --> src/cast/model.rs:373:22
+    |
+373 |             for s in 0..self.slots {
+    |                      ^^^^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#needless_range_loop
+help: consider using an iterator and enumerate()
+    |
+373 -             for s in 0..self.slots {
+373 +             for (s, <item>) in step.iter().enumerate().take(self.slots) {
+    |
+
+error: the loop variable `s` is used to index `step`
+   --> src/cast/model.rs:398:22
+    |
+398 |             for s in 0..self.slots {
+    |                      ^^^^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#needless_range_loop
+help: consider using an iterator and enumerate()
+    |
+398 -             for s in 0..self.slots {
+398 +             for (s, <item>) in step.iter().enumerate().take(self.slots) {
+    |
+
+error: this function has too many arguments (9/7)
+   --> src/cast/model.rs:465:5
+    |
+465 | /     pub fn calibrate_loo(
+466 | |         &mut self,
+467 | |         q: &Quantizer,
+468 | |         cols: &[Vec<f64>],
+...   |
+474 | |         opt: &Sampling,
+475 | |     ) -> Calib {
+    | |______________^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#too_many_arguments
+
+error: this function has too many arguments (8/7)
+   --> src/cast/model.rs:708:5
+    |
+708 | /     pub fn calibrate(
+709 | |         &self,
+710 | |         q: &Quantizer,
+711 | |         cols: &[Vec<f64>],
+...   |
+716 | |         opt: &Sampling,
+717 | |     ) -> Calib {
+    | |______________^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#too_many_arguments
+
+error: this function has too many arguments (8/7)
+   --> src/cast/model.rs:782:5
+    |
+782 | /     pub fn rollout_tokens(
+783 | |         &self,
+784 | |         q: &Quantizer,
+785 | |         toks: &Tokens,
+...   |
+790 | |         seed: u64,
+791 | |     ) -> Forecast {
+    | |_________________^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#too_many_arguments
+
+error: this function has too many arguments (8/7)
+   --> src/cast/model.rs:864:5
+    |
+864 | /     pub fn rollout_stamped(
+865 | |         &self,
+866 | |         q: &Quantizer,
+867 | |         cols: &[Vec<f64>],
+...   |
+872 | |         seed: u64,
+873 | |     ) -> Forecast {
+    | |_________________^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#too_many_arguments
+
+error: the loop variable `s` is used to index `step`
+    --> src/cast/model.rs:1067:22
+     |
+1067 |             for s in 0..self.slots {
+     |                      ^^^^^^^^^^^^^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#needless_range_loop
+help: consider using an iterator and enumerate()
+     |
+1067 -             for s in 0..self.slots {
+1067 +             for (s, <item>) in step.iter().enumerate().take(self.slots) {
+     |
+
+error: the use of negated comparison operators on partially ordered types produces code that is hard to read and refactor, please consider using the `partial_cmp` method instead, to make it clear that the two values could be incomparable
+   --> src/cast/phasefold/fold.rs:519:16
+    |
+519 |             if !(dn > 0.0) {
+    |                ^^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#neg_cmp_op_on_partial_ord
+    = note: `-D clippy::neg-cmp-op-on-partial-ord` implied by `-D warnings`
+    = help: to override `-D warnings` add `#[allow(clippy::neg_cmp_op_on_partial_ord)]`
+
+error: the use of negated comparison operators on partially ordered types produces code that is hard to read and refactor, please consider using the `partial_cmp` method instead, to make it clear that the two values could be incomparable
+   --> src/cast/phasefold/halflife.rs:172:8
+    |
+172 |     if !(g0 > 0.0) || !g0.is_finite() || !gs.is_finite() {
+    |        ^^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#neg_cmp_op_on_partial_ord
+
+error: the use of negated comparison operators on partially ordered types produces code that is hard to read and refactor, please consider using the `partial_cmp` method instead, to make it clear that the two values could be incomparable
+   --> src/cast/phasefold/halflife.rs:188:8
+    |
+188 |     if !(a > 0.0) || a >= 1.0 {
+    |        ^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#neg_cmp_op_on_partial_ord
+
+error: this function has too many arguments (10/7)
+   --> src/cast/phasefold/ladder.rs:388:1
+    |
+388 | / pub(crate) fn relevance_order(
+389 | |     history: &[f64],
+390 | |     anchor: &[f64],
+391 | |     global_edges: &[f64],
+...   |
+398 | |     n_dev: usize,
+399 | | ) -> ([f64; 4], [Axis; 4]) {
+    | |__________________________^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#too_many_arguments
+
+error: the loop variable `c` is used to index `levels`
+   --> src/cast/phasefold/step.rs:120:14
+    |
+120 |     for c in 0..k {
+    |              ^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#needless_range_loop
+help: consider using an iterator and enumerate()
+    |
+120 -     for c in 0..k {
+120 +     for (c, <item>) in levels.iter().enumerate().take(k) {
+    |
+
+error: the use of negated comparison operators on partially ordered types produces code that is hard to read and refactor, please consider using the `partial_cmp` method instead, to make it clear that the two values could be incomparable
+   --> src/cast/phasefold/table.rs:276:8
+    |
+276 |     if !(tau2 > 0.0) || !tau2.is_finite() {
+    |        ^^^^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#neg_cmp_op_on_partial_ord
+
+error: the loop variable `idx` is used to index `r`
+   --> src/cast/seasonal.rs:138:16
+    |
+138 |     for idx in 0..span {
+    |                ^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#needless_range_loop
+help: consider using an iterator and enumerate()
+    |
+138 -     for idx in 0..span {
+138 +     for (idx, <item>) in r.iter_mut().enumerate().take(span) {
+    |
+
+error: the loop variable `t` is used to index `series`
+   --> src/cast/seasonal.rs:256:14
+    |
+256 |     for t in 0..n {
+    |              ^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#needless_range_loop
+help: consider using an iterator and enumerate()
+    |
+256 -     for t in 0..n {
+256 +     for (t, <item>) in series.iter().enumerate().take(n) {
+    |
+
+error: the loop variable `t` is used to index `seasonal`
+   --> src/cast/seasonal.rs:339:18
+    |
+339 |         for t in 0..n {
+    |                  ^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#needless_range_loop
+help: consider using an iterator and enumerate()
+    |
+339 -         for t in 0..n {
+339 +         for (t, <item>) in seasonal.iter_mut().enumerate().take(n) {
+    |
+
+error: this manual char comparison can be written more succinctly
+   --> src/cast/stamps.rs:128:37
+    |
+128 |     let (date, time) = match s.find(|c: char| c == 'T' || c == ' ') {
+    |                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: consider using an array of `char`: `['T', ' ']`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#manual_pattern_char_comparison
+    = note: `-D clippy::manual-pattern-char-comparison` implied by `-D warnings`
+    = help: to override `-D warnings` add `#[allow(clippy::manual_pattern_char_comparison)]`
+
+error: this function has a `#[must_use]` attribute with no message, but returns a type already marked as `#[must_use]`
+   --> src/pipeline.rs:175:5
+    |
+175 |     pub fn from_yaml(text: &str) -> Result<Self, String> {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: either add some descriptive message or remove the attribute
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#double_must_use
+    = note: `-D clippy::double-must-use` implied by `-D warnings`
+    = help: to override `-D warnings` add `#[allow(clippy::double_must_use)]`
+
+error: this function has a `#[must_use]` attribute with no message, but returns a type already marked as `#[must_use]`
+   --> src/pipeline.rs:180:5
+    |
+180 |     pub fn from_surface(surface: Surface, text: &str) -> Result<Self, String> {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: either add some descriptive message or remove the attribute
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#double_must_use
+
+error: this function has a `#[must_use]` attribute with no message, but returns a type already marked as `#[must_use]`
+   --> src/pipeline.rs:229:1
+    |
+229 | pub fn parse_tsv_corpus(text: &str, label: &str) -> Result<Vec<(String, String)>, String> {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: either add some descriptive message or remove the attribute
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#double_must_use
+
+error: using `clone` on type `Baseline` which implements the `Copy` trait
+   --> src/pipeline.rs:426:28
+    |
+426 |             let baseline = report.baseline.clone();
+    |                            ^^^^^^^^^^^^^^^^^^^^^^^ help: try removing the `clone` call: `report.baseline`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#clone_on_copy
+
+error: this function has a `#[must_use]` attribute with no message, but returns a type already marked as `#[must_use]`
+   --> src/pipeline_numeric.rs:141:5
+    |
+141 |     pub fn from_yaml(text: &str) -> Result<Self, String> {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: either add some descriptive message or remove the attribute
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#double_must_use
+
+error: this function has a `#[must_use]` attribute with no message, but returns a type already marked as `#[must_use]`
+   --> src/pipeline_numeric.rs:146:5
+    |
+146 |     pub fn from_surface(surface: Surface, text: &str) -> Result<Self, String> {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: either add some descriptive message or remove the attribute
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#double_must_use
+
+error: this `map_or` can be simplified
+   --> src/spectral_image.rs:344:25
+    |
+344 |             .filter(|e| e.path().extension().map_or(false, |ex| ex == "png"))
+    |                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#unnecessary_map_or
+help: use `is_some_and` instead
+    |
+344 -             .filter(|e| e.path().extension().map_or(false, |ex| ex == "png"))
+344 +             .filter(|e| e.path().extension().is_some_and(|ex| ex == "png"))
+    |
+
+error: this `map_or` can be simplified
+   --> src/spectral_image.rs:633:21
+    |
+633 |         .filter(|e| e.path().extension().map_or(false, |ex| ex == "png"))
+    |                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#unnecessary_map_or
+help: use `is_some_and` instead
+    |
+633 -         .filter(|e| e.path().extension().map_or(false, |ex| ex == "png"))
+633 +         .filter(|e| e.path().extension().is_some_and(|ex| ex == "png"))
+    |
+
+error: manual `!RangeInclusive::contains` implementation
+   --> src/audio/aubio_bridge.rs:417:8
+    |
+417 |     if freq < 30.0 || freq > 5000.0 {
+    |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: use: `!(30.0..=5000.0).contains(&freq)`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#manual_range_contains
+    = note: `-D clippy::manual-range-contains` implied by `-D warnings`
+    = help: to override `-D warnings` add `#[allow(clippy::manual_range_contains)]`
+
+error: doc list item without indentation
+  --> src/audio/diarize.rs:26:5
+   |
+26 | //! If DER ≥ random, the rung has no signal and the architecture is drag. If DER
+   |     ^
+   |
+   = help: if this is supposed to be its own paragraph, add a blank line
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#doc_lazy_continuation
+help: indent this line
+   |
+26 | //!     If DER ≥ random, the rung has no signal and the architecture is drag. If DER
+   |     ++++
+
+error: doc list item without indentation
+  --> src/audio/diarize.rs:27:5
+   |
+27 | //! improves on random by less than 2×, no claim is made. Three columns, same data.
+   |     ^
+   |
+   = help: if this is supposed to be its own paragraph, add a blank line
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#doc_lazy_continuation
+help: indent this line
+   |
+27 | //!     improves on random by less than 2×, no claim is made. Three columns, same data.
+   |     ++++
+
+error: you seem to use `.enumerate()` and immediately discard the index
+   --> src/audio/diarize.rs:149:34
+    |
+149 |     for (_i, s) in std.iter_mut().enumerate() {
+    |                                  ^^^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#unused_enumerate_index
+    = note: `-D clippy::unused-enumerate-index` implied by `-D warnings`
+    = help: to override `-D warnings` add `#[allow(clippy::unused_enumerate_index)]`
+help: remove the `.enumerate()` call
+    |
+149 -     for (_i, s) in std.iter_mut().enumerate() {
+149 +     for s in std.iter_mut() {
+    |
+
+error: manual implementation of `.is_multiple_of()`
+  --> src/audio/media.rs:41:12
+   |
+41 |         if self.samples.len() % usize::from(self.channels) != 0 {
+   |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: replace with: `!self.samples.len().is_multiple_of(usize::from(self.channels))`
+   |
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#manual_is_multiple_of
+
+error: the loop variable `i` is used to index `template`
+   --> src/audio/music/chroma.rs:156:18
+    |
+156 |         for i in 0..12 {
+    |                  ^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#needless_range_loop
+help: consider using an iterator and enumerate()
+    |
+156 -         for i in 0..12 {
+156 +         for (i, <item>) in template.iter().enumerate().take(12) {
+    |
+
+error: the loop variable `i` is used to index `out`
+   --> src/audio/music/chroma.rs:201:22
+    |
+201 |             for i in 0..12 {
+    |                      ^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#needless_range_loop
+help: consider using an iterator and enumerate()
+    |
+201 -             for i in 0..12 {
+201 +             for (i, <item>) in out.iter_mut().enumerate() {
+    |
+
+error: the loop variable `i` is used to index `re`
+   --> src/audio/music/chroma.rs:244:14
+    |
+244 |     for i in 0..n {
+    |              ^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#needless_range_loop
+help: consider using an iterator and enumerate()
+    |
+244 -     for i in 0..n {
+244 +     for (i, <item>) in re.iter_mut().enumerate().take(n) {
+    |
+
+error: the loop variable `i` is used to index `out`
+  --> src/audio/music/coupling_chord.rs:70:18
+   |
+70 |         for i in 0..12 {
+   |                  ^^^^^
+   |
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#needless_range_loop
+help: consider using an iterator and enumerate()
+   |
+70 -         for i in 0..12 {
+70 +         for (i, <item>) in out.iter_mut().enumerate() {
+   |
+
+error: the loop variable `j` is used to index `magnitudes`
+   --> src/audio/music/coupling_chord.rs:131:22
+    |
+131 |             for j in (i + 1)..12 {
+    |                      ^^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#needless_range_loop
+help: consider using an iterator and enumerate()
+    |
+131 -             for j in (i + 1)..12 {
+131 +             for (j, <item>) in magnitudes.iter().enumerate().skip((i + 1)) {
+    |
+
+error: the loop variable `i` is used to index `v`
+   --> src/audio/music/coupling_chord.rs:184:22
+    |
+184 |             for i in 1..12 {
+    |                      ^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#needless_range_loop
+help: consider using an iterator and enumerate()
+    |
+184 -             for i in 1..12 {
+184 +             for (i, <item>) in v.iter().enumerate().take(12).skip(1) {
+    |
+
+error: manual implementation of `.is_multiple_of()`
+  --> src/audio/music/next_chord.rs:50:20
+   |
+50 |     let is_minor = (token as usize % QUALITIES) != 0;
+   |                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: replace with: `!(token as usize).is_multiple_of(QUALITIES)`
+   |
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#manual_is_multiple_of
+
+error: this operation has no effect
+   --> src/audio/whisper.rs:154:21
+    |
+154 |     let byte_rate = sample_rate * 1 * 2;
+    |                     ^^^^^^^^^^^^^^^ help: consider reducing it to: `sample_rate`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#identity_op
+    = note: `-D clippy::identity-op` implied by `-D warnings`
+    = help: to override `-D warnings` add `#[allow(clippy::identity_op)]`
+
+error: this `if` statement can be collapsed
+   --> src/audio/whisper.rs:593:13
+    |
+593 | /             if best != BLANK && Some(best) != last {
+594 | |                 if best < self.label_to_char.len() {
+595 | |                     chars.push(self.label_to_char[best]);
+596 | |                 }
+597 | |             }
+    | |_____________^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#collapsible_if
+help: collapse nested if block
+    |
+593 ~             if best != BLANK && Some(best) != last
+594 ~                 && best < self.label_to_char.len() {
+595 |                     chars.push(self.label_to_char[best]);
+596 ~                 }
+    |
+
+error: this function has too many arguments (8/7)
+   --> src/checkpoint.rs:589:1
+    |
+589 | / pub fn track_best<L: LorelakeApi>(
+590 | |     lake: &mut L,
+591 | |     run_ref: &str,
+592 | |     best_ref: &str,
+...   |
+597 | |     step: usize,
+598 | | ) -> bool {
+    | |_________^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#too_many_arguments
+
+error: enclosing `Ok` and `?` operator are unneeded
+   --> src/checkpoint.rs:708:5
+    |
+708 |     Ok(fs::read_to_string(p)?)
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#needless_question_mark
+    = note: `-D clippy::needless-question-mark` implied by `-D warnings`
+    = help: to override `-D warnings` add `#[allow(clippy::needless_question_mark)]`
+help: remove the enclosing `Ok` and `?` operator
+    |
+708 -     Ok(fs::read_to_string(p)?)
+708 +     fs::read_to_string(p)
+    |
+
+error: very complex type used. Consider factoring parts into `type` definitions
+   --> src/tracker.rs:870:21
+    |
+870 |         let groups: [(&str, &[(&str, &str, bool, &str)]); 5] = [
+    |                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#type_complexity
+
+error: manual `RangeInclusive::contains` implementation
+   --> src/vision/coco.rs:398:29
+    |
+398 |             Self::Medium => area >= 32.0 * 32.0 && area <= 96.0 * 96.0,
+    |                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: use: `(32.0 * 32.0..=96.0 * 96.0).contains(&area)`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#manual_range_contains
+
+error: manual `RangeInclusive::contains` implementation
+   --> src/vision/coco.rs:399:28
+    |
+399 |             Self::Large => area >= 96.0 * 96.0 && area <= 100_000.0 * 100_000.0,
+    |                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: use: `(96.0 * 96.0..=100_000.0 * 100_000.0).contains(&area)`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#manual_range_contains
+
+error: this function has too many arguments (11/7)
+   --> src/vision/corpus.rs:356:5
+    |
+356 | /     pub fn new(
+357 | |         artifact_id: String,
+358 | |         artifact_kind: ArtifactKind,
+359 | |         revision_id: String,
+...   |
+367 | |         licenses: Vec<String>,
+368 | |     ) -> Self {
+    | |_____________^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#too_many_arguments
+
+error: this function has too many arguments (10/7)
+   --> src/vision/corpus.rs:492:1
+    |
+492 | / pub fn bom_from_log(
+493 | |     dataset_id: String,
+494 | |     revision_id: String,
+495 | |     created_at_ns: Option<i64>,
+...   |
+502 | |     licenses: Vec<String>,
+503 | | ) -> BomArtifact {
+    | |________________^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#too_many_arguments
+
+error: methods with the following characteristics: (`to_*` and `self` type is `Copy`) usually take `self` by value
+  --> src/vision/wire.rs:61:16
+   |
+61 |     fn to_term(&self) -> SyntaxTerm {
+   |                ^^^^^
+   |
+   = help: consider choosing a less ambiguous name
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#wrong_self_convention
+   = note: `-D clippy::wrong-self-convention` implied by `-D warnings`
+   = help: to override `-D warnings` add `#[allow(clippy::wrong_self_convention)]`
+
+error: methods with the following characteristics: (`to_*` and `self` type is `Copy`) usually take `self` by value
+  --> src/vision/wire.rs:93:16
+   |
+93 |     fn to_term(&self) -> SyntaxTerm {
+   |                ^^^^^
+   |
+   = help: consider choosing a less ambiguous name
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#wrong_self_convention
+
+error: methods with the following characteristics: (`to_*` and `self` type is `Copy`) usually take `self` by value
+   --> src/vision/wire.rs:126:16
+    |
+126 |     fn to_term(&self) -> SyntaxTerm {
+    |                ^^^^^
+    |
+    = help: consider choosing a less ambiguous name
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#wrong_self_convention
+
+error: redundant closure
+   --> src/vision/wire.rs:190:33
+    |
+190 |                     .filter_map(|t| term_to_u32(t))
+    |                                 ^^^^^^^^^^^^^^^^^^ help: replace the closure with the function itself: `term_to_u32`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#redundant_closure
+
+error: methods with the following characteristics: (`to_*` and `self` type is `Copy`) usually take `self` by value
+   --> src/vision/wire.rs:322:16
+    |
+322 |     fn to_term(&self) -> SyntaxTerm {
+    |                ^^^^^
+    |
+    = help: consider choosing a less ambiguous name
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#wrong_self_convention
+
+error: float has excessive precision
+   --> src/arch.rs:257:24
+    |
+257 |         const C: f32 = 0.7978845608028654; // sqrt(2/pi)
+    |                        ^^^^^^^^^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#excessive_precision
+help: consider changing the type or truncating it to
+    |
+257 -         const C: f32 = 0.7978845608028654; // sqrt(2/pi)
+257 +         const C: f32 = 0.797_884_6; // sqrt(2/pi)
+    |
+
+error: the loop variable `i` is used to index `LAYER_IS_FULL_ATTN`
+   --> src/arch.rs:285:22
+    |
+285 |             for i in 0..N_LAYERS {
+    |                      ^^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#needless_range_loop
+help: consider using an iterator and enumerate()
+    |
+285 -             for i in 0..N_LAYERS {
+285 +             for (i, <item>) in LAYER_IS_FULL_ATTN.iter().enumerate().take(N_LAYERS) {
+    |
+
+error: the loop variable `t` is only used to index `h`
+   --> src/arch.rs:556:30
+    |
+556 |                     for t in 0..seq {
+    |                              ^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#needless_range_loop
+help: consider using an iterator
+    |
+556 -                     for t in 0..seq {
+556 +                     for <item> in h.iter().take(seq) {
+    |
+
+error: derefed type is same as origin
+   --> src/arch.rs:600:30
+    |
+600 |             if let Some(c) = calib.as_deref_mut() {
+    |                              ^^^^^^^^^^^^^^^^^^^^ help: try: `calib`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#needless_option_as_deref
+    = note: `-D clippy::needless-option-as-deref` implied by `-D warnings`
+    = help: to override `-D warnings` add `#[allow(clippy::needless_option_as_deref)]`
+
+error: the loop variable `i` is used to index `LAYER_IS_ATTN`
+   --> src/arch.rs:922:26
+    |
+922 |                 for i in 0..N_LAYERS {
+    |                          ^^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#needless_range_loop
+help: consider using an iterator and enumerate()
+    |
+922 -                 for i in 0..N_LAYERS {
+922 +                 for (i, <item>) in LAYER_IS_ATTN.iter().enumerate().take(N_LAYERS) {
+    |
+
+error: the loop variable `t` is only used to index `h`
+    --> src/arch.rs:1307:34
+     |
+1307 |                         for t in 0..seq {
+     |                                  ^^^^^^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#needless_range_loop
+help: consider using an iterator
+     |
+1307 -                         for t in 0..seq {
+1307 +                         for <item> in h.iter().take(seq) {
+     |
+
+error: derefed type is same as origin
+    --> src/arch.rs:1353:34
+     |
+1353 |                 if let Some(c) = calib.as_deref_mut() {
+     |                                  ^^^^^^^^^^^^^^^^^^^^ help: try: `calib`
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#needless_option_as_deref
+
+error: the loop variable `il` is used to index `kv`
+    --> src/arch.rs:1786:27
+     |
+1786 |                 for il in 0..self.shape.n_layers {
+     |                           ^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#needless_range_loop
+help: consider using an iterator and enumerate()
+     |
+1786 -                 for il in 0..self.shape.n_layers {
+1786 +                 for (il, <item>) in kv.iter_mut().enumerate().take(self.shape.n_layers) {
+     |
+
+error: manually reimplementing `div_ceil`
+    --> src/arch.rs:2064:13
+     |
+2064 |             (cols + QK_PRISM - 1) / QK_PRISM
+     |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: consider using `.div_ceil()`: `cols.div_ceil(QK_PRISM)`
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#manual_div_ceil
+     = note: `-D clippy::manual-div-ceil` implied by `-D warnings`
+     = help: to override `-D warnings` add `#[allow(clippy::manual_div_ceil)]`
+
+error: the loop variable `c` is used to index `out`
+    --> src/arch.rs:2836:30
+     |
+2836 |                     for c in 0..w.cols {
+     |                              ^^^^^^^^^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#needless_range_loop
+help: consider using an iterator and enumerate()
+     |
+2836 -                     for c in 0..w.cols {
+2836 +                     for (c, <item>) in out.iter_mut().enumerate().take(w.cols) {
+     |
+
+error: the loop variable `r` is used to index `y`
+    --> src/arch.rs:2962:22
+     |
+2962 |             for r in 0..w.rows {
+     |                      ^^^^^^^^^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#needless_range_loop
+help: consider using an iterator and enumerate()
+     |
+2962 -             for r in 0..w.rows {
+2962 +             for (r, <item>) in y.iter_mut().enumerate().take(w.rows) {
+     |
+
+error: casting to the same type is unnecessary (`f32` -> `f32`)
+    --> src/arch.rs:2975:26
+     |
+2975 |                 out[i] = x[i] as f32 * inv as f32 * w.get(i);
+     |                          ^^^^^^^^^^^ help: try: `x[i]`
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#unnecessary_cast
+     = note: `-D clippy::unnecessary-cast` implied by `-D warnings`
+     = help: to override `-D warnings` add `#[allow(clippy::unnecessary_cast)]`
+
+error: the loop variable `i` is used to index `rowbuf`
+    --> src/arch.rs:3073:26
+     |
+3073 |                 for i in 0..k {
+     |                          ^^^^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#needless_range_loop
+help: consider using an iterator and enumerate()
+     |
+3073 -                 for i in 0..k {
+3073 +                 for (i, <item>) in rowbuf.iter().enumerate().take(k) {
+     |
+
+error: the loop variable `i` is used to index `normed`
+    --> src/arch.rs:3137:22
+     |
+3137 |             for i in 0..mi {
+     |                      ^^^^^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#needless_range_loop
+help: consider using an iterator and enumerate()
+     |
+3137 -             for i in 0..mi {
+3137 +             for (i, <item>) in normed.iter_mut().enumerate().take(mi) {
+     |
+
+error: manual implementation of an assign operation
+    --> src/arch.rs:3413:25
+     |
+3413 |                         cur[i] = cur[i] + outbuf[i];
+     |                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: replace it with: `cur[i] += outbuf[i]`
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#assign_op_pattern
+     = note: `-D clippy::assign-op-pattern` implied by `-D warnings`
+     = help: to override `-D warnings` add `#[allow(clippy::assign_op_pattern)]`
+
+error: the loop variable `j` is used to index `arow`
+    --> src/arch.rs:4013:30
+     |
+4013 |                     for j in j0..j1 {
+     |                              ^^^^^^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#needless_range_loop
+help: consider using an iterator and enumerate()
+     |
+4013 -                     for j in j0..j1 {
+4013 +                     for (j, <item>) in arow.iter().enumerate().take(j1).skip(j0) {
+     |
+
+error: this function has too many arguments (8/7)
+    --> src/arch.rs:4040:9
+     |
+4040 | /         fn rmsnorm_bwd(
+4041 | |             dy: &[f32],
+4042 | |             x: &[f32],
+4043 | |             g: &[f32],
+...    |
+4048 | |             c: usize,
+4049 | |         ) {
+     | |_________^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#too_many_arguments
+
+error: manual implementation of `.is_multiple_of()`
+    --> src/arch.rs:5190:24
+     |
+5190 |                     || cfg.n_embd % cfg.n_head != 0
+     |                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: replace with: `!cfg.n_embd.is_multiple_of(cfg.n_head)`
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#manual_is_multiple_of
+
+error: float has excessive precision
+    --> src/arch.rs:6598:37
+     |
+6598 |     pub const F16_MIN_NORMAL: f32 = 6.103_515_625e-5;
+     |                                     ^^^^^^^^^^^^^^^^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#excessive_precision
+help: consider changing the type or truncating it to
+     |
+6598 -     pub const F16_MIN_NORMAL: f32 = 6.103_515_625e-5;
+6598 +     pub const F16_MIN_NORMAL: f32 = 6.103_515_6e-5;
+     |
+
+error: this function has too many arguments (8/7)
+    --> src/arch.rs:7005:9
+     |
+7005 | /         pub fn new(
+7006 | |             bar_type: BarType,
+7007 | |             open: f64,
+7008 | |             high: f64,
+...    |
+7013 | |             ts_init: u64,
+7014 | |         ) -> Self {
+     | |_________________^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#too_many_arguments
+
+error: the loop variable `j` is used to index `tokens`
+    --> src/arch.rs:7994:26
+     |
+7994 |                 for j in lo..hi {
+     |                          ^^^^^^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#needless_range_loop
+help: consider using an iterator and enumerate()
+     |
+7994 -                 for j in lo..hi {
+7994 +                 for (j, <item>) in tokens.iter().enumerate().take(hi).skip(lo) {
+     |
+
+error: the loop variable `i` is used to index `hub`
+    --> src/arch.rs:8098:22
+     |
+8098 |             for i in 0..self.n {
+     |                      ^^^^^^^^^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#needless_range_loop
+help: consider using an iterator and enumerate()
+     |
+8098 -             for i in 0..self.n {
+8098 +             for (i, <item>) in hub.iter_mut().enumerate().take(self.n) {
+     |
+
+error: the loop variable `d` is used to index `e`
+    --> src/arch.rs:8311:34
+     |
+8311 |                         for d in 0..self.dim {
+     |                                  ^^^^^^^^^^^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#needless_range_loop
+help: consider using an iterator and enumerate()
+     |
+8311 -                         for d in 0..self.dim {
+8311 +                         for (d, <item>) in e.iter().enumerate().take(self.dim) {
+     |
+
+error: very complex type used. Consider factoring parts into `type` definitions
+    --> src/arch.rs:9226:14
+     |
+9226 |         ) -> (Vec<f64>, Vec<f64>, Vec<f64>, Vec<f64>, Vec<f64>) {
+     |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#type_complexity
+
+error: the loop variable `l` is used to index `s_state`
+    --> src/arch.rs:9269:26
+     |
+9269 |                 for l in 0..ll {
+     |                          ^^^^^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#needless_range_loop
+help: consider using an iterator and enumerate()
+     |
+9269 -                 for l in 0..ll {
+9269 +                 for (l, <item>) in s_state.iter_mut().enumerate().take(ll) {
+     |
+
+error: the loop variable `i` is used to index `dlogits`
+    --> src/arch.rs:9455:26
+     |
+9455 |                 for i in 0..v {
+     |                          ^^^^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#needless_range_loop
+help: consider using an iterator and enumerate()
+     |
+9455 -                 for i in 0..v {
+9455 +                 for (i, <item>) in dlogits.iter().enumerate().take(v) {
+     |
+
+error: the loop variable `i` is used to index `d_o`
+    --> src/arch.rs:9473:30
+     |
+9473 |                     for i in 0..d {
+     |                              ^^^^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#needless_range_loop
+help: consider using an iterator and enumerate()
+     |
+9473 -                     for i in 0..d {
+9473 +                     for (i, <item>) in d_o.iter().enumerate().take(d) {
+     |
+
+error: the loop variable `i` is used to index `dvec`
+    --> src/arch.rs:9530:34
+     |
+9530 |                         for i in 0..d {
+     |                                  ^^^^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#needless_range_loop
+help: consider using an iterator and enumerate()
+     |
+9530 -                         for i in 0..d {
+9530 +                         for (i, <item>) in dvec.iter().enumerate().take(d) {
+     |
+
+error: the loop variable `j` is used to index `d_xn`
+    --> src/arch.rs:9538:30
+     |
+9538 |                     for j in 0..d {
+     |                              ^^^^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#needless_range_loop
+help: consider using an iterator and enumerate()
+     |
+9538 -                     for j in 0..d {
+9538 +                     for (j, <item>) in d_xn.iter_mut().enumerate().take(d) {
+     |
+
+error: the loop variable `i` is used to index `dlogits`
+    --> src/arch.rs:9836:26
+     |
+9836 |                 for i in 0..v {
+     |                          ^^^^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#needless_range_loop
+help: consider using an iterator and enumerate()
+     |
+9836 -                 for i in 0..v {
+9836 +                 for (i, <item>) in dlogits.iter().enumerate().take(v) {
+     |
+
+error: the loop variable `i` is used to index `d_o`
+    --> src/arch.rs:9845:26
+     |
+9845 |                 for i in 0..d {
+     |                          ^^^^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#needless_range_loop
+help: consider using an iterator and enumerate()
+     |
+9845 -                 for i in 0..d {
+9845 +                 for (i, <item>) in d_o.iter().enumerate().take(d) {
+     |
+
+error: the loop variable `i` is used to index `dvec`
+    --> src/arch.rs:9899:30
+     |
+9899 |                     for i in 0..d {
+     |                              ^^^^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#needless_range_loop
+help: consider using an iterator and enumerate()
+     |
+9899 -                     for i in 0..d {
+9899 +                     for (i, <item>) in dvec.iter().enumerate().take(d) {
+     |
+
+error: consider using `sort_unstable_by_key`
+     --> src/arch.rs:10133:13
+      |
+10133 |             entries.sort_unstable_by(|a, b| (a.0, a.1, a.2).cmp(&(b.0, b.1, b.2)));
+      |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      |
+      = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#unnecessary_sort_by
+help: try
+      |
+10133 -             entries.sort_unstable_by(|a, b| (a.0, a.1, a.2).cmp(&(b.0, b.1, b.2)));
+10133 +             entries.sort_unstable_by_key(|a| (a.0, a.1, a.2));
+      |
+
+error: consider using `sort_unstable_by_key`
+     --> src/arch.rs:10197:13
+      |
+10197 |             ce.sort_unstable_by(|a, b| (a.0, a.1, a.2).cmp(&(b.0, b.1, b.2))); // total order, as above
+      |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      |
+      = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#unnecessary_sort_by
+help: try
+      |
+10197 -             ce.sort_unstable_by(|a, b| (a.0, a.1, a.2).cmp(&(b.0, b.1, b.2))); // total order, as above
+10197 +             ce.sort_unstable_by_key(|a| (a.0, a.1, a.2)); // total order, as above
+      |
+
+error: the use of negated comparison operators on partially ordered types produces code that is hard to read and refactor, please consider using the `partial_cmp` method instead, to make it clear that the two values could be incomparable
+     --> src/arch.rs:10385:16
+      |
+10385 |             if !(mx > 0.0) || !mx.is_finite() {
+      |                ^^^^^^^^^^^
+      |
+      = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#neg_cmp_op_on_partial_ord
+
+error: consider using `sort_unstable_by_key`
+     --> src/arch.rs:11534:13
+      |
+11534 |             tris.sort_unstable_by(|a, b| (a.k, a.t).cmp(&(b.k, b.t)));
+      |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      |
+      = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#unnecessary_sort_by
+help: try
+      |
+11534 -             tris.sort_unstable_by(|a, b| (a.k, a.t).cmp(&(b.k, b.t)));
+11534 +             tris.sort_unstable_by_key(|a| (a.k, a.t));
+      |
+
+error: very complex type used. Consider factoring parts into `type` definitions
+     --> src/arch.rs:12436:27
+      |
+12436 |                 let bins: Vec<Vec<Vec<(Key, i64, u64, u64)>>> = batch
+      |                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      |
+      = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#type_complexity
+
+error: this function has too many arguments (8/7)
+     --> src/arch.rs:15134:13
+      |
+15134 | /             pub fn from_embeddings(
+15135 | |                 v: usize,
+15136 | |                 de: usize,
+15137 | |                 dk: usize,
+...     |
+15142 | |                 emb: &[f32],
+15143 | |             ) -> Carry {
+      | |______________________^
+      |
+      = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#too_many_arguments
+
+error: this function has too many arguments (8/7)
+     --> src/arch.rs:15507:13
+      |
+15507 | /             pub fn fold_batch(
+15508 | |                 &mut self,
+15509 | |                 phi: &[f32],
+15510 | |                 targets: &[usize],
+...     |
+15515 | |                 gb: &mut [f32],
+15516 | |             ) {
+      | |_____________^
+      |
+      = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#too_many_arguments
+
+error: this operation has no effect
+     --> src/arch.rs:16476:32
+      |
+16476 |                 self.call_id = base + 0;
+      |                                ^^^^^^^^ help: consider reducing it to: `base`
+      |
+      = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#identity_op
+
+error: manual implementation of an assign operation
+   --> src/data.rs:377:13
+    |
+377 |             self.radius = self.radius + shift.sqrt();
+    |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: replace it with: `self.radius += shift.sqrt()`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#assign_op_pattern
+
+error: unnecessary use of `to_vec`
+   --> src/data.rs:849:49
+    |
+849 |                 if let Some(c) = self.cells.get(&row[..o].to_vec()) {
+    |                                                 ^^^^^^^^^^^^^^^^^^ help: replace it with: `row[..o]`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#unnecessary_to_owned
+    = note: `-D clippy::unnecessary-to-owned` implied by `-D warnings`
+    = help: to override `-D warnings` add `#[allow(clippy::unnecessary_to_owned)]`
+
+error: unnecessary use of `to_vec`
+   --> src/data.rs:862:49
+    |
+862 |                 if let Some(c) = self.cells.get(&row[..o].to_vec()) {
+    |                                                 ^^^^^^^^^^^^^^^^^^ help: replace it with: `row[..o]`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#unnecessary_to_owned
+
+error: very complex type used. Consider factoring parts into `type` definitions
+    --> src/data.rs:1664:14
+     |
+1664 |         dbg: Option<&dyn Fn(&str, &[f32])>,
+     |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#type_complexity
+
+error: derefed type is same as origin
+    --> src/data.rs:2366:30
+     |
+2366 |             if let Some(c) = calib.as_deref_mut() {
+     |                              ^^^^^^^^^^^^^^^^^^^^ help: try: `calib`
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#needless_option_as_deref
+
+error: the loop variable `i` is used to index `seq`
+    --> src/data.rs:2636:22
+     |
+2636 |             for i in start.saturating_sub(k)..end {
+     |                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#needless_range_loop
+help: consider using an iterator and enumerate()
+     |
+2636 -             for i in start.saturating_sub(k)..end {
+2636 +             for (i, <item>) in seq.iter().enumerate().take(end).skip(start.saturating_sub(k)) {
+     |
+
+error: the loop variable `j` is used to index `out`
+    --> src/data.rs:2772:22
+     |
+2772 |             for j in 0..4 {
+     |                      ^^^^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#needless_range_loop
+help: consider using an iterator and enumerate()
+     |
+2772 -             for j in 0..4 {
+2772 +             for (j, <item>) in out.iter_mut().enumerate() {
+     |
+
+error: the loop variable `i` is used to index `seq`
+    --> src/data.rs:2891:22
+     |
+2891 |             for i in start.saturating_sub(k)..end {
+     |                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#needless_range_loop
+help: consider using an iterator and enumerate()
+     |
+2891 -             for i in start.saturating_sub(k)..end {
+2891 +             for (i, <item>) in seq.iter().enumerate().take(end).skip(start.saturating_sub(k)) {
+     |
+
+error: the loop variable `j` is used to index `out`
+    --> src/data.rs:3017:22
+     |
+3017 |             for j in 0..21 {
+     |                      ^^^^^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#needless_range_loop
+help: consider using an iterator and enumerate()
+     |
+3017 -             for j in 0..21 {
+3017 +             for (j, <item>) in out.iter_mut().enumerate() {
+     |
+
+error: this `repeat().take()` can be written more concisely
+   --> src/medical/convfold.rs:246:28
+    |
+246 |                 out.extend(std::iter::repeat(0.0).take(self.dim * FEATS_PER_UNIT));
+    |                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: consider using `repeat_n()` instead: `std::iter::repeat_n(0.0, self.dim * FEATS_PER_UNIT)`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#manual_repeat_n
+    = note: `-D clippy::manual-repeat-n` implied by `-D warnings`
+    = help: to override `-D warnings` add `#[allow(clippy::manual_repeat_n)]`
+
+error: the loop variable `k` is used to index `s`
+   --> src/medical/knee.rs:305:18
+    |
+305 |         for k in 0..4 {
+    |                  ^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#needless_range_loop
+help: consider using an iterator and enumerate()
+    |
+305 -         for k in 0..4 {
+305 +         for (k, <item>) in s.iter_mut().enumerate() {
+    |
+
+error: the loop variable `k` is used to index `bright`
+   --> src/medical/knee.rs:309:18
+    |
+309 |         for k in 0..BRIGHT.len() {
+    |                  ^^^^^^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#needless_range_loop
+help: consider using an iterator and enumerate()
+    |
+309 -         for k in 0..BRIGHT.len() {
+309 +         for (k, <item>) in bright.iter_mut().enumerate().take(BRIGHT.len()) {
+    |
+
+error: the loop variable `k` is used to index `BRIGHT`
+   --> src/medical/knee.rs:340:18
+    |
+340 |         for k in 0..BRIGHT.len() {
+    |                  ^^^^^^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#needless_range_loop
+help: consider using an iterator and enumerate()
+    |
+340 -         for k in 0..BRIGHT.len() {
+340 +         for (k, <item>) in BRIGHT.iter().enumerate() {
+    |
+
+error: this function has too many arguments (8/7)
+   --> src/medical/knee.rs:521:1
+    |
+521 | / pub fn fold_slice(
+522 | |     table: &mut Dense<Moments>,
+523 | |     routes: &Routes,
+524 | |     px: &[u8],
+...   |
+529 | |     z: usize,
+530 | | ) {
+    | |_^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#too_many_arguments
+
+error: this `map_or` can be simplified
+   --> src/medical/report/ontology.rs:285:13
+    |
+285 | /             fields_of(it).map_or(false, |fs| {
+286 | |                 matches!(field(fs, "field_type"), Some(SyntaxTerm::Bu(ft)) if field_str(ft, "type") == Some("Boolean"))
+287 | |             })
+    | |______________^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#unnecessary_map_or
+help: use `is_some_and` instead
+    |
+285 -             fields_of(it).map_or(false, |fs| {
+285 +             fields_of(it).is_some_and(|fs| {
+    |
+
+error: this expression creates a reference which is immediately dereferenced by the compiler
+   --> src/medical/report/mod.rs:141:80
+    |
+141 |     let count = |set: &[&str]| norm.split_whitespace().filter(|t| set.contains(&t)).count();
+    |                                                                                ^^ help: change this to: `t`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#needless_borrow
+
+error: this OR pattern can be rewritten using a range
+   --> src/medical/report/mod.rs:281:21
+    |
+281 |     matches!(label, 0 | 1 | 2 | 3)
+    |                     ^^^^^^^^^^^^^ help: try: `0..=3`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#manual_range_patterns
+    = note: `-D clippy::manual-range-patterns` implied by `-D warnings`
+    = help: to override `-D warnings` add `#[allow(clippy::manual_range_patterns)]`
+
+error: this OR pattern can be rewritten using a range
+   --> src/medical/report/mod.rs:289:9
+    |
+289 |         4 | 5 | 6 => &[Slot::OsseousArticular],
+    |         ^^^^^^^^^ help: try: `4..=6`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#manual_range_patterns
+
+error: this OR pattern can be rewritten using a range
+   --> src/medical/report/mod.rs:290:9
+    |
+290 |         7 | 8 | 9 => &[Slot::Fluid],
+    |         ^^^^^^^^^ help: try: `7..=9`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#manual_range_patterns
+
+error: this OR pattern can be rewritten using a range
+   --> src/medical/report/mod.rs:391:9
+    |
+391 |         0 | 1 | 2 | 3 => {
+    |         ^^^^^^^^^^^^^ help: try: `0..=3`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#manual_range_patterns
+
+error: this OR pattern can be rewritten using a range
+   --> src/medical/report/mod.rs:401:9
+    |
+401 |         4 | 5 | 6 => {
+    |         ^^^^^^^^^ help: try: `4..=6`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#manual_range_patterns
+
+error: large size difference between variants
+   --> src/runtime.rs:133:5
+    |
+133 | /     enum TrainedModel {
+134 | |         Placeholder(ModelSpec),
+135 | |         Tabular(ModelSpec, LinearHead),
+136 | |         Sequence(#[allow(dead_code)] usize, CountLM),
+...   |
+142 | |         Foundation(crate::cast::foundation::Foundation),
+    | |         ----------------------------------------------- the largest variant contains at least 1440 bytes
+143 | |         JepaPending(usize, usize, usize, f64, u64), // ctx_dim, num_targets, embed_dim, ridge, seed
+144 | |         Jepa(JepaModel),
+    | |         --------------- the second-largest variant contains at least 664 bytes
+...   |
+163 | |         NumericChampionBoost(crate::pipeline_numeric::BoostRegressor),
+164 | |     }
+    | |_____^ the entire enum is at least 1440 bytes
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#large_enum_variant
+help: consider boxing the large fields or introducing indirection in some other way to reduce the total size of the enum
+    |
+142 -         Foundation(crate::cast::foundation::Foundation),
+142 +         Foundation(Box<crate::cast::foundation::Foundation>),
+    |
+
+error: very complex type used. Consider factoring parts into `type` definitions
+   --> src/runtime.rs:300:14
+    |
+300 |         ) -> Option<(String, f64, Vec<(String, f64)>)> {
+    |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#type_complexity
+
+error: casting to the same type is unnecessary (`u32` -> `u32`)
+    --> src/runtime.rs:1779:28
+     |
+1779 |             let row_bits = ((capacity / g).max(1) as u64).ilog2().clamp(8, 24) as u32;
+     |                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: try: `((capacity / g).max(1) as u64).ilog2().clamp(8, 24)`
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#unnecessary_cast
+
+error: casting to the same type is unnecessary (`u32` -> `u32`)
+    --> src/runtime.rs:1960:22
+     |
+1960 |             let rb = (rows_hint.max(1) as u64).ilog2().clamp(8, 24) as u32;
+     |                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: try: `(rows_hint.max(1) as u64).ilog2().clamp(8, 24)`
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#unnecessary_cast
+
+error: the loop variable `i` is used to index `h`
+    --> src/runtime.rs:3341:22
+     |
+3341 |             for i in 0..self.dim.min(h.len()) {
+     |                      ^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#needless_range_loop
+help: consider using an iterator and enumerate()
+     |
+3341 -             for i in 0..self.dim.min(h.len()) {
+3341 +             for (i, <item>) in h.iter().enumerate().take(self.dim.min(h.len())) {
+     |
+
+error: the loop variable `i` is used to index `cut`
+    --> src/runtime.rs:3761:22
+     |
+3761 |             for i in 0..n {
+     |                      ^^^^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#needless_range_loop
+help: consider using an iterator and enumerate()
+     |
+3761 -             for i in 0..n {
+3761 +             for (i, <item>) in cut.iter_mut().enumerate().take(n) {
+     |
+
+error: the loop variable `i` is used to index `a`
+    --> src/runtime.rs:4013:26
+     |
+4013 |                 for i in 0..n {
+     |                          ^^^^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#needless_range_loop
+help: consider using an iterator and enumerate()
+     |
+4013 -                 for i in 0..n {
+4013 +                 for (i, <item>) in a.iter().enumerate().take(n) {
+     |
+
+error: very complex type used. Consider factoring parts into `type` definitions
+    --> src/runtime.rs:4048:14
+     |
+4048 |         ) -> (Vec<(f64, u32)>, usize, Vec<usize>, Vec<f64>) {
+     |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#type_complexity
+
+error: the loop variable `j` is used to index `q`
+    --> src/runtime.rs:4307:34
+     |
+4307 |                         for j in lo..hi {
+     |                                  ^^^^^^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#needless_range_loop
+help: consider using an iterator and enumerate()
+     |
+4307 -                         for j in lo..hi {
+4307 +                         for (j, <item>) in q.iter().enumerate().take(hi).skip(lo) {
+     |
+
+error: repeating `Vec::with_capacity` using `vec![x; n]`, which does not retain capacity
+    --> src/runtime.rs:5549:24
+     |
+5549 |         let mut cols = vec![Vec::with_capacity(bars.len()); 5];
+     |                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = note: only the last `Vec` will have the capacity
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#repeat_vec_with_capacity
+     = note: `-D clippy::repeat-vec-with-capacity` implied by `-D warnings`
+     = help: to override `-D warnings` add `#[allow(clippy::repeat_vec_with_capacity)]`
+help: if you intended to initialize multiple `Vec`s with an initial capacity, try
+     |
+5549 -         let mut cols = vec![Vec::with_capacity(bars.len()); 5];
+5549 +         let mut cols = (0..5).map(|_| Vec::with_capacity(bars.len())).collect::<Vec<_>>();
+     |
+
+error: using `clone` on type `Config` which implements the `Copy` trait
+    --> src/runtime.rs:5971:57
+     |
+5971 |             let mut fold = DirectFold::new(cols, train, cfg.clone());
+     |                                                         ^^^^^^^^^^^ help: try removing the `clone` call: `cfg`
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#clone_on_copy
+
+error: this function has too many arguments (8/7)
+    --> src/runtime.rs:6606:5
+     |
+6606 | /     pub fn walk_forward(
+6607 | |         bars: &[Bar],
+6608 | |         mut head: ForecastHead,
+6609 | |         pipeline: &Pipeline,
+...    |
+6614 | |         end: usize,
+6615 | |     ) -> (EquityFold, Vec<f64>) {
+     | |_______________________________^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#too_many_arguments
+
+error: the loop variable `k` is only used to index `out`
+    --> src/runtime.rs:7849:30
+     |
+7849 |                     for k in i..(i + stride).min(n) {
+     |                              ^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#needless_range_loop
+help: consider using an iterator
+     |
+7849 -                     for k in i..(i + stride).min(n) {
+7849 +                     for <item> in out.iter_mut().take((i + stride).min(n)).skip(i) {
+     |
+
+error: very complex type used. Consider factoring parts into `type` definitions
+    --> src/train.rs:1196:14
+     |
+1196 |         ops: &[&dyn Fn(&L::Cand) -> L::Cand],
+     |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#type_complexity
+
+error: very complex type used. Consider factoring parts into `type` definitions
+    --> src/train.rs:1252:14
+     |
+1252 |         ) -> (HashMap<(u8, u64), Vec<usize>>, Vec<f64>, f64, Vec<u8>) {
+     |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#type_complexity
+
+error: the loop variable `hi` is used to index `ux`
+    --> src/train.rs:1700:23
+     |
+1700 |             for hi in 0..h {
+     |                       ^^^^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#needless_range_loop
+help: consider using an iterator and enumerate()
+     |
+1700 -             for hi in 0..h {
+1700 +             for (hi, <item>) in ux.iter().enumerate().take(h) {
+     |
+
+error: the loop variable `hi` is used to index `ux`
+    --> src/train.rs:1725:23
+     |
+1725 |             for hi in 0..h {
+     |                       ^^^^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#needless_range_loop
+help: consider using an iterator and enumerate()
+     |
+1725 -             for hi in 0..h {
+1725 +             for (hi, <item>) in ux.iter().enumerate().take(h) {
+     |
+
+error: the loop variable `i` is used to index `u`
+    --> src/train.rs:1899:22
+     |
+1899 |             for i in 0..h {
+     |                      ^^^^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#needless_range_loop
+help: consider using an iterator and enumerate()
+     |
+1899 -             for i in 0..h {
+1899 +             for (i, <item>) in u.iter_mut().enumerate().take(h) {
+     |
+
+error: the loop variable `i` is used to index `x`
+    --> src/train.rs:3413:22
+     |
+3413 |             for i in 0..self.dx.min(x.len()) {
+     |                      ^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#needless_range_loop
+help: consider using an iterator and enumerate()
+     |
+3413 -             for i in 0..self.dx.min(x.len()) {
+3413 +             for (i, <item>) in x.iter().enumerate().take(self.dx.min(x.len())) {
+     |
+
+error: the loop variable `j` is used to index `y`
+    --> src/train.rs:3419:26
+     |
+3419 |                 for j in 0..self.dy.min(y.len()) {
+     |                          ^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#needless_range_loop
+help: consider using an iterator and enumerate()
+     |
+3419 -                 for j in 0..self.dy.min(y.len()) {
+3419 +                 for (j, <item>) in y.iter().enumerate().take(self.dy.min(y.len())) {
+     |
+
+error: the loop variable `i` is used to index `x`
+    --> src/train.rs:3423:22
+     |
+3423 |             for i in 0..self.dx.min(x.len()) {
+     |                      ^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#needless_range_loop
+help: consider using an iterator and enumerate()
+     |
+3423 -             for i in 0..self.dx.min(x.len()) {
+3423 +             for (i, <item>) in x.iter().enumerate().take(self.dx.min(x.len())) {
+     |
+
+error: the loop variable `j` is used to index `y`
+    --> src/train.rs:3426:22
+     |
+3426 |             for j in 0..self.dy.min(y.len()) {
+     |                      ^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#needless_range_loop
+help: consider using an iterator and enumerate()
+     |
+3426 -             for j in 0..self.dy.min(y.len()) {
+3426 +             for (j, <item>) in y.iter().enumerate().take(self.dy.min(y.len())) {
+     |
+
+error: the loop variable `i` is used to index `rx`
+    --> src/train.rs:3470:22
+     |
+3470 |             for i in 0..self.dx {
+     |                      ^^^^^^^^^^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#needless_range_loop
+help: consider using an iterator and enumerate()
+     |
+3470 -             for i in 0..self.dx {
+3470 +             for (i, <item>) in rx.iter().enumerate().take(self.dx) {
+     |
+
+error: the loop variable `j` is used to index `ry`
+    --> src/train.rs:3471:26
+     |
+3471 |                 for j in 0..self.dy {
+     |                          ^^^^^^^^^^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#needless_range_loop
+help: consider using an iterator and enumerate()
+     |
+3471 -                 for j in 0..self.dy {
+3471 +                 for (j, <item>) in ry.iter().enumerate().take(self.dy) {
+     |
+
+error: the loop variable `i` is used to index `out`
+    --> src/train.rs:3480:22
+     |
+3480 |             for i in 0..self.dx {
+     |                      ^^^^^^^^^^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#needless_range_loop
+help: consider using an iterator and enumerate()
+     |
+3480 -             for i in 0..self.dx {
+3480 +             for (i, <item>) in out.iter_mut().enumerate().take(self.dx) {
+     |
+
+error: the loop variable `i` is used to index `u`
+    --> src/train.rs:3491:22
+     |
+3491 |             for i in 0..self.dx {
+     |                      ^^^^^^^^^^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#needless_range_loop
+help: consider using an iterator and enumerate()
+     |
+3491 -             for i in 0..self.dx {
+3491 +             for (i, <item>) in u.iter().enumerate().take(self.dx) {
+     |
+
+error: the loop variable `i` is used to index `u`
+    --> src/train.rs:3547:26
+     |
+3547 |                 for i in 0..self.dx {
+     |                          ^^^^^^^^^^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#needless_range_loop
+help: consider using an iterator and enumerate()
+     |
+3547 -                 for i in 0..self.dx {
+3547 +                 for (i, <item>) in u.iter().enumerate().take(self.dx) {
+     |
+
+error: casting to the same type is unnecessary (`u32` -> `u32`)
+   --> src/eval/benchmarks.rs:231:80
+    |
+231 |                 xr += -TokenReader::prob_norm(&reader.dist(&tail(&fr, order)), t as u32)
+    |                                                                                ^^^^^^^^ help: try: `t`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#unnecessary_cast
+
+error: casting to the same type is unnecessary (`u32` -> `u32`)
+   --> src/eval/benchmarks.rs:237:21
+    |
+237 |                     t as u32,
+    |                     ^^^^^^^^ help: try: `t`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#unnecessary_cast
+
+error: casting to the same type is unnecessary (`u32` -> `u32`)
+   --> src/eval/benchmarks.rs:455:38
+    |
+455 |         if rr.dist(tail).argmax() == gold as u32 {
+    |                                      ^^^^^^^^^^^ help: try: `gold`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#unnecessary_cast
+
+error: casting to the same type is unnecessary (`u32` -> `u32`)
+   --> src/eval/benchmarks.rs:466:18
+    |
+466 |         if fp == gold as u32 {
+    |                  ^^^^^^^^^^^ help: try: `gold`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#unnecessary_cast
+
+error: casting to the same type is unnecessary (`u32` -> `u32`)
+   --> src/eval/benchmarks.rs:589:61
+    |
+589 |         let p = TokenReader::prob_norm(&reader.dist(&tail), t as u32).max(1e-12);
+    |                                                             ^^^^^^^^ help: try: `t`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#unnecessary_cast
+
+error: casting to the same type is unnecessary (`u32` -> `u32`)
+   --> src/eval/benchmarks.rs:610:82
+    |
+610 |         bits += -TokenReader::prob_norm(&reader.dist_session(&tl, sess, w_sess), t as u32)
+    |                                                                                  ^^^^^^^^ help: try: `t`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#unnecessary_cast
+
+error: the loop variable `t` is used to index `signal`
+   --> src/sparse_fft.rs:131:14
+    |
+131 |     for t in 0..n {
+    |              ^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#needless_range_loop
+help: consider using an iterator and enumerate()
+    |
+131 -     for t in 0..n {
+131 +     for (t, <item>) in signal.iter_mut().enumerate().take(n) {
+    |
+
+error: very complex type used. Consider factoring parts into `type` definitions
+    --> src/countlm.rs:1462:10
+     |
+1462 |     ) -> (Vec<[f64; 256]>, [f64; 256], (f64, f64, f64), f64) {
+     |          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#type_complexity
+     = note: `-D clippy::type-complexity` implied by `-D warnings`
+     = help: to override `-D warnings` add `#[allow(clippy::type_complexity)]`
+
+error: items after a test module
+    --> src/tokenizer.rs:1169:1
+     |
+1169 | mod tests {
+     | ^^^^^^^^^
+...
+1387 | impl Tokenizer {
+     | ^^^^^^^^^^^^^^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#items_after_test_module
+     = note: `-D clippy::items-after-test-module` implied by `-D warnings`
+     = help: to override `-D warnings` add `#[allow(clippy::items_after_test_module)]`
+     = help: move the items to before the test module was defined
+
+error: could not compile `modelfold` (lib) due to 286 previous errors
+warning: build failed, waiting for other jobs to finish...
+error: length comparison to zero
+   --> src/auto/dual.rs:627:17
+    |
+627 |         assert!(cb[0].len() > 0);
+    |                 ^^^^^^^^^^^^^^^ help: using `!is_empty` is clearer and more explicit: `!cb[0].is_empty()`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#len_zero
+    = note: `-D clippy::len-zero` implied by `-D warnings`
+    = help: to override `-D warnings` add `#[allow(clippy::len_zero)]`
+
+error: this call to `clone` can be replaced with `std::slice::from_ref`
+   --> src/auto/recursive_sft.rs:254:28
+    |
+254 |         let r1 = sft.round(&[text.clone()], &held);
+    |                            ^^^^^^^^^^^^^^^ help: try: `std::slice::from_ref(&text)`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#cloned_ref_to_slice_refs
+    = note: `-D clippy::cloned-ref-to-slice-refs` implied by `-D warnings`
+    = help: to override `-D warnings` add `#[allow(clippy::cloned_ref_to_slice_refs)]`
+
+error: length comparison to zero
+   --> src/auto/route.rs:448:48
+    |
+448 |                     if self.static_registry && self.registry.len() > 0 {
+    |                                                ^^^^^^^^^^^^^^^^^^^^^^^ help: using `!is_empty` is clearer and more explicit: `!self.registry.is_empty()`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#len_zero
+
+error: very complex type used. Consider factoring parts into `type` definitions
+   --> src/auto/transcript.rs:272:22
+    |
+272 |     let mut pending: Table<String, (String, String, Vec<(String, String)>)> = Table::new();
+    |                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#type_complexity
+
+error: called `.err().expect()` on a `Result` value
+   --> src/auto/tune.rs:240:14
+    |
+240 |               .err()
+    |  ______________^
+241 | |             .expect("one class must refuse, not tune nothing");
+    | |___________________^ help: try: `expect_err`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#err_expect
+    = note: `-D clippy::err-expect` implied by `-D warnings`
+    = help: to override `-D warnings` add `#[allow(clippy::err_expect)]`
+
+error: field assignment outside of initializer for an instance created with Default::default()
+   --> src/cast/bench.rs:488:9
+    |
+488 |         cfg.dataset = "definitely_not_here".to_string();
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+note: consider initializing the variable with `cast::bench::ArchCfg { dataset: "definitely_not_here".to_string(), paths: None, ..Default::default() }` and removing relevant reassignments
+   --> src/cast/bench.rs:487:9
+    |
+487 |         let mut cfg = ArchCfg::default();
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#field_reassign_with_default
+    = note: `-D clippy::field-reassign-with-default` implied by `-D warnings`
+    = help: to override `-D warnings` add `#[allow(clippy::field_reassign_with_default)]`
+
+error: field assignment outside of initializer for an instance created with Default::default()
+   --> src/cast/bench.rs:499:9
+    |
+499 |         cfg.dataset = String::new();
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+note: consider initializing the variable with `cast::bench::ArchCfg { dataset: String::new(), ..Default::default() }` and removing relevant reassignments
+   --> src/cast/bench.rs:498:9
+    |
+498 |         let mut cfg = ArchCfg::default();
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#field_reassign_with_default
+
+error: this expression creates a reference which is immediately dereferenced by the compiler
+   --> src/cast/cmap.rs:155:47
+    |
+155 |         let feats = featurize_window(&window, &CMAPSS_INFORMATIVE_SENSORS);
+    |                                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: change this to: `CMAPSS_INFORMATIVE_SENSORS`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#needless_borrow
+
+error: this expression creates a reference which is immediately dereferenced by the compiler
+   --> src/cast/cmap.rs:163:59
+    |
+163 |         assert!(featurize_window(&vec![vec![1.0; 24]; 3], &CMAPSS_INFORMATIVE_SENSORS).is_empty());
+    |                                                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: change this to: `CMAPSS_INFORMATIVE_SENSORS`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#needless_borrow
+
+error: field assignment outside of initializer for an instance created with Default::default()
+   --> src/cast/foundation.rs:146:13
+    |
+146 |             cfg.max_horizon = horizon;
+    |             ^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+note: consider initializing the variable with `cast::phasefold::config::DfConfig { max_horizon: horizon, ..Default::default() }` and removing relevant reassignments
+   --> src/cast/foundation.rs:145:13
+    |
+145 |             let mut cfg = DfConfig::default();
+    |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#field_reassign_with_default
+
+error: this call to `clone` can be replaced with `std::slice::from_ref`
+   --> src/cast/foundation.rs:198:45
+    |
+198 |                 let f = reader.forecast(&q, &[tail_ctx.clone()], tail_ctx.len(), horizon, &opt);
+    |                                             ^^^^^^^^^^^^^^^^^^^ help: try: `std::slice::from_ref(&tail_ctx)`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#cloned_ref_to_slice_refs
+
+error: the loop variable `v` is used to index `cols`
+    --> src/cast/model.rs:1280:22
+     |
+1280 |             for v in 0..cols.len() {
+     |                      ^^^^^^^^^^^^^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#needless_range_loop
+help: consider using an iterator and enumerate()
+     |
+1280 -             for v in 0..cols.len() {
+1280 +             for (v, <item>) in cols.iter().enumerate() {
+     |
+
+error: the loop variable `v` is used to index `cols`
+   --> src/cast/series.rs:230:18
+    |
+230 |         for v in 0..2 {
+    |                  ^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#needless_range_loop
+help: consider using an iterator and enumerate()
+    |
+230 -         for v in 0..2 {
+230 +         for (v, <item>) in cols.iter().enumerate().take(2) {
+    |
+
+error: field assignment outside of initializer for an instance created with Default::default()
+   --> src/cast/skill.rs:160:9
+    |
+160 | /         set.seasonal_naive = Skill {
+161 | |             mae: 0.25,
+162 | |             n: 10,
+163 | |             vs_persistence: 50.0,
+164 | |             win_rate: 70.0,
+165 | |         };
+    | |__________^
+    |
+note: consider initializing the variable with `cast::skill::SkillSet { seasonal_naive: Skill {
+                  mae: 0.25,
+                  n: 10,
+                  vs_persistence: 50.0,
+                  win_rate: 70.0,
+              }, three_faces: Skill {
+                  mae: 0.1,
+                  n: 10,
+                  vs_persistence: 80.0,
+                  win_rate: 90.0,
+              }, ..Default::default() }` and removing relevant reassignments
+   --> src/cast/skill.rs:159:9
+    |
+159 |         let mut set = SkillSet::default();
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#field_reassign_with_default
+
+error: the loop variable `b` is only used to index `q`
+   --> src/cast/tabular.rs:175:18
+    |
+175 |         for b in 0..H_BUCKETS {
+    |                  ^^^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#needless_range_loop
+help: consider using an iterator
+    |
+175 -         for b in 0..H_BUCKETS {
+175 +         for <item> in q.iter().take(H_BUCKETS) {
+    |
+
+error: approximate value of `f{32, 64}::consts::PI` found
+   --> src/checkpoint.rs:871:26
+    |
+871 |             metric: Some(3.14),
+    |                          ^^^^
+    |
+    = help: consider using the constant directly
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#approx_constant
+    = note: `#[deny(clippy::approx_constant)]` on by default
+
+error: length comparison to one
+    --> src/tracker.rs:1208:21
+     |
+1208 |             assert!(qr.rows.len() >= 1, "at least one row");
+     |                     ^^^^^^^^^^^^^^^^^^ help: using `!is_empty` is clearer and more explicit: `!qr.rows.is_empty()`
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#len_zero
+
+error: items after a test module
+   --> src/vision/corpus.rs:604:1
+    |
+604 | mod tests {
+    | ^^^^^^^^^
+...
+771 | impl FieldSchema {
+    | ^^^^^^^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#items_after_test_module
+    = help: move the items to before the test module was defined
+
+error: the loop variable `r` is used to index `deq`
+    --> src/arch.rs:3461:26
+     |
+3461 |                 for r in 0..rows {
+     |                          ^^^^^^^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#needless_range_loop
+help: consider using an iterator and enumerate()
+     |
+3461 -                 for r in 0..rows {
+3461 +                 for (r, <item>) in deq.iter_mut().enumerate().take(rows) {
+     |
+
+error: the use of negated comparison operators on partially ordered types produces code that is hard to read and refactor, please consider using the `partial_cmp` method instead, to make it clear that the two values could be incomparable
+    --> src/arch.rs:5694:21
+     |
+5694 |                     !(max_rel < 3e-2),
+     |                     ^^^^^^^^^^^^^^^^^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#neg_cmp_op_on_partial_ord
+
+error: the use of negated comparison operators on partially ordered types produces code that is hard to read and refactor, please consider using the `partial_cmp` method instead, to make it clear that the two values could be incomparable
+    --> src/arch.rs:5764:21
+     |
+5764 |                     !(max_rel2 < 3e-2),
+     |                     ^^^^^^^^^^^^^^^^^^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#neg_cmp_op_on_partial_ord
+
+error: this operation will always return zero. This is likely not the intended outcome
+    --> src/arch.rs:7748:36
+     |
+7748 |             agg.update(100.0, 1.0, 0 * NS, &mut out);
+     |                                    ^^^^^^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#erasing_op
+     = note: `#[deny(clippy::erasing_op)]` on by default
+
+error: this operation has no effect
+    --> src/arch.rs:7749:36
+     |
+7749 |             agg.update(101.0, 2.0, 1 * NS, &mut out);
+     |                                    ^^^^^^ help: consider reducing it to: `NS`
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#identity_op
+
+error: this assertion has a constant value
+     --> src/arch.rs:11281:31
+      |
+11281 |                       Err(_) => assert!(
+      |  _______________________________^
+11282 | |                         cfg!(debug_assertions),
+11283 | |                         "{name} panicked outside a debug build"
+11284 | |                     ),
+      | |_____________________^
+      |
+      = help: consider moving this into a const block: `const { assert!(..) }`
+      = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#assertions_on_constants
+      = note: `-D clippy::assertions-on-constants` implied by `-D warnings`
+      = help: to override `-D warnings` add `#[allow(clippy::assertions_on_constants)]`
+
+error: very complex type used. Consider factoring parts into `type` definitions
+     --> src/arch.rs:13780:14
+      |
+13780 |         ) -> (Vec<Vec<f64>>, Vec<f64>, (f64, f64, f64), f64) {
+      |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      |
+      = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#type_complexity
+
+error: unnecessary use of `to_vec`
+   --> src/data.rs:915:25
+    |
+915 |             f.fold_rows(&rows[..500].to_vec(), &targets[..500].to_vec());
+    |                         ^^^^^^^^^^^^^^^^^^^^^ help: use: `&rows[..500]`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#unnecessary_to_owned
+
+error: unnecessary use of `to_vec`
+   --> src/data.rs:915:48
+    |
+915 |             f.fold_rows(&rows[..500].to_vec(), &targets[..500].to_vec());
+    |                                                ^^^^^^^^^^^^^^^^^^^^^^^^ help: use: `&targets[..500]`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#unnecessary_to_owned
+
+error: unnecessary use of `to_vec`
+   --> src/data.rs:917:40
+    |
+917 |             let purity = f.seen_purity(&rows[500..].to_vec(), &targets[500..].to_vec());
+    |                                        ^^^^^^^^^^^^^^^^^^^^^ help: use: `&rows[500..]`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#unnecessary_to_owned
+
+error: unnecessary use of `to_vec`
+   --> src/data.rs:917:63
+    |
+917 |             let purity = f.seen_purity(&rows[500..].to_vec(), &targets[500..].to_vec());
+    |                                                               ^^^^^^^^^^^^^^^^^^^^^^^^ help: use: `&targets[500..]`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#unnecessary_to_owned
+
+error: manual implementation of `.is_multiple_of()`
+   --> src/medical/dicom.rs:699:12
+    |
+699 |         if bytes.len() % 2 != 0 {
+    |            ^^^^^^^^^^^^^^^^^^^^ help: replace with: `!bytes.len().is_multiple_of(2)`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#manual_is_multiple_of
+
+error: this operation has no effect
+    --> src/medical/knee.rs:1702:20
+     |
+1702 |         let cell = ((1 * 2 + 1) * 3 + 0) * 2;
+     |                    ^^^^^^^^^^^^^^^^^^^^^ help: consider reducing it to: `((1 * 2 + 1) * 3)`
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#identity_op
+
+error: this operation has no effect
+    --> src/medical/knee.rs:1702:22
+     |
+1702 |         let cell = ((1 * 2 + 1) * 3 + 0) * 2;
+     |                      ^^^^^ help: consider reducing it to: `2`
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#identity_op
+
+error: this call to `clone` can be replaced with `std::slice::from_ref`
+    --> src/runtime.rs:1237:48
+     |
+1237 |             reg.train_token_sequence("tokseq", &[stream.clone()]);
+     |                                                ^^^^^^^^^^^^^^^^^ help: try: `std::slice::from_ref(&stream)`
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#cloned_ref_to_slice_refs
+
+error: this call to `clone` can be replaced with `std::slice::from_ref`
+    --> src/runtime.rs:1274:45
+     |
+1274 |             reg.train_token_sequence("gen", &[stream.clone()]);
+     |                                             ^^^^^^^^^^^^^^^^^ help: try: `std::slice::from_ref(&stream)`
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#cloned_ref_to_slice_refs
+
+error: doc list item without indentation
+    --> src/runtime.rs:2489:13
+     |
+2489 |         /// If this ever passes for the suffix key, the test haystack has become self-answering and the
+     |             ^
+     |
+     = help: if this is supposed to be its own paragraph, add a blank line
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#doc_lazy_continuation
+help: indent this line
+     |
+2489 |         ///     If this ever passes for the suffix key, the test haystack has become self-answering and the
+     |             ++++
+
+error: doc list item without indentation
+    --> src/runtime.rs:2490:13
+     |
+2490 |         /// experiment is measuring nothing.
+     |             ^
+     |
+     = help: if this is supposed to be its own paragraph, add a blank line
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#doc_lazy_continuation
+help: indent this line
+     |
+2490 |         ///     experiment is measuring nothing.
+     |             ++++
+
+error: approximate value of `f{32, 64}::consts::FRAC_1_SQRT_2` found
+    --> src/runtime.rs:7918:32
+     |
+7918 |             assert!((m.std() - 0.7071067811865476).abs() < 1e-9);
+     |                                ^^^^^^^^^^^^^^^^^^
+     |
+     = help: consider using the constant directly
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#approx_constant
+
+error: the loop variable `t` is used to index `signal`
+   --> src/sparse_fft.rs:208:18
+    |
+208 |         for t in 0..n {
+    |                  ^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#needless_range_loop
+help: consider using an iterator and enumerate()
+    |
+208 -         for t in 0..n {
+208 +         for (t, <item>) in signal.iter_mut().enumerate().take(n) {
+    |
+
+error: casting to the same type is unnecessary (`usize` -> `usize`)
+   --> src/sparse_fft.rs:243:59
+    |
+243 |                 let support: Vec<usize> = (1..=k).map(|j| (j * n / (k + 1)) as usize).collect();
+    |                                                           ^^^^^^^^^^^^^^^^^^^^^^^^^^ help: try: `(j * n / (k + 1))`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#unnecessary_cast
+
+error: the loop variable `t` is used to index `signal`
+   --> src/sparse_fft.rs:245:26
+    |
+245 |                 for t in 0..n {
+    |                          ^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#needless_range_loop
+help: consider using an iterator and enumerate()
+    |
+245 -                 for t in 0..n {
+245 +                 for (t, <item>) in signal.iter_mut().enumerate().take(n) {
+    |
+
+error: useless use of `vec!`
+   --> src/auto/dual.rs:633:37
+    |
+633 |         assert_eq!(nearest_centroid(&vec![0.9, 0.1], &cb), 0);
+    |                                     ^^^^^^^^^^^^^^^ help: you can use a slice directly: `&[0.9, 0.1]`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#useless_vec
+    = note: `-D clippy::useless-vec` implied by `-D warnings`
+    = help: to override `-D warnings` add `#[allow(clippy::useless_vec)]`
+
+error: useless use of `vec!`
+   --> src/auto/dual.rs:634:37
+    |
+634 |         assert_eq!(nearest_centroid(&vec![-0.9, 0.1], &cb), 2);
+    |                                     ^^^^^^^^^^^^^^^^ help: you can use a slice directly: `&[-0.9, 0.1]`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#useless_vec
+
+error: useless use of `vec!`
+   --> src/cast/ltsf.rs:423:41
+    |
+423 |         let cols = vec![vec![7.0; 100], vec![0.0, 1.0].repeat(50)];
+    |                                         ^^^^^^^^^^^^^^ help: you can use an array directly: `[0.0, 1.0]`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#useless_vec
+
+error: useless use of `vec!`
+     --> src/arch.rs:14593:38
+      |
+14593 |                 max_dist_diff(&good, &vec![vec![0.25, 0.5], vec![0.25, 0.5]]),
+      |                                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: you can use a slice directly: `&[vec![0.25, 0.5], vec![0.25, 0.5]]`
+      |
+      = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#useless_vec
+
+error: useless use of `vec!`
+   --> src/sparse_fft.rs:204:23
+    |
+204 |         let support = vec![3_usize, 7, 15, 31];
+    |                       ^^^^^^^^^^^^^^^^^^^^^^^^ help: you can use an array directly: `[3_usize, 7, 15, 31]`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.96.0/index.html#useless_vec
+
+error: could not compile `modelfold` (lib test) due to 330 previous errors
