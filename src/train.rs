@@ -8,6 +8,294 @@
 // [lints.rust]). Scoped to the module rather than silenced crate-wide; document new public items.
 #![allow(missing_docs)]
 
+pub mod finetune {
+    //! `FoldAdapter` — forward-only finetuning: fold a domain into a count table, then read a base
+    //! model's distribution *refined* by the table's Kneser–Ney lanes. No gradients, no search — the
+    //! evidence lands exactly where the counts say and the base keeps the rest.
+    //!
+    //! Port of `spinor-ttl finetune.py` (proven: sanguine `MLPrimitivesBridge.lean §6b`,
+    //! `kn_floor_refinement` — one KN absolute-discount lane over an *arbitrary* floor conserves
+    //! probability mass exactly, stays nonnegative, lands the domain's evidence regardless of the
+    //! floor). Measured there (Qwen2.5-0.5B, 5.9 MB domain, bits/byte): fold+base **0.724** vs peft
+    //! LoRA r=16 **0.850** (and 0.910 frozen). What a gradient adapter structurally cannot do, this
+    //! has by construction: [`FoldAdapter::unfold`] is exact unlearning — `fold(A+B) − fold(B)` is
+    //! bit-for-bit `fold(A)`, no retraining.
+    //!
+    //! Token-level (arbitrary vocab, `u32` ids); the count table IS a [`apeiron::map::hashtrinity::Table`]. Context order
+    //! ≤ 4 (packed exactly into a u128 key — the finetune default is 3).
+    //!
+    //! ```
+    //! use modelfold::FoldAdapter;
+    //! let mut fa = FoldAdapter::new(3);
+    //! fa.fold(&[10, 20, 30, 20, 30, 40]);          // finetune = one counting pass over token ids
+    //! let base = vec![1.0f64 / 4.0; 4];            // any base distribution (e.g. a transformer's softmax)
+    //! let _refined = fa.refine(&base, &[20, 30]);  // base refined by the domain's evidence at this ctx
+    //! ```
+
+    use apeiron::map::hashtrinity::Table;
+
+    /// `(order, packed context) → [(next id, count)]`. The domain fold as a [`Table`]; simple KN (no
+    /// continuation lane), so the packed context is all the read needs.
+    type Tab = Table<(u8, u128), Vec<(u32, i32)>>;
+
+    /// **The doorway — the derived anti-degeneration budget.** A domain context is worth transferring
+    /// only when it has *made a decision*: collapsed the next token to the trinity's doorway `/`, a
+    /// binary-or-less choice. In participation-ratio terms (`PR = 1/Σp²`, the effective number of
+    /// continuations) that is `PR ≤ 2`. Above it the domain is still spread — no decision made — so
+    /// refining imports noise, which is the degeneration (`SparseAttentionBudget`: the heavy cut, at
+    /// its {0,1,/} floor). Not a swept dial; the sweep independently lands on it (general Δ crosses
+    /// into preservation exactly here).
+    pub const DOORWAY: f64 = 2.0;
+
+    /// Pack ≤4 token ids into a u128, newest id lowest.
+    #[inline]
+    fn pack(ctx: &[u32]) -> u128 {
+        ctx.iter().fold(0u128, |p, &id| (p << 32) | id as u128)
+    }
+
+    fn bump(mut old: Vec<(u32, i32)>, new: Vec<(u32, i32)>) -> Vec<(u32, i32)> {
+        for (j, c) in new {
+            match old.iter_mut().find(|(jj, _)| *jj == j) {
+                Some(e) => e.1 += c,
+                None => old.push((j, c)),
+            }
+        }
+        old.retain(|&(_, c)| c != 0); // group over ℤ: a count driven to 0 by unfold leaves no trace
+        old
+    }
+
+    /// Modified-KN discounts from a count-of-counts (Chen–Goodman) — no tuned constant.
+    pub(crate) fn kn_discounts_from_coc(n1: u64, n2: u64, n3: u64, n4: u64) -> (f64, f64, f64) {
+        if n1 == 0 || n2 == 0 {
+            return (0.75, 0.75, 0.75);
+        }
+        let (f1, f2, f3, f4) = (n1 as f64, n2 as f64, n3 as f64, n4 as f64);
+        let y = f1 / (f1 + 2.0 * f2);
+        let d1 = 1.0 - 2.0 * y * f2 / f1;
+        let d2 = if n3 == 0 { d1 } else { 2.0 - 3.0 * y * f3 / f2 };
+        let d3 = if n4 == 0 { d2 } else { 3.0 - 4.0 * y * f4 / f3 };
+        (
+            d1.clamp(0.0, 0.95),
+            d2.clamp(0.0, 1.95),
+            d3.clamp(0.0, 2.95),
+        )
+    }
+
+    /// A domain fold that refines a base model — forward-only finetuning.
+    pub struct FoldAdapter {
+        tab: Tab,
+        k: usize,
+    }
+
+    impl FoldAdapter {
+        /// A new adapter over token contexts of order 1..=k (k ≤ 4; the finetune default is 3).
+        pub fn new(k: usize) -> Self {
+            assert!(
+                (1..=4).contains(&k),
+                "order must be 1..=4 (context packs into a u128)"
+            );
+            FoldAdapter {
+                tab: Table::new(),
+                k,
+            }
+        }
+
+        fn fold_signed(&mut self, ids: &[u32], sign: i32) {
+            let k = self.k;
+            for i in 1..ids.len() {
+                for o in 1..=k.min(i) {
+                    self.tab.insert_with(
+                        (o as u8, pack(&ids[i - o..i])),
+                        vec![(ids[i], sign)],
+                        bump,
+                    );
+                }
+            }
+        }
+
+        /// Finetune: fold the token stream into the count table (the `+` merge, one pass).
+        pub fn fold(&mut self, ids: &[u32]) {
+            self.fold_signed(ids, 1);
+        }
+
+        /// Exact unlearning: subtract the same stream (the ledger's group inverse). After
+        /// `fold(x); unfold(x)` the table is bit-identical to before.
+        pub fn unfold(&mut self, ids: &[u32]) {
+            self.fold_signed(ids, -1);
+        }
+
+        /// KN discounts from the top order's own count-of-counts (zero tuned parameters).
+        pub fn discounts(&self) -> (f64, f64, f64) {
+            let (mut n1, mut n2, mut n3, mut n4) = (0u64, 0, 0, 0);
+            for (&(o, _), cnts) in self.tab.iter() {
+                if o as usize == self.k {
+                    for &(_, c) in cnts {
+                        match c {
+                            1 => n1 += 1,
+                            2 => n2 += 1,
+                            3 => n3 += 1,
+                            4 => n4 += 1,
+                            _ => {}
+                        }
+                    }
+                }
+            }
+            kn_discounts_from_coc(n1, n2, n3, n4)
+        }
+
+        /// Refine a base distribution `base` at `ctx` — the **degeneration-free default**. Applies the
+        /// domain's evidence only where the domain has *made a decision*: its continuation collapsed to
+        /// the doorway or below ([`DOORWAY`], `PR ≤ 2`, a binary-or-less choice). Diffuse domain matches
+        /// (still spread — no decision) are left at the base, so out-of-domain text is preserved. The
+        /// budget is derived (the trinity's doorway), not tuned; [`FoldAdapter::refine_sparse`] overrides
+        /// it. Mass-conserving and nonnegative (`kn_floor_refinement`); the base keeps the rest.
+        pub fn refine(&self, base: &[f64], ctx: &[u32]) -> Vec<f64> {
+            let d = self.discounts();
+            self.refine_gated(base, ctx, d, DOORWAY)
+        }
+
+        /// `refine` with pre-computed discounts (amortize `discounts()` across a generation loop).
+        /// Applies every evidenced context — this DEGENERATES out-of-domain text (a common short
+        /// context matches the domain everywhere and drags general predictions toward it). Prefer
+        /// [`FoldAdapter::refine_sparse`].
+        pub fn refine_with(&self, base: &[f64], ctx: &[u32], d: (f64, f64, f64)) -> Vec<f64> {
+            self.refine_gated(base, ctx, d, f64::INFINITY)
+        }
+
+        /// **The sparse (degeneration-free) refine** — the participation-ratio cut applied to the fold,
+        /// the same heavy-selection as the sparse-attention knot (`SparseAttentionBudget`). At each
+        /// evidenced context, the domain's continuation distribution has an effective width
+        /// `PR = 1/Σp²` (its participation ratio). We refine ONLY where the domain speaks with a
+        /// *concentrated* voice (`PR ≤ pr_max` — a heavy, specific signal); a diffuse domain match
+        /// (`PR` large — the context is followed by many things, i.e. it is general, not domain-
+        /// distinctive) is left at the base, untouched. So domain-specific contexts get the update and
+        /// out-of-domain text is preserved — a sparse weight update, not a blanket one.
+        pub fn refine_sparse(
+            &self,
+            base: &[f64],
+            ctx: &[u32],
+            d: (f64, f64, f64),
+            pr_max: f64,
+        ) -> Vec<f64> {
+            self.refine_gated(base, ctx, d, pr_max)
+        }
+
+        fn refine_gated(
+            &self,
+            base: &[f64],
+            ctx: &[u32],
+            d: (f64, f64, f64),
+            pr_max: f64,
+        ) -> Vec<f64> {
+            let mut p = base.to_vec();
+            let n = ctx.len();
+            for o in 1..=self.k {
+                if o > n {
+                    continue;
+                }
+                let Some(cnts) = self.tab.get(&(o as u8, pack(&ctx[n - o..]))) else {
+                    continue;
+                };
+                if cnts.is_empty() {
+                    continue;
+                }
+                let (mut tot, mut sumsq, mut nn1, mut nn2, mut nn3) =
+                    (0i64, 0f64, 0f64, 0f64, 0f64);
+                for &(_, c) in cnts {
+                    tot += c as i64;
+                    sumsq += (c as f64) * (c as f64);
+                    match c {
+                        1 => nn1 += 1.0,
+                        2 => nn2 += 1.0,
+                        _ => nn3 += 1.0,
+                    }
+                }
+                let ftot = tot as f64;
+                // participation ratio PR = 1/Σp² = tot²/Σc² — the heavy cut: skip diffuse (general) matches
+                let pr = ftot * ftot / sumsq.max(1e-30);
+                if pr > pr_max {
+                    continue;
+                }
+                let gamma = (d.0 * nn1 + d.1 * nn2 + d.2 * nn3) / ftot;
+                for pj in p.iter_mut() {
+                    *pj *= gamma;
+                }
+                for &(j, c) in cnts {
+                    if (j as usize) < p.len() {
+                        let dc = match c {
+                            1 => d.0,
+                            2 => d.1,
+                            _ => d.2,
+                        };
+                        p[j as usize] += (c as f64 - dc).max(0.0) / ftot;
+                    }
+                }
+            }
+            p
+        }
+
+        /// `(total count, non-zero entries)` — the exactness signature (matches iff count-identical).
+        pub fn signature(&self) -> (i64, usize) {
+            let (mut tot, mut ne) = (0i64, 0usize);
+            for (_, cnts) in self.tab.iter() {
+                for &(_, c) in cnts {
+                    if c != 0 {
+                        tot += c as i64;
+                        ne += 1;
+                    }
+                }
+            }
+            (tot, ne)
+        }
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn fold_unfold_exact() {
+            let ids = [5u32, 1, 2, 3, 1, 2, 4, 1, 2, 3];
+            let mut fa = FoldAdapter::new(3);
+            fa.fold(&ids);
+            let before = fa.signature();
+            fa.fold(&[7, 8, 9, 8, 9]);
+            fa.unfold(&[7, 8, 9, 8, 9]);
+            assert_eq!(fa.signature(), before, "fold then unfold reverts exactly");
+        }
+
+        #[test]
+        fn refine_moves_mass_to_evidence() {
+            // a DECIDED domain context: after (1,2) comes 3 (PR=1, ≤ doorway) → the refine fires.
+            let mut fa = FoldAdapter::new(3);
+            fa.fold(&[1, 2, 3, 9, 1, 2, 3, 9, 1, 2, 3]);
+            let base = vec![0.2f64; 5];
+            let r = fa.refine(&base, &[1, 2]);
+            assert!(
+                r[3] > base[3],
+                "decided evidence (next=3) gains mass: {} vs {}",
+                r[3],
+                base[3]
+            );
+            let s: f64 = r.iter().sum();
+            assert!((s - 1.0).abs() < 1e-6, "mass conserved: {s}");
+        }
+
+        #[test]
+        fn refine_preserves_diffuse() {
+            // a SPREAD domain context: 5 is followed by {1,2,3,4,6} (PR=5 > doorway=2) → no decision,
+            // so the derived refine leaves the base untouched — the anti-degeneration guarantee.
+            let mut fa = FoldAdapter::new(3);
+            fa.fold(&[5, 1, 5, 2, 5, 3, 5, 4, 5, 6]);
+            let base = vec![0.1f64; 10];
+            let r = fa.refine(&base, &[9, 5]); // order-1 [5] is diffuse; order-2 [9,5] has no evidence
+            assert_eq!(
+                r, base,
+                "diffuse domain context (PR>2) leaves the base untouched"
+            );
+        }
+    }
+}
 pub mod foldjepa {
     //! `foldjepa` — JEPA (LeCun et al., 2022) as one fold. No SGD anywhere.
     //!
@@ -774,294 +1062,6 @@ pub mod foldjepa {
     }
 }
 
-pub mod finetune {
-    //! `FoldAdapter` — forward-only finetuning: fold a domain into a count table, then read a base
-    //! model's distribution *refined* by the table's Kneser–Ney lanes. No gradients, no search — the
-    //! evidence lands exactly where the counts say and the base keeps the rest.
-    //!
-    //! Port of `spinor-ttl finetune.py` (proven: sanguine `MLPrimitivesBridge.lean §6b`,
-    //! `kn_floor_refinement` — one KN absolute-discount lane over an *arbitrary* floor conserves
-    //! probability mass exactly, stays nonnegative, lands the domain's evidence regardless of the
-    //! floor). Measured there (Qwen2.5-0.5B, 5.9 MB domain, bits/byte): fold+base **0.724** vs peft
-    //! LoRA r=16 **0.850** (and 0.910 frozen). What a gradient adapter structurally cannot do, this
-    //! has by construction: [`FoldAdapter::unfold`] is exact unlearning — `fold(A+B) − fold(B)` is
-    //! bit-for-bit `fold(A)`, no retraining.
-    //!
-    //! Token-level (arbitrary vocab, `u32` ids); the count table IS a [`apeiron::map::hashtrinity::Table`]. Context order
-    //! ≤ 4 (packed exactly into a u128 key — the finetune default is 3).
-    //!
-    //! ```
-    //! use modelfold::FoldAdapter;
-    //! let mut fa = FoldAdapter::new(3);
-    //! fa.fold(&[10, 20, 30, 20, 30, 40]);          // finetune = one counting pass over token ids
-    //! let base = vec![1.0f64 / 4.0; 4];            // any base distribution (e.g. a transformer's softmax)
-    //! let _refined = fa.refine(&base, &[20, 30]);  // base refined by the domain's evidence at this ctx
-    //! ```
-
-    use apeiron::map::hashtrinity::Table;
-
-    /// `(order, packed context) → [(next id, count)]`. The domain fold as a [`Table`]; simple KN (no
-    /// continuation lane), so the packed context is all the read needs.
-    type Tab = Table<(u8, u128), Vec<(u32, i32)>>;
-
-    /// **The doorway — the derived anti-degeneration budget.** A domain context is worth transferring
-    /// only when it has *made a decision*: collapsed the next token to the trinity's doorway `/`, a
-    /// binary-or-less choice. In participation-ratio terms (`PR = 1/Σp²`, the effective number of
-    /// continuations) that is `PR ≤ 2`. Above it the domain is still spread — no decision made — so
-    /// refining imports noise, which is the degeneration (`SparseAttentionBudget`: the heavy cut, at
-    /// its {0,1,/} floor). Not a swept dial; the sweep independently lands on it (general Δ crosses
-    /// into preservation exactly here).
-    pub const DOORWAY: f64 = 2.0;
-
-    /// Pack ≤4 token ids into a u128, newest id lowest.
-    #[inline]
-    fn pack(ctx: &[u32]) -> u128 {
-        ctx.iter().fold(0u128, |p, &id| (p << 32) | id as u128)
-    }
-
-    fn bump(mut old: Vec<(u32, i32)>, new: Vec<(u32, i32)>) -> Vec<(u32, i32)> {
-        for (j, c) in new {
-            match old.iter_mut().find(|(jj, _)| *jj == j) {
-                Some(e) => e.1 += c,
-                None => old.push((j, c)),
-            }
-        }
-        old.retain(|&(_, c)| c != 0); // group over ℤ: a count driven to 0 by unfold leaves no trace
-        old
-    }
-
-    /// Modified-KN discounts from a count-of-counts (Chen–Goodman) — no tuned constant.
-    pub(crate) fn kn_discounts_from_coc(n1: u64, n2: u64, n3: u64, n4: u64) -> (f64, f64, f64) {
-        if n1 == 0 || n2 == 0 {
-            return (0.75, 0.75, 0.75);
-        }
-        let (f1, f2, f3, f4) = (n1 as f64, n2 as f64, n3 as f64, n4 as f64);
-        let y = f1 / (f1 + 2.0 * f2);
-        let d1 = 1.0 - 2.0 * y * f2 / f1;
-        let d2 = if n3 == 0 { d1 } else { 2.0 - 3.0 * y * f3 / f2 };
-        let d3 = if n4 == 0 { d2 } else { 3.0 - 4.0 * y * f4 / f3 };
-        (
-            d1.clamp(0.0, 0.95),
-            d2.clamp(0.0, 1.95),
-            d3.clamp(0.0, 2.95),
-        )
-    }
-
-    /// A domain fold that refines a base model — forward-only finetuning.
-    pub struct FoldAdapter {
-        tab: Tab,
-        k: usize,
-    }
-
-    impl FoldAdapter {
-        /// A new adapter over token contexts of order 1..=k (k ≤ 4; the finetune default is 3).
-        pub fn new(k: usize) -> Self {
-            assert!(
-                (1..=4).contains(&k),
-                "order must be 1..=4 (context packs into a u128)"
-            );
-            FoldAdapter {
-                tab: Table::new(),
-                k,
-            }
-        }
-
-        fn fold_signed(&mut self, ids: &[u32], sign: i32) {
-            let k = self.k;
-            for i in 1..ids.len() {
-                for o in 1..=k.min(i) {
-                    self.tab.insert_with(
-                        (o as u8, pack(&ids[i - o..i])),
-                        vec![(ids[i], sign)],
-                        bump,
-                    );
-                }
-            }
-        }
-
-        /// Finetune: fold the token stream into the count table (the `+` merge, one pass).
-        pub fn fold(&mut self, ids: &[u32]) {
-            self.fold_signed(ids, 1);
-        }
-
-        /// Exact unlearning: subtract the same stream (the ledger's group inverse). After
-        /// `fold(x); unfold(x)` the table is bit-identical to before.
-        pub fn unfold(&mut self, ids: &[u32]) {
-            self.fold_signed(ids, -1);
-        }
-
-        /// KN discounts from the top order's own count-of-counts (zero tuned parameters).
-        pub fn discounts(&self) -> (f64, f64, f64) {
-            let (mut n1, mut n2, mut n3, mut n4) = (0u64, 0, 0, 0);
-            for (&(o, _), cnts) in self.tab.iter() {
-                if o as usize == self.k {
-                    for &(_, c) in cnts {
-                        match c {
-                            1 => n1 += 1,
-                            2 => n2 += 1,
-                            3 => n3 += 1,
-                            4 => n4 += 1,
-                            _ => {}
-                        }
-                    }
-                }
-            }
-            kn_discounts_from_coc(n1, n2, n3, n4)
-        }
-
-        /// Refine a base distribution `base` at `ctx` — the **degeneration-free default**. Applies the
-        /// domain's evidence only where the domain has *made a decision*: its continuation collapsed to
-        /// the doorway or below ([`DOORWAY`], `PR ≤ 2`, a binary-or-less choice). Diffuse domain matches
-        /// (still spread — no decision) are left at the base, so out-of-domain text is preserved. The
-        /// budget is derived (the trinity's doorway), not tuned; [`FoldAdapter::refine_sparse`] overrides
-        /// it. Mass-conserving and nonnegative (`kn_floor_refinement`); the base keeps the rest.
-        pub fn refine(&self, base: &[f64], ctx: &[u32]) -> Vec<f64> {
-            let d = self.discounts();
-            self.refine_gated(base, ctx, d, DOORWAY)
-        }
-
-        /// `refine` with pre-computed discounts (amortize `discounts()` across a generation loop).
-        /// Applies every evidenced context — this DEGENERATES out-of-domain text (a common short
-        /// context matches the domain everywhere and drags general predictions toward it). Prefer
-        /// [`FoldAdapter::refine_sparse`].
-        pub fn refine_with(&self, base: &[f64], ctx: &[u32], d: (f64, f64, f64)) -> Vec<f64> {
-            self.refine_gated(base, ctx, d, f64::INFINITY)
-        }
-
-        /// **The sparse (degeneration-free) refine** — the participation-ratio cut applied to the fold,
-        /// the same heavy-selection as the sparse-attention knot (`SparseAttentionBudget`). At each
-        /// evidenced context, the domain's continuation distribution has an effective width
-        /// `PR = 1/Σp²` (its participation ratio). We refine ONLY where the domain speaks with a
-        /// *concentrated* voice (`PR ≤ pr_max` — a heavy, specific signal); a diffuse domain match
-        /// (`PR` large — the context is followed by many things, i.e. it is general, not domain-
-        /// distinctive) is left at the base, untouched. So domain-specific contexts get the update and
-        /// out-of-domain text is preserved — a sparse weight update, not a blanket one.
-        pub fn refine_sparse(
-            &self,
-            base: &[f64],
-            ctx: &[u32],
-            d: (f64, f64, f64),
-            pr_max: f64,
-        ) -> Vec<f64> {
-            self.refine_gated(base, ctx, d, pr_max)
-        }
-
-        fn refine_gated(
-            &self,
-            base: &[f64],
-            ctx: &[u32],
-            d: (f64, f64, f64),
-            pr_max: f64,
-        ) -> Vec<f64> {
-            let mut p = base.to_vec();
-            let n = ctx.len();
-            for o in 1..=self.k {
-                if o > n {
-                    continue;
-                }
-                let Some(cnts) = self.tab.get(&(o as u8, pack(&ctx[n - o..]))) else {
-                    continue;
-                };
-                if cnts.is_empty() {
-                    continue;
-                }
-                let (mut tot, mut sumsq, mut nn1, mut nn2, mut nn3) =
-                    (0i64, 0f64, 0f64, 0f64, 0f64);
-                for &(_, c) in cnts {
-                    tot += c as i64;
-                    sumsq += (c as f64) * (c as f64);
-                    match c {
-                        1 => nn1 += 1.0,
-                        2 => nn2 += 1.0,
-                        _ => nn3 += 1.0,
-                    }
-                }
-                let ftot = tot as f64;
-                // participation ratio PR = 1/Σp² = tot²/Σc² — the heavy cut: skip diffuse (general) matches
-                let pr = ftot * ftot / sumsq.max(1e-30);
-                if pr > pr_max {
-                    continue;
-                }
-                let gamma = (d.0 * nn1 + d.1 * nn2 + d.2 * nn3) / ftot;
-                for pj in p.iter_mut() {
-                    *pj *= gamma;
-                }
-                for &(j, c) in cnts {
-                    if (j as usize) < p.len() {
-                        let dc = match c {
-                            1 => d.0,
-                            2 => d.1,
-                            _ => d.2,
-                        };
-                        p[j as usize] += (c as f64 - dc).max(0.0) / ftot;
-                    }
-                }
-            }
-            p
-        }
-
-        /// `(total count, non-zero entries)` — the exactness signature (matches iff count-identical).
-        pub fn signature(&self) -> (i64, usize) {
-            let (mut tot, mut ne) = (0i64, 0usize);
-            for (_, cnts) in self.tab.iter() {
-                for &(_, c) in cnts {
-                    if c != 0 {
-                        tot += c as i64;
-                        ne += 1;
-                    }
-                }
-            }
-            (tot, ne)
-        }
-    }
-
-    #[cfg(test)]
-    mod tests {
-        use super::*;
-
-        #[test]
-        fn fold_unfold_exact() {
-            let ids = [5u32, 1, 2, 3, 1, 2, 4, 1, 2, 3];
-            let mut fa = FoldAdapter::new(3);
-            fa.fold(&ids);
-            let before = fa.signature();
-            fa.fold(&[7, 8, 9, 8, 9]);
-            fa.unfold(&[7, 8, 9, 8, 9]);
-            assert_eq!(fa.signature(), before, "fold then unfold reverts exactly");
-        }
-
-        #[test]
-        fn refine_moves_mass_to_evidence() {
-            // a DECIDED domain context: after (1,2) comes 3 (PR=1, ≤ doorway) → the refine fires.
-            let mut fa = FoldAdapter::new(3);
-            fa.fold(&[1, 2, 3, 9, 1, 2, 3, 9, 1, 2, 3]);
-            let base = vec![0.2f64; 5];
-            let r = fa.refine(&base, &[1, 2]);
-            assert!(
-                r[3] > base[3],
-                "decided evidence (next=3) gains mass: {} vs {}",
-                r[3],
-                base[3]
-            );
-            let s: f64 = r.iter().sum();
-            assert!((s - 1.0).abs() < 1e-6, "mass conserved: {s}");
-        }
-
-        #[test]
-        fn refine_preserves_diffuse() {
-            // a SPREAD domain context: 5 is followed by {1,2,3,4,6} (PR=5 > doorway=2) → no decision,
-            // so the derived refine leaves the base untouched — the anti-degeneration guarantee.
-            let mut fa = FoldAdapter::new(3);
-            fa.fold(&[5, 1, 5, 2, 5, 3, 5, 4, 5, 6]);
-            let base = vec![0.1f64; 10];
-            let r = fa.refine(&base, &[9, 5]); // order-1 [5] is diffuse; order-2 [9,5] has no evidence
-            assert_eq!(
-                r, base,
-                "diffuse domain context (PR>2) leaves the base untouched"
-            );
-        }
-    }
-}
 
 pub mod evolve {
     //! `evolve` — the search loop as one fold, over [`CountLM`] genomes.
@@ -1570,639 +1570,6 @@ pub mod evolve {
                 "exact pricing must also reject the noise: {} vs {}",
                 l.f(),
                 f.f()
-            );
-        }
-    }
-}
-
-pub mod ridgefold {
-    //! `RidgeFold` — closed-form base-anchored head adapter: the *weight-update* finetune (the other
-    //! mode beside [`crate::FoldAdapter`]'s inference-time refine).
-    //!
-    //! LoRA's frozen-base + additive delta IS ridge regression re-centered at `W0`
-    //! (`TrainingCollapse.lean §11`, `anchoredHead_minimizes`). Accumulate the normal equations over a
-    //! domain — `U = XᵀX + λI`, `B = Xᵀ·onehot(next)` — where `X` is the model's last-layer hidden
-    //! states; the anchored adapter is `ΔW = β·U⁻¹·B`, one streaming pass, gradient-free. `U` is SPD
-    //! (`Train.lean` `drag_posDef`), the solve is unique (`ridgeHead_unique`), and unfold is exact:
-    //! subtract a stage's `(XᵀX, Xᵀonehot)` and re-solve (`stage_removal_exact`).
-    //!
-    //! Model-agnostic (folds `(hidden, next)` pairs — the model just supplies them) and memory-light:
-    //! rather than materialize the `hidden×vocab` `ΔW`, [`RidgeFold::solve`] returns `U⁻¹` and
-    //! [`RidgeFold::logit_delta`] applies `β·Bᵀ·(U⁻¹·x)` per token — `O(hidden² + hidden·vocab)`, no big
-    //! matrix.
-    //!
-    //! ```
-    //! use modelfold::RidgeFold;
-    //! let mut rf = RidgeFold::new(4, 3, 1.0, 6.0);   // hidden=4, vocab=3
-    //! rf.fold(&[1.0, 0.0, 0.0, 0.0], 2);             // this hidden state was followed by token 2
-    //! let u_inv = rf.solve();
-    //! let delta = rf.logit_delta(&u_inv, &[1.0, 0.0, 0.0, 0.0]); // add to the base logits
-    //! ```
-
-    /// The `(B,U)` ledger for the head adapter — the sufficient statistics, exactly mergeable.
-    pub struct RidgeFold {
-        hidden: usize,
-        vocab: usize,
-        lam: f32,
-        beta: f32,
-        xtx: Vec<f32>, // hidden×hidden (row-major)
-        b: Vec<f32>,   // hidden×vocab (row-major, b[h*vocab + v])
-        n: usize,
-    }
-
-    impl RidgeFold {
-        /// A new adapter. `lam` is the anchor strength (ridge λ), `beta` the target boost onto the
-        /// evidenced next token.
-        pub fn new(hidden: usize, vocab: usize, lam: f32, beta: f32) -> Self {
-            RidgeFold {
-                hidden,
-                vocab,
-                lam,
-                beta,
-                xtx: vec![0.0; hidden * hidden],
-                b: vec![0.0; hidden * vocab],
-                n: 0,
-            }
-        }
-
-        fn accumulate(&mut self, x: &[f32], next: u32, sign: f32) {
-            debug_assert_eq!(x.len(), self.hidden);
-            let (h, v) = (self.hidden, self.vocab);
-            for i in 0..h {
-                let xi = x[i] * sign;
-                let row = &mut self.xtx[i * h..i * h + h];
-                for j in 0..h {
-                    row[j] += xi * x[j];
-                }
-                self.b[i * v + next as usize] += xi;
-            }
-        }
-
-        /// Fold one `(hidden state, next token)` observation: `XtX += xxᵀ`, `B[:,next] += x`.
-        pub fn fold(&mut self, hidden_state: &[f32], next: u32) {
-            self.accumulate(hidden_state, next, 1.0);
-            self.n += 1;
-        }
-
-        /// Fold with a WEIGHT — `TrainingCollapse.gram_replicate`: a weight IS repetition, so this is
-        /// folding the same observation `w` times, exactly and in closed form. Used for surprise-weighted
-        /// consolidation: an observation the model already predicts teaches it nothing and is folded
-        /// lightly; a surprising one is folded hard. That is the difference between remembering a name
-        /// and memorising the sentence it arrived in.
-        pub fn fold_weighted(&mut self, hidden_state: &[f32], next: u32, w: f32) {
-            if w <= 0.0 {
-                return;
-            }
-            self.accumulate(hidden_state, next, w);
-            self.n += 1;
-        }
-
-        /// Exact unlearning — subtract the same observation (the group inverse).
-        pub fn unfold(&mut self, hidden_state: &[f32], next: u32) {
-            self.accumulate(hidden_state, next, -1.0);
-            self.n = self.n.saturating_sub(1);
-        }
-
-        /// Solve `U⁻¹` where `U = XᵀX + λI` (SPD ⇒ invertible), via [`crate::foldtrain::solve_spd`]
-        /// (`solve U·X = I` for `X`) — the same Cholesky SPD surface `gptq` already uses to form its
-        /// own `H⁻¹`, rather than this adapter's own hand-rolled `f32` Gauss–Jordan elimination.
-        /// Cholesky exploits the symmetry Gauss–Jordan ignores and carries a jitter fallback for a
-        /// near-singular `U`, so it is strictly more numerically robust for the identical operation.
-        /// Accumulates in `f64` (matching every other SPD solve in this crate) and truncates to `f32`
-        /// only at the boundary, matching this type's own storage precision.
-        pub fn solve(&self) -> Vec<f32> {
-            let h = self.hidden;
-            let mut u = vec![0.0f64; h * h];
-            for i in 0..h {
-                for j in 0..h {
-                    u[i * h + j] = f64::from(self.xtx[i * h + j])
-                        + if i == j { f64::from(self.lam) } else { 0.0 };
-                }
-            }
-            let mut identity = vec![0.0f64; h * h];
-            for i in 0..h {
-                identity[i * h + i] = 1.0;
-            }
-            crate::foldtrain::solve_spd(&u, &identity, h, h)
-                .iter()
-                .map(|&x| x as f32)
-                .collect()
-        }
-
-        /// The per-token logit adjustment `β·Bᵀ·(U⁻¹·x)` to add to the base logits (length `vocab`).
-        /// `u_inv` is from [`RidgeFold::solve`] (computed once, reused across tokens).
-        pub fn logit_delta(&self, u_inv: &[f32], x: &[f32]) -> Vec<f32> {
-            let (h, v) = (self.hidden, self.vocab);
-            let ux: Vec<f32> = (0..h)
-                .map(|i| (0..h).map(|j| u_inv[i * h + j] * x[j]).sum::<f32>())
-                .collect();
-            let mut delta = vec![0.0f32; v];
-            for hi in 0..h {
-                let uh = ux[hi] * self.beta;
-                if uh == 0.0 {
-                    continue;
-                }
-                let brow = &self.b[hi * v..hi * v + v];
-                for (d, &bv) in delta.iter_mut().zip(brow) {
-                    *d += bv * uh;
-                }
-            }
-            delta
-        }
-
-        /// [`Self::logit_delta`] against the PROCESSIVE inverse ([`RidgeStream::inverse`]), which is f64.
-        /// Same arithmetic, no `hidden²` conversion per token.
-        pub fn logit_delta_f64(&self, u_inv: &[f64], x: &[f32]) -> Vec<f32> {
-            let (h, v) = (self.hidden, self.vocab);
-            let ux: Vec<f32> = (0..h)
-                .map(|i| {
-                    (0..h)
-                        .map(|j| (u_inv[i * h + j] * x[j] as f64) as f32)
-                        .sum::<f32>()
-                })
-                .collect();
-            let mut delta = vec![0.0f32; v];
-            for hi in 0..h {
-                let uh = ux[hi] * self.beta;
-                if uh == 0.0 {
-                    continue;
-                }
-                let brow = &self.b[hi * v..hi * v + v];
-                for (d, &bv) in delta.iter_mut().zip(brow) {
-                    *d += bv * uh;
-                }
-            }
-            delta
-        }
-
-        /// `(observations, ‖XtX‖₁ · 1e0 signature)` — exactness check for merge/unfold.
-        pub fn signature(&self) -> (usize, f64) {
-            (
-                self.n,
-                self.xtx.iter().map(|&v| v as f64).sum::<f64>()
-                    + self.b.iter().map(|&v| v as f64).sum::<f64>(),
-            )
-        }
-
-        /// Merge another adapter's ledger — the `(B,U)` monoid (`TrainingCollapse.gram_stack`): two
-        /// shards folded separately and added give the head that one pass over both would.
-        pub fn merge(&mut self, other: &RidgeFold) {
-            assert!(
-                self.hidden == other.hidden && self.vocab == other.vocab,
-                "shape mismatch"
-            );
-            for (a, &b) in self.xtx.iter_mut().zip(&other.xtx) {
-                *a += b;
-            }
-            for (a, &b) in self.b.iter_mut().zip(&other.b) {
-                *a += b;
-            }
-            self.n += other.n;
-        }
-
-        /// The hidden dimension the ledger was built over.
-        pub fn hidden_dim(&self) -> usize {
-            self.hidden
-        }
-
-        /// Observations folded so far.
-        pub fn count(&self) -> usize {
-            self.n
-        }
-
-        /// Serialize the LEDGER (`RFLD` magic, then `hidden, vocab, n`, `lam, beta`, `XtX`, `B`) — the
-        /// artifact is the sufficient statistics, not the solved head, so it stays mergeable and exactly
-        /// unlearnable after a round-trip (`stage_removal_exact`); the head re-solves in one call.
-        pub fn save(&self, path: &str) -> std::io::Result<()> {
-            let mut o: Vec<u8> = Vec::with_capacity(16 + 4 * (self.xtx.len() + self.b.len()));
-            o.extend_from_slice(b"RFLD");
-            for v in [self.hidden as u32, self.vocab as u32, self.n as u32] {
-                o.extend_from_slice(&v.to_le_bytes());
-            }
-            for v in [self.lam, self.beta] {
-                o.extend_from_slice(&v.to_le_bytes());
-            }
-            for s in [&self.xtx, &self.b] {
-                for &v in s.iter() {
-                    o.extend_from_slice(&v.to_le_bytes());
-                }
-            }
-            std::fs::write(path, &o)
-        }
-
-        /// Load a ledger written by [`RidgeFold::save`].
-        pub fn load(path: &str) -> std::io::Result<RidgeFold> {
-            let b = std::fs::read(path)?;
-            let bad = |m: &str| std::io::Error::new(std::io::ErrorKind::InvalidData, m.to_string());
-            if b.len() < 24 || &b[..4] != b"RFLD" {
-                return Err(bad("not an RFLD ledger"));
-            }
-            let u32a = |i: usize| u32::from_le_bytes(b[i..i + 4].try_into().unwrap());
-            let f32a = |i: usize| f32::from_le_bytes(b[i..i + 4].try_into().unwrap());
-            let (hidden, vocab, n) = (u32a(4) as usize, u32a(8) as usize, u32a(12) as usize);
-            let (lam, beta) = (f32a(16), f32a(20));
-            let (nx, nb) = (hidden * hidden, hidden * vocab);
-            if b.len() != 24 + 4 * (nx + nb) {
-                return Err(bad("RFLD length mismatch"));
-            }
-            let take = |off: usize, len: usize| -> Vec<f32> {
-                b[off..off + 4 * len]
-                    .chunks_exact(4)
-                    .map(|c| f32::from_le_bytes(c.try_into().unwrap()))
-                    .collect()
-            };
-            Ok(RidgeFold {
-                hidden,
-                vocab,
-                lam,
-                beta,
-                xtx: take(24, nx),
-                b: take(24 + 4 * nx, nb),
-                n,
-            })
-        }
-
-        /// Override the read dials without refolding — `lam` is the anchor strength (how much the base
-        /// model is trusted over the domain), `beta` the delta's gain. Both are READ-side, so a single
-        /// folded ledger sweeps them for free.
-        pub fn set_dials(&mut self, lam: f32, beta: f32) {
-            self.lam = lam;
-            self.beta = beta;
-        }
-    }
-
-    /// **The PROCESSIVE inverse — Sherman–Morrison, so the walker can read the adapter at every step.**
-    ///
-    /// [`RidgeFold::solve`] is Gauss–Jordan at `O(hidden³)`: 68.7 G ops at `hidden = 4096`, which is fine
-    /// once offline and impossible per token. But each observation adds a rank-1 `xxᵀ` to `U`, and a
-    /// rank-1 update of a matrix inverse is closed-form:
-    ///
-    /// ```text
-    ///   (U + xxᵀ)⁻¹ = U⁻¹ − (U⁻¹x)(xᵀU⁻¹) / (1 + xᵀU⁻¹x)
-    /// ```
-    ///
-    /// `O(hidden²)` — the SAME order as folding the observation into the ledger — so maintaining the
-    /// inverse costs no more than accumulating the statistics it inverts. This is recursive least
-    /// squares: the normal equations carried *processively* rather than re-solved. It is the weight-side
-    /// half of the kinesin step (the walker updating the track as it passes), and it stays gradient-free
-    /// and order-free; the `(B,U)` ledger remains the artifact, so `stage_removal_exact` still applies.
-    ///
-    /// `U` starts at `λI` (no observations), so `U⁻¹` starts at `(1/λ)I` — the ridge floor is what makes
-    /// the seed invertible, and `drag_posDef` keeps every later `U` SPD, so the denominator `1 + xᵀU⁻¹x`
-    /// is `> 0` and the update never divides by zero.
-    ///
-    /// Carried in **f64** on purpose: this is a recurrence over thousands of steps, and an f32 inverse
-    /// accumulates drift the batch solve never sees. The cost is `8·hidden²` bytes (134 MB at 4096).
-    pub struct RidgeStream {
-        hidden: usize,
-        u_inv: Vec<f64>, // hidden×hidden, row-major, symmetric
-        n: usize,
-    }
-
-    impl RidgeStream {
-        /// Seed at `U = λI ⇒ U⁻¹ = (1/λ)I`. `lam` must be `> 0` (the ridge floor, `drag_posDef`).
-        pub fn new(hidden: usize, lam: f32) -> Self {
-            assert!(
-                lam > 0.0,
-                "RidgeStream needs a positive ridge floor (drag_posDef)"
-            );
-            let mut u_inv = vec![0.0f64; hidden * hidden];
-            for i in 0..hidden {
-                u_inv[i * hidden + i] = 1.0 / lam as f64;
-            }
-            RidgeStream {
-                hidden,
-                u_inv,
-                n: 0,
-            }
-        }
-
-        /// Absorb with a weight — `(U + w·xxᵀ)⁻¹`, the weighted rank-1 update. Matches
-        /// [`RidgeFold::fold_weighted`] so the ledger and its inverse stay the same object.
-        pub fn absorb_weighted(&mut self, x: &[f32], w: f32) {
-            if w <= 0.0 {
-                return;
-            }
-            self.absorb_scaled(x, w as f64);
-        }
-
-        /// Absorb one observation's hidden state — one processive step. `O(hidden²)`.
-        pub fn absorb(&mut self, x: &[f32]) {
-            self.absorb_scaled(x, 1.0);
-        }
-
-        fn absorb_scaled(&mut self, x: &[f32], w: f64) {
-            let h = self.hidden;
-            debug_assert_eq!(x.len(), h);
-            // u = U⁻¹x   (U⁻¹ symmetric ⇒ xᵀU⁻¹ = uᵀ)
-            let mut u = vec![0.0f64; h];
-            for i in 0..h {
-                let row = &self.u_inv[i * h..i * h + h];
-                let mut acc = 0.0f64;
-                for j in 0..h {
-                    acc += row[j] * x[j] as f64;
-                }
-                u[i] = acc;
-            }
-            // denom = 1 + w·xᵀu  (> 0 since U is SPD and w ≥ 0)
-            let mut denom = 1.0f64;
-            for j in 0..h {
-                denom += w * x[j] as f64 * u[j];
-            }
-            if denom.abs() < 1e-300 {
-                return; // degenerate; leave the inverse untouched rather than blow it up
-            }
-            // U⁻¹ -= w·(u uᵀ)/denom
-            for i in 0..h {
-                let ui = w * u[i] / denom;
-                if ui == 0.0 {
-                    continue;
-                }
-                let row = &mut self.u_inv[i * h..i * h + h];
-                for j in 0..h {
-                    row[j] -= ui * u[j];
-                }
-            }
-            self.n += 1;
-        }
-
-        /// The current `U⁻¹`, as f32, in the layout [`RidgeFold::logit_delta`] expects.
-        pub fn inverse_f32(&self) -> Vec<f32> {
-            self.u_inv.iter().map(|&v| v as f32).collect()
-        }
-
-        /// Observations absorbed.
-        pub fn count(&self) -> usize {
-            self.n
-        }
-
-        /// The live `U⁻¹`, f64, borrowed. Pair with [`RidgeFold::logit_delta_f64`] so a per-token read
-        /// never copies the whole `hidden²` inverse (67 MB at 4096 — an allocation per token would cost
-        /// far more than the update itself).
-        pub fn inverse(&self) -> &[f64] {
-            &self.u_inv
-        }
-    }
-
-    #[cfg(test)]
-    mod tests {
-        use super::*;
-
-        #[test]
-        fn adapter_boosts_evidenced_token() {
-            // hidden basis vectors e0..e3 each folded to a distinct next token → the adapted head must
-            // raise that token's logit for that hidden state.
-            let mut rf = RidgeFold::new(4, 4, 1.0, 6.0);
-            for _ in 0..3 {
-                for i in 0..4u32 {
-                    let mut x = vec![0.0f32; 4];
-                    x[i as usize] = 1.0;
-                    rf.fold(&x, i); // e_i → token i
-                }
-            }
-            let u_inv = rf.solve();
-            for i in 0..4usize {
-                let mut x = vec![0.0f32; 4];
-                x[i] = 1.0;
-                let d = rf.logit_delta(&u_inv, &x);
-                let best = (0..4).max_by(|&a, &b| d[a].total_cmp(&d[b])).unwrap();
-                assert_eq!(
-                    best, i,
-                    "hidden e{i} must boost token {i}, got {best}: {d:?}"
-                );
-            }
-        }
-
-        /// **THE GATE for the processive inverse.** Sherman–Morrison must reproduce what the batch
-        /// Gauss–Jordan solve computes, over a real stream. Not bit-identity — the two do genuinely
-        /// different floating-point arithmetic (one rank-1 recurrence, one elimination), so the honest
-        /// check is a tight RELATIVE bound on the worst entry. If this ever loosens, the walker's
-        /// per-step adapter has drifted from the closed form it claims to be.
-        #[test]
-        fn processive_inverse_matches_batch_solve() {
-            let (h, v, lam) = (16usize, 8usize, 1.0f32);
-            let mut rf = RidgeFold::new(h, v, lam, 1.0);
-            let mut rs = RidgeStream::new(h, lam);
-            // a deterministic pseudo-random stream — same observations to both paths
-            let mut seed = 0x5EED_1234_ABCDu64;
-            let mut nextf = || {
-                seed = seed
-                    .wrapping_mul(6364136223846793005)
-                    .wrapping_add(1442695040888963407);
-                ((seed >> 33) as f32 / (1u64 << 31) as f32) - 0.5
-            };
-            for t in 0..400 {
-                let x: Vec<f32> = (0..h).map(|_| nextf()).collect();
-                rf.fold(&x, (t % v) as u32);
-                rs.absorb(&x);
-            }
-            assert_eq!(rs.count(), 400);
-            let batch = rf.solve();
-            let stream = rs.inverse_f32();
-            let scale = batch.iter().fold(0f32, |m, &x| m.max(x.abs())).max(1e-12);
-            let worst = batch
-                .iter()
-                .zip(&stream)
-                .fold(0f32, |m, (&a, &b)| m.max((a - b).abs()));
-            assert!(
-            worst / scale < 1e-3,
-            "processive inverse drifted from the batch solve: worst {worst:.3e} vs scale {scale:.3e}"
-        );
-            // and the thing that actually matters: the same logit delta
-            let x: Vec<f32> = (0..h).map(|_| nextf()).collect();
-            let db = rf.logit_delta(&batch, &x);
-            let ds = rf.logit_delta(&stream, &x);
-            let dscale = db.iter().fold(0f32, |m, &x| m.max(x.abs())).max(1e-12);
-            let dworst = db
-                .iter()
-                .zip(&ds)
-                .fold(0f32, |m, (&a, &b)| m.max((a - b).abs()));
-            assert!(
-                dworst / dscale < 1e-3,
-                "logit delta diverged: {dworst:.3e} vs {dscale:.3e}"
-            );
-        }
-
-        /// The drift CURVE — is the recurrence stable over a conversation-length stream, or does it
-        /// merely look fine at 400 steps? Prints relative worst-entry deviation against the batch solve
-        /// at increasing lengths. Diagnostic, not a gate (the gate is
-        /// `processive_inverse_matches_batch_solve`): run with
-        /// `cargo test -p modelfold --release processive_drift_curve -- --ignored --nocapture`.
-        #[test]
-        #[ignore]
-        fn processive_drift_curve() {
-            let (h, lam) = (16usize, 1.0f32);
-            for &n in &[100usize, 1_000, 10_000, 100_000] {
-                let mut rf = RidgeFold::new(h, 4, lam, 1.0);
-                let mut rs = RidgeStream::new(h, lam);
-                let mut seed = 0x5EED_1234_ABCDu64;
-                let mut nextf = || {
-                    seed = seed
-                        .wrapping_mul(6364136223846793005)
-                        .wrapping_add(1442695040888963407);
-                    ((seed >> 33) as f32 / (1u64 << 31) as f32) - 0.5
-                };
-                for t in 0..n {
-                    let x: Vec<f32> = (0..h).map(|_| nextf()).collect();
-                    rf.fold(&x, (t % 4) as u32);
-                    rs.absorb(&x);
-                }
-                let batch = rf.solve();
-                let stream = rs.inverse_f32();
-                let scale = batch.iter().fold(0f32, |m, &x| m.max(x.abs())).max(1e-12);
-                let worst = batch
-                    .iter()
-                    .zip(&stream)
-                    .fold(0f32, |m, (&a, &b)| m.max((a - b).abs()));
-                println!(
-                    "  n = {n:>7} : worst |Δ| {worst:.3e}, scale {scale:.3e}, relative {:.3e}",
-                    worst / scale
-                );
-            }
-        }
-
-        /// The seed is the ridge floor: with no observations `U⁻¹ = (1/λ)I` exactly.
-        #[test]
-        fn processive_seed_is_the_ridge_floor() {
-            let rs = RidgeStream::new(4, 2.0);
-            let inv = rs.inverse_f32();
-            for i in 0..4 {
-                for j in 0..4 {
-                    let want = if i == j { 0.5 } else { 0.0 };
-                    assert!(
-                        (inv[i * 4 + j] - want).abs() < 1e-6,
-                        "seed[{i}][{j}] = {}",
-                        inv[i * 4 + j]
-                    );
-                }
-            }
-        }
-
-        #[test]
-        fn fold_unfold_exact() {
-            let mut rf = RidgeFold::new(4, 4, 1.0, 6.0);
-            rf.fold(&[1.0, 2.0, -1.0, 0.5], 1);
-            let before = rf.signature();
-            rf.fold(&[0.3, -0.7, 2.0, 1.0], 3);
-            rf.unfold(&[0.3, -0.7, 2.0, 1.0], 3);
-            let after = rf.signature();
-            assert_eq!(after.0, before.0);
-            assert!(
-                (after.1 - before.1).abs() < 1e-4,
-                "unfold reverts the ledger: {} vs {}",
-                after.1,
-                before.1
-            );
-        }
-    }
-}
-
-pub mod affine {
-    //! Affine — a loop is one matrix power, the loop never run. Ported from
-    //! `song/lean/Song/proof/Affine.lean` + `song/lean/Song/proof/Loop.lean`, with the Lean theorems cited:
-    //! `mpow_eq_applyN` (the O(log N) fast power equals the naive fold), `affineClosed_eq_iter`
-    //! (the affine recurrence `x ↦ (a·x+b) mod m` closes to `[[a,b],[0,1]]ⁿ·(x,1)`), and
-    //! `fibMod_eq_fib` (Fibonacci mod m is the off-diagonal of `[[1,1],[1,0]]ⁿ`).
-    //! `Loop.iterAdd_closed` is the additive face: `x + n·c` in O(1).
-    //!
-    //! The discrete applicative (ℤ/m) is the corpus's own arithmetic (`DiscreteArithmetic`):
-    //! machine numbers are coordinates, not tallies — a loop over `n` steps is one matrix
-    //! power over `⌈log₂ n⌉` multiplications. The fold's `SpinorLoop`/`B/(1−A)` for the
-    //! LINEAR case: any linear recurrence (Fibonacci, affine, compounding, the diffusion
-    //! velocity if affine in its state) is the companion matrix's power.
-
-    /// A 2×2 matrix `[[a,b],[c,d]]` over ℕ — `Song.Affine.Mat`.
-    pub type Mat2 = (u64, u64, u64, u64);
-
-    /// Matrix multiply mod `m` (the discrete applicative — no overflow beyond the mod).
-    #[must_use]
-    pub fn mmul(m: u64, a: Mat2, b: Mat2) -> Mat2 {
-        let (a1, a2, a3, a4) = a;
-        let (b1, b2, b3, b4) = b;
-        (
-            (u128::from(a1) * u128::from(b1) + u128::from(a2) * u128::from(b3)) as u64 % m,
-            (u128::from(a1) * u128::from(b2) + u128::from(a2) * u128::from(b4)) as u64 % m,
-            (u128::from(a3) * u128::from(b1) + u128::from(a4) * u128::from(b3)) as u64 % m,
-            (u128::from(a3) * u128::from(b2) + u128::from(a4) * u128::from(b4)) as u64 % m,
-        )
-    }
-
-    /// The identity matrix mod `m` (entries below `m`).
-    #[must_use]
-    pub fn m_id(m: u64) -> Mat2 {
-        (1 % m, 0, 0, 1 % m)
-    }
-
-    /// Fast power by repeated squaring — O(log n) matrix multiplies. `mpow_eq_applyN`:
-    /// equals the naive `n`-step fold for all `n`.
-    #[must_use]
-    pub fn mpow(m: u64, base: Mat2, n: u64) -> Mat2 {
-        let mut acc = m_id(m);
-        let mut b = base;
-        let mut k = n;
-        while k > 0 {
-            if k % 2 == 1 {
-                acc = mmul(m, acc, b);
-            }
-            b = mmul(m, b, b);
-            k /= 2;
-        }
-        acc
-    }
-
-    /// The affine recurrence `x ↦ (a·x + b) mod m` over `n` steps, closed form:
-    /// `[[a,b],[0,1]]ⁿ · (x,1)` — `affineClosed_eq_iter` proves it equals the loop.
-    #[must_use]
-    pub fn affine_closed(m: u64, a: u64, b: u64, n: u64, x: u64) -> u64 {
-        let p = mpow(m, (a % m, b % m, 0, 1 % m), n);
-        ((u128::from(p.0) * u128::from(x % m) + u128::from(p.1)) % u128::from(m)) as u64
-    }
-
-    /// Fibonacci mod `m` — the off-diagonal of `[[1,1],[1,0]]ⁿ` (`fibMod_eq_fib`).
-    #[must_use]
-    pub fn fib_mod(m: u64, n: u64) -> u64 {
-        mpow(m, (1, 1, 1, 0), n).2
-    }
-
-    /// The additive face (`Loop.iterAdd_closed`): `x + n·c` in O(1) — the arithmetic
-    /// recurrence `x ↦ x + c` has the closed form `x + n·c` (no loop, no overflow beyond
-    /// the mod).
-    #[must_use]
-    pub fn iter_add_closed(m: u64, x: u64, c: u64, n: u64) -> u64 {
-        ((u128::from(x) + u128::from(c % m) * u128::from(n)) % u128::from(m)) as u64
-    }
-
-    #[cfg(test)]
-    mod tests {
-        use super::*;
-
-        #[test]
-        fn affine_closed_matches_loop() {
-            // the Lean guards: affineClosed 100000 1 1 100 0 = 100; affineClosed 100000 2 0 10 1 = 1024
-            assert_eq!(affine_closed(100000, 1, 1, 100, 0), 100);
-            assert_eq!(affine_closed(100000, 2, 0, 10, 1), 1024);
-            // the general parity: the closed form vs the raw loop at small n
-            let (m, a, b, x) = (1000003u64, 7u64, 3u64, 5u64);
-            let mut v = x % m;
-            for _ in 0..5000 {
-                v = (a * v + b) % m;
-            }
-            assert_eq!(affine_closed(m, a, b, 5000, x), v);
-        }
-
-        #[test]
-        fn fib_matches_loop() {
-            // the Lean guards: fibMod 1000000 10 = 55, fibMod 1000000 20 = 6765
-            assert_eq!(fib_mod(1_000_000, 10), 55);
-            assert_eq!(fib_mod(1_000_000, 20), 6765);
-        }
-
-        #[test]
-        fn additive_closed() {
-            assert_eq!(iter_add_closed(100000, 0, 1, 100), 100);
-            assert_eq!(
-                iter_add_closed(1_000_000_007, 1, 2, 1_000_000_000),
-                (1 + 2_000_000_000u64) % 1_000_000_007
             );
         }
     }
@@ -3297,7 +2664,6 @@ pub mod cca {
         }
     }
 }
-
 pub mod crossmoment {
     //! `crossmoment` — the cross-moment (PLS/CCA) encoder: **both** views learned, in closed form.
     //!
@@ -3793,3 +3159,527 @@ pub mod crossmoment {
         }
     }
 }
+pub mod ridgefold {
+    //! `RidgeFold` — closed-form base-anchored head adapter: the *weight-update* finetune (the other
+    //! mode beside [`crate::FoldAdapter`]'s inference-time refine).
+    //!
+    //! LoRA's frozen-base + additive delta IS ridge regression re-centered at `W0`
+    //! (`TrainingCollapse.lean §11`, `anchoredHead_minimizes`). Accumulate the normal equations over a
+    //! domain — `U = XᵀX + λI`, `B = Xᵀ·onehot(next)` — where `X` is the model's last-layer hidden
+    //! states; the anchored adapter is `ΔW = β·U⁻¹·B`, one streaming pass, gradient-free. `U` is SPD
+    //! (`Train.lean` `drag_posDef`), the solve is unique (`ridgeHead_unique`), and unfold is exact:
+    //! subtract a stage's `(XᵀX, Xᵀonehot)` and re-solve (`stage_removal_exact`).
+    //!
+    //! Model-agnostic (folds `(hidden, next)` pairs — the model just supplies them) and memory-light:
+    //! rather than materialize the `hidden×vocab` `ΔW`, [`RidgeFold::solve`] returns `U⁻¹` and
+    //! [`RidgeFold::logit_delta`] applies `β·Bᵀ·(U⁻¹·x)` per token — `O(hidden² + hidden·vocab)`, no big
+    //! matrix.
+    //!
+    //! ```
+    //! use modelfold::RidgeFold;
+    //! let mut rf = RidgeFold::new(4, 3, 1.0, 6.0);   // hidden=4, vocab=3
+    //! rf.fold(&[1.0, 0.0, 0.0, 0.0], 2);             // this hidden state was followed by token 2
+    //! let u_inv = rf.solve();
+    //! let delta = rf.logit_delta(&u_inv, &[1.0, 0.0, 0.0, 0.0]); // add to the base logits
+    //! ```
+
+    /// The `(B,U)` ledger for the head adapter — the sufficient statistics, exactly mergeable.
+    pub struct RidgeFold {
+        hidden: usize,
+        vocab: usize,
+        lam: f32,
+        beta: f32,
+        xtx: Vec<f32>, // hidden×hidden (row-major)
+        b: Vec<f32>,   // hidden×vocab (row-major, b[h*vocab + v])
+        n: usize,
+    }
+
+    impl RidgeFold {
+        /// A new adapter. `lam` is the anchor strength (ridge λ), `beta` the target boost onto the
+        /// evidenced next token.
+        pub fn new(hidden: usize, vocab: usize, lam: f32, beta: f32) -> Self {
+            RidgeFold {
+                hidden,
+                vocab,
+                lam,
+                beta,
+                xtx: vec![0.0; hidden * hidden],
+                b: vec![0.0; hidden * vocab],
+                n: 0,
+            }
+        }
+
+        fn accumulate(&mut self, x: &[f32], next: u32, sign: f32) {
+            debug_assert_eq!(x.len(), self.hidden);
+            let (h, v) = (self.hidden, self.vocab);
+            for i in 0..h {
+                let xi = x[i] * sign;
+                let row = &mut self.xtx[i * h..i * h + h];
+                for j in 0..h {
+                    row[j] += xi * x[j];
+                }
+                self.b[i * v + next as usize] += xi;
+            }
+        }
+
+        /// Fold one `(hidden state, next token)` observation: `XtX += xxᵀ`, `B[:,next] += x`.
+        pub fn fold(&mut self, hidden_state: &[f32], next: u32) {
+            self.accumulate(hidden_state, next, 1.0);
+            self.n += 1;
+        }
+
+        /// Fold with a WEIGHT — `TrainingCollapse.gram_replicate`: a weight IS repetition, so this is
+        /// folding the same observation `w` times, exactly and in closed form. Used for surprise-weighted
+        /// consolidation: an observation the model already predicts teaches it nothing and is folded
+        /// lightly; a surprising one is folded hard. That is the difference between remembering a name
+        /// and memorising the sentence it arrived in.
+        pub fn fold_weighted(&mut self, hidden_state: &[f32], next: u32, w: f32) {
+            if w <= 0.0 {
+                return;
+            }
+            self.accumulate(hidden_state, next, w);
+            self.n += 1;
+        }
+
+        /// Exact unlearning — subtract the same observation (the group inverse).
+        pub fn unfold(&mut self, hidden_state: &[f32], next: u32) {
+            self.accumulate(hidden_state, next, -1.0);
+            self.n = self.n.saturating_sub(1);
+        }
+
+        /// Solve `U⁻¹` where `U = XᵀX + λI` (SPD ⇒ invertible), via [`crate::foldtrain::solve_spd`]
+        /// (`solve U·X = I` for `X`) — the same Cholesky SPD surface `gptq` already uses to form its
+        /// own `H⁻¹`, rather than this adapter's own hand-rolled `f32` Gauss–Jordan elimination.
+        /// Cholesky exploits the symmetry Gauss–Jordan ignores and carries a jitter fallback for a
+        /// near-singular `U`, so it is strictly more numerically robust for the identical operation.
+        /// Accumulates in `f64` (matching every other SPD solve in this crate) and truncates to `f32`
+        /// only at the boundary, matching this type's own storage precision.
+        pub fn solve(&self) -> Vec<f32> {
+            let h = self.hidden;
+            let mut u = vec![0.0f64; h * h];
+            for i in 0..h {
+                for j in 0..h {
+                    u[i * h + j] = f64::from(self.xtx[i * h + j])
+                        + if i == j { f64::from(self.lam) } else { 0.0 };
+                }
+            }
+            let mut identity = vec![0.0f64; h * h];
+            for i in 0..h {
+                identity[i * h + i] = 1.0;
+            }
+            crate::foldtrain::solve_spd(&u, &identity, h, h)
+                .iter()
+                .map(|&x| x as f32)
+                .collect()
+        }
+
+        /// The per-token logit adjustment `β·Bᵀ·(U⁻¹·x)` to add to the base logits (length `vocab`).
+        /// `u_inv` is from [`RidgeFold::solve`] (computed once, reused across tokens).
+        pub fn logit_delta(&self, u_inv: &[f32], x: &[f32]) -> Vec<f32> {
+            let (h, v) = (self.hidden, self.vocab);
+            let ux: Vec<f32> = (0..h)
+                .map(|i| (0..h).map(|j| u_inv[i * h + j] * x[j]).sum::<f32>())
+                .collect();
+            let mut delta = vec![0.0f32; v];
+            for hi in 0..h {
+                let uh = ux[hi] * self.beta;
+                if uh == 0.0 {
+                    continue;
+                }
+                let brow = &self.b[hi * v..hi * v + v];
+                for (d, &bv) in delta.iter_mut().zip(brow) {
+                    *d += bv * uh;
+                }
+            }
+            delta
+        }
+
+        /// [`Self::logit_delta`] against the PROCESSIVE inverse ([`RidgeStream::inverse`]), which is f64.
+        /// Same arithmetic, no `hidden²` conversion per token.
+        pub fn logit_delta_f64(&self, u_inv: &[f64], x: &[f32]) -> Vec<f32> {
+            let (h, v) = (self.hidden, self.vocab);
+            let ux: Vec<f32> = (0..h)
+                .map(|i| {
+                    (0..h)
+                        .map(|j| (u_inv[i * h + j] * x[j] as f64) as f32)
+                        .sum::<f32>()
+                })
+                .collect();
+            let mut delta = vec![0.0f32; v];
+            for hi in 0..h {
+                let uh = ux[hi] * self.beta;
+                if uh == 0.0 {
+                    continue;
+                }
+                let brow = &self.b[hi * v..hi * v + v];
+                for (d, &bv) in delta.iter_mut().zip(brow) {
+                    *d += bv * uh;
+                }
+            }
+            delta
+        }
+
+        /// `(observations, ‖XtX‖₁ · 1e0 signature)` — exactness check for merge/unfold.
+        pub fn signature(&self) -> (usize, f64) {
+            (
+                self.n,
+                self.xtx.iter().map(|&v| v as f64).sum::<f64>()
+                    + self.b.iter().map(|&v| v as f64).sum::<f64>(),
+            )
+        }
+
+        /// Merge another adapter's ledger — the `(B,U)` monoid (`TrainingCollapse.gram_stack`): two
+        /// shards folded separately and added give the head that one pass over both would.
+        pub fn merge(&mut self, other: &RidgeFold) {
+            assert!(
+                self.hidden == other.hidden && self.vocab == other.vocab,
+                "shape mismatch"
+            );
+            for (a, &b) in self.xtx.iter_mut().zip(&other.xtx) {
+                *a += b;
+            }
+            for (a, &b) in self.b.iter_mut().zip(&other.b) {
+                *a += b;
+            }
+            self.n += other.n;
+        }
+
+        /// The hidden dimension the ledger was built over.
+        pub fn hidden_dim(&self) -> usize {
+            self.hidden
+        }
+
+        /// Observations folded so far.
+        pub fn count(&self) -> usize {
+            self.n
+        }
+
+        /// Serialize the LEDGER (`RFLD` magic, then `hidden, vocab, n`, `lam, beta`, `XtX`, `B`) — the
+        /// artifact is the sufficient statistics, not the solved head, so it stays mergeable and exactly
+        /// unlearnable after a round-trip (`stage_removal_exact`); the head re-solves in one call.
+        pub fn save(&self, path: &str) -> std::io::Result<()> {
+            let mut o: Vec<u8> = Vec::with_capacity(16 + 4 * (self.xtx.len() + self.b.len()));
+            o.extend_from_slice(b"RFLD");
+            for v in [self.hidden as u32, self.vocab as u32, self.n as u32] {
+                o.extend_from_slice(&v.to_le_bytes());
+            }
+            for v in [self.lam, self.beta] {
+                o.extend_from_slice(&v.to_le_bytes());
+            }
+            for s in [&self.xtx, &self.b] {
+                for &v in s.iter() {
+                    o.extend_from_slice(&v.to_le_bytes());
+                }
+            }
+            std::fs::write(path, &o)
+        }
+
+        /// Load a ledger written by [`RidgeFold::save`].
+        pub fn load(path: &str) -> std::io::Result<RidgeFold> {
+            let b = std::fs::read(path)?;
+            let bad = |m: &str| std::io::Error::new(std::io::ErrorKind::InvalidData, m.to_string());
+            if b.len() < 24 || &b[..4] != b"RFLD" {
+                return Err(bad("not an RFLD ledger"));
+            }
+            let u32a = |i: usize| u32::from_le_bytes(b[i..i + 4].try_into().unwrap());
+            let f32a = |i: usize| f32::from_le_bytes(b[i..i + 4].try_into().unwrap());
+            let (hidden, vocab, n) = (u32a(4) as usize, u32a(8) as usize, u32a(12) as usize);
+            let (lam, beta) = (f32a(16), f32a(20));
+            let (nx, nb) = (hidden * hidden, hidden * vocab);
+            if b.len() != 24 + 4 * (nx + nb) {
+                return Err(bad("RFLD length mismatch"));
+            }
+            let take = |off: usize, len: usize| -> Vec<f32> {
+                b[off..off + 4 * len]
+                    .chunks_exact(4)
+                    .map(|c| f32::from_le_bytes(c.try_into().unwrap()))
+                    .collect()
+            };
+            Ok(RidgeFold {
+                hidden,
+                vocab,
+                lam,
+                beta,
+                xtx: take(24, nx),
+                b: take(24 + 4 * nx, nb),
+                n,
+            })
+        }
+
+        /// Override the read dials without refolding — `lam` is the anchor strength (how much the base
+        /// model is trusted over the domain), `beta` the delta's gain. Both are READ-side, so a single
+        /// folded ledger sweeps them for free.
+        pub fn set_dials(&mut self, lam: f32, beta: f32) {
+            self.lam = lam;
+            self.beta = beta;
+        }
+    }
+
+    /// **The PROCESSIVE inverse — Sherman–Morrison, so the walker can read the adapter at every step.**
+    ///
+    /// [`RidgeFold::solve`] is Gauss–Jordan at `O(hidden³)`: 68.7 G ops at `hidden = 4096`, which is fine
+    /// once offline and impossible per token. But each observation adds a rank-1 `xxᵀ` to `U`, and a
+    /// rank-1 update of a matrix inverse is closed-form:
+    ///
+    /// ```text
+    ///   (U + xxᵀ)⁻¹ = U⁻¹ − (U⁻¹x)(xᵀU⁻¹) / (1 + xᵀU⁻¹x)
+    /// ```
+    ///
+    /// `O(hidden²)` — the SAME order as folding the observation into the ledger — so maintaining the
+    /// inverse costs no more than accumulating the statistics it inverts. This is recursive least
+    /// squares: the normal equations carried *processively* rather than re-solved. It is the weight-side
+    /// half of the kinesin step (the walker updating the track as it passes), and it stays gradient-free
+    /// and order-free; the `(B,U)` ledger remains the artifact, so `stage_removal_exact` still applies.
+    ///
+    /// `U` starts at `λI` (no observations), so `U⁻¹` starts at `(1/λ)I` — the ridge floor is what makes
+    /// the seed invertible, and `drag_posDef` keeps every later `U` SPD, so the denominator `1 + xᵀU⁻¹x`
+    /// is `> 0` and the update never divides by zero.
+    ///
+    /// Carried in **f64** on purpose: this is a recurrence over thousands of steps, and an f32 inverse
+    /// accumulates drift the batch solve never sees. The cost is `8·hidden²` bytes (134 MB at 4096).
+    pub struct RidgeStream {
+        hidden: usize,
+        u_inv: Vec<f64>, // hidden×hidden, row-major, symmetric
+        n: usize,
+    }
+
+    impl RidgeStream {
+        /// Seed at `U = λI ⇒ U⁻¹ = (1/λ)I`. `lam` must be `> 0` (the ridge floor, `drag_posDef`).
+        pub fn new(hidden: usize, lam: f32) -> Self {
+            assert!(
+                lam > 0.0,
+                "RidgeStream needs a positive ridge floor (drag_posDef)"
+            );
+            let mut u_inv = vec![0.0f64; hidden * hidden];
+            for i in 0..hidden {
+                u_inv[i * hidden + i] = 1.0 / lam as f64;
+            }
+            RidgeStream {
+                hidden,
+                u_inv,
+                n: 0,
+            }
+        }
+
+        /// Absorb with a weight — `(U + w·xxᵀ)⁻¹`, the weighted rank-1 update. Matches
+        /// [`RidgeFold::fold_weighted`] so the ledger and its inverse stay the same object.
+        pub fn absorb_weighted(&mut self, x: &[f32], w: f32) {
+            if w <= 0.0 {
+                return;
+            }
+            self.absorb_scaled(x, w as f64);
+        }
+
+        /// Absorb one observation's hidden state — one processive step. `O(hidden²)`.
+        pub fn absorb(&mut self, x: &[f32]) {
+            self.absorb_scaled(x, 1.0);
+        }
+
+        fn absorb_scaled(&mut self, x: &[f32], w: f64) {
+            let h = self.hidden;
+            debug_assert_eq!(x.len(), h);
+            // u = U⁻¹x   (U⁻¹ symmetric ⇒ xᵀU⁻¹ = uᵀ)
+            let mut u = vec![0.0f64; h];
+            for i in 0..h {
+                let row = &self.u_inv[i * h..i * h + h];
+                let mut acc = 0.0f64;
+                for j in 0..h {
+                    acc += row[j] * x[j] as f64;
+                }
+                u[i] = acc;
+            }
+            // denom = 1 + w·xᵀu  (> 0 since U is SPD and w ≥ 0)
+            let mut denom = 1.0f64;
+            for j in 0..h {
+                denom += w * x[j] as f64 * u[j];
+            }
+            if denom.abs() < 1e-300 {
+                return; // degenerate; leave the inverse untouched rather than blow it up
+            }
+            // U⁻¹ -= w·(u uᵀ)/denom
+            for i in 0..h {
+                let ui = w * u[i] / denom;
+                if ui == 0.0 {
+                    continue;
+                }
+                let row = &mut self.u_inv[i * h..i * h + h];
+                for j in 0..h {
+                    row[j] -= ui * u[j];
+                }
+            }
+            self.n += 1;
+        }
+
+        /// The current `U⁻¹`, as f32, in the layout [`RidgeFold::logit_delta`] expects.
+        pub fn inverse_f32(&self) -> Vec<f32> {
+            self.u_inv.iter().map(|&v| v as f32).collect()
+        }
+
+        /// Observations absorbed.
+        pub fn count(&self) -> usize {
+            self.n
+        }
+
+        /// The live `U⁻¹`, f64, borrowed. Pair with [`RidgeFold::logit_delta_f64`] so a per-token read
+        /// never copies the whole `hidden²` inverse (67 MB at 4096 — an allocation per token would cost
+        /// far more than the update itself).
+        pub fn inverse(&self) -> &[f64] {
+            &self.u_inv
+        }
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn adapter_boosts_evidenced_token() {
+            // hidden basis vectors e0..e3 each folded to a distinct next token → the adapted head must
+            // raise that token's logit for that hidden state.
+            let mut rf = RidgeFold::new(4, 4, 1.0, 6.0);
+            for _ in 0..3 {
+                for i in 0..4u32 {
+                    let mut x = vec![0.0f32; 4];
+                    x[i as usize] = 1.0;
+                    rf.fold(&x, i); // e_i → token i
+                }
+            }
+            let u_inv = rf.solve();
+            for i in 0..4usize {
+                let mut x = vec![0.0f32; 4];
+                x[i] = 1.0;
+                let d = rf.logit_delta(&u_inv, &x);
+                let best = (0..4).max_by(|&a, &b| d[a].total_cmp(&d[b])).unwrap();
+                assert_eq!(
+                    best, i,
+                    "hidden e{i} must boost token {i}, got {best}: {d:?}"
+                );
+            }
+        }
+
+        /// **THE GATE for the processive inverse.** Sherman–Morrison must reproduce what the batch
+        /// Gauss–Jordan solve computes, over a real stream. Not bit-identity — the two do genuinely
+        /// different floating-point arithmetic (one rank-1 recurrence, one elimination), so the honest
+        /// check is a tight RELATIVE bound on the worst entry. If this ever loosens, the walker's
+        /// per-step adapter has drifted from the closed form it claims to be.
+        #[test]
+        fn processive_inverse_matches_batch_solve() {
+            let (h, v, lam) = (16usize, 8usize, 1.0f32);
+            let mut rf = RidgeFold::new(h, v, lam, 1.0);
+            let mut rs = RidgeStream::new(h, lam);
+            // a deterministic pseudo-random stream — same observations to both paths
+            let mut seed = 0x5EED_1234_ABCDu64;
+            let mut nextf = || {
+                seed = seed
+                    .wrapping_mul(6364136223846793005)
+                    .wrapping_add(1442695040888963407);
+                ((seed >> 33) as f32 / (1u64 << 31) as f32) - 0.5
+            };
+            for t in 0..400 {
+                let x: Vec<f32> = (0..h).map(|_| nextf()).collect();
+                rf.fold(&x, (t % v) as u32);
+                rs.absorb(&x);
+            }
+            assert_eq!(rs.count(), 400);
+            let batch = rf.solve();
+            let stream = rs.inverse_f32();
+            let scale = batch.iter().fold(0f32, |m, &x| m.max(x.abs())).max(1e-12);
+            let worst = batch
+                .iter()
+                .zip(&stream)
+                .fold(0f32, |m, (&a, &b)| m.max((a - b).abs()));
+            assert!(
+            worst / scale < 1e-3,
+            "processive inverse drifted from the batch solve: worst {worst:.3e} vs scale {scale:.3e}"
+        );
+            // and the thing that actually matters: the same logit delta
+            let x: Vec<f32> = (0..h).map(|_| nextf()).collect();
+            let db = rf.logit_delta(&batch, &x);
+            let ds = rf.logit_delta(&stream, &x);
+            let dscale = db.iter().fold(0f32, |m, &x| m.max(x.abs())).max(1e-12);
+            let dworst = db
+                .iter()
+                .zip(&ds)
+                .fold(0f32, |m, (&a, &b)| m.max((a - b).abs()));
+            assert!(
+                dworst / dscale < 1e-3,
+                "logit delta diverged: {dworst:.3e} vs {dscale:.3e}"
+            );
+        }
+
+        /// The drift CURVE — is the recurrence stable over a conversation-length stream, or does it
+        /// merely look fine at 400 steps? Prints relative worst-entry deviation against the batch solve
+        /// at increasing lengths. Diagnostic, not a gate (the gate is
+        /// `processive_inverse_matches_batch_solve`): run with
+        /// `cargo test -p modelfold --release processive_drift_curve -- --ignored --nocapture`.
+        #[test]
+        #[ignore]
+        fn processive_drift_curve() {
+            let (h, lam) = (16usize, 1.0f32);
+            for &n in &[100usize, 1_000, 10_000, 100_000] {
+                let mut rf = RidgeFold::new(h, 4, lam, 1.0);
+                let mut rs = RidgeStream::new(h, lam);
+                let mut seed = 0x5EED_1234_ABCDu64;
+                let mut nextf = || {
+                    seed = seed
+                        .wrapping_mul(6364136223846793005)
+                        .wrapping_add(1442695040888963407);
+                    ((seed >> 33) as f32 / (1u64 << 31) as f32) - 0.5
+                };
+                for t in 0..n {
+                    let x: Vec<f32> = (0..h).map(|_| nextf()).collect();
+                    rf.fold(&x, (t % 4) as u32);
+                    rs.absorb(&x);
+                }
+                let batch = rf.solve();
+                let stream = rs.inverse_f32();
+                let scale = batch.iter().fold(0f32, |m, &x| m.max(x.abs())).max(1e-12);
+                let worst = batch
+                    .iter()
+                    .zip(&stream)
+                    .fold(0f32, |m, (&a, &b)| m.max((a - b).abs()));
+                println!(
+                    "  n = {n:>7} : worst |Δ| {worst:.3e}, scale {scale:.3e}, relative {:.3e}",
+                    worst / scale
+                );
+            }
+        }
+
+        /// The seed is the ridge floor: with no observations `U⁻¹ = (1/λ)I` exactly.
+        #[test]
+        fn processive_seed_is_the_ridge_floor() {
+            let rs = RidgeStream::new(4, 2.0);
+            let inv = rs.inverse_f32();
+            for i in 0..4 {
+                for j in 0..4 {
+                    let want = if i == j { 0.5 } else { 0.0 };
+                    assert!(
+                        (inv[i * 4 + j] - want).abs() < 1e-6,
+                        "seed[{i}][{j}] = {}",
+                        inv[i * 4 + j]
+                    );
+                }
+            }
+        }
+
+        #[test]
+        fn fold_unfold_exact() {
+            let mut rf = RidgeFold::new(4, 4, 1.0, 6.0);
+            rf.fold(&[1.0, 2.0, -1.0, 0.5], 1);
+            let before = rf.signature();
+            rf.fold(&[0.3, -0.7, 2.0, 1.0], 3);
+            rf.unfold(&[0.3, -0.7, 2.0, 1.0], 3);
+            let after = rf.signature();
+            assert_eq!(after.0, before.0);
+            assert!(
+                (after.1 - before.1).abs() < 1e-4,
+                "unfold reverts the ledger: {} vs {}",
+                after.1,
+                before.1
+            );
+        }
+    }
+}
+
+
+
