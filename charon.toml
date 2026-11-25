@@ -1,0 +1,5 @@
+# Charon: extract the LLBC that Aeneas translates to Lean.
+# Only the fold arm — the rest of the crate is opaque, so the extraction stays reviewable.
+[crate]
+name = "modelfold"
+rustc_flags = ["--cfg", "aeneas"]
