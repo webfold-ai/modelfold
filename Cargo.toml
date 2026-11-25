@@ -15,6 +15,7 @@ missing_docs = "warn"
 
 [dependencies]
 guardfold = { git = "https://github.com/webfold-ai/guardfold", rev = "1c40b98fd1cceae7b94696feb56eda70c29ee365" }
+tokenizer = { git = "https://github.com/webfold-ai/tokenizer", rev = "51310524325a057c933d532ffe77129558dfe5d0" }
 wirefold = { git = "https://github.com/webfold-ai/wirefold", rev = "28d875794d4541eb952d23984be411348dc3f1c0", features = ["syntax", "derive"] }
 apeiron = { git = "https://github.com/webfold-ai/apeiron", rev = "85b404b8dc89903c5c588a2cd1d10bfa5b9e64bc" }
 # S3 + SigV4 for the three RSNA examples only (moved out of apeiron into `transport`). Optional, behind `s3`, so it is not charged to the other examples.

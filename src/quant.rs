@@ -387,23 +387,34 @@ pub mod gptq {
     /// GPTQ-specific: [`crate::foldtrain::cholesky`] is the LOWER factor of `H`; the error-feedback
     /// needs the UPPER factor of `H⁻¹` (column-elimination order), so this small factor stays local.
     fn cholesky_upper(a: &[f64], d: usize) -> Vec<f64> {
-        let mut u = vec![0.0f64; d * d];
-        for j in 0..d {
-            let mut s = a[j * d + j];
-            for k in 0..j {
-                s -= u[k * d + j] * u[k * d + j];
-            }
-            let ujj = s.max(1e-30).sqrt();
-            u[j * d + j] = ujj;
-            for i in (j + 1)..d {
-                let mut s = a[j * d + i];
-                for k in 0..j {
-                    s -= u[k * d + j] * u[k * d + i];
+        // The upper factor of `H^-1`, from the core's one implementation of it
+        // (`apeiron::learn::solve::inv::inv_factor_upper`, `src/learn/solve/inv.rs:307`). This used
+        // to be a local factorisation; the crate already depends on apeiron.
+        let (aq, _, _) = crate::foldtrain::q32_pair(a, &[]);
+        match apeiron::learn::solve::inv::inv_factor_upper(&aq, d) {
+            Ok(u) => u.iter().map(|v| (*v as f64) / 4_294_967_296.0).collect(),
+            // The core refuses a non-positive-definite matrix; so did the local loop, by clamping
+            // its pivot to 1e-30. Fall back to that clamp rather than answering with noise.
+            Err(_) => {
+                let mut u = vec![0.0f64; d * d];
+                for j in 0..d {
+                    let mut s = a[j * d + j];
+                    for k in 0..j {
+                        s -= u[k * d + j] * u[k * d + j];
+                    }
+                    let ujj = s.max(1e-30).sqrt();
+                    u[j * d + j] = ujj;
+                    for i in (j + 1)..d {
+                        let mut s = a[j * d + i];
+                        for k in 0..j {
+                            s -= u[k * d + j] * u[k * d + i];
+                        }
+                        u[j * d + i] = s / ujj;
+                    }
                 }
-                u[j * d + i] = s / ujj;
+                u
             }
         }
-        u
     }
 
     /// The carrier's asymmetric affine chart — codes `q ∈ 0..=levels`, per-(row, group) `(d, lo)`,

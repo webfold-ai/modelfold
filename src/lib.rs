@@ -70,8 +70,9 @@ pub use crate::arch::token_countlm::{FoldPhases, TokenCountLM};
 /// extraction had been left half-done, with the old nested copy still live and this file's GGUF
 /// loader (`from_gguf_parts`) + `special_id` face unreachable dead code. The nested copy is
 /// deleted; `bedrock::serve` reaches the same type through the re-export below.)
-pub mod tokenizer;
-pub use crate::tokenizer::Tokenizer;
+// The foreign-tokenizer reader lives in the `tokenizer` crate (its `artifact` module), beside
+// the count fold: one home for "text to ids", two types because they are two laws.
+pub use tokenizer::artifact::Tokenizer;
 
 /// Dependency-free safetensors checkpoint reads over exact `apeiron::map::hashtrinity::Table` indexes — no
 /// vision dependency, plain tensor I/O. Every text-model loader (`lfm2`, `gemma3`, `needle`,

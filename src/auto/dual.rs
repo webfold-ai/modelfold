@@ -267,38 +267,14 @@ fn ridge_solve(f_mat: &[Vec<f64>], b: &[f64], lambda: f64) -> Vec<f64> {
             rhs[j] += f_mat[i][j] * b[i];
         }
     }
-    // Cholesky
-    let mut l_mat = vec![vec![0.0f64; d]; d];
+    // The Cholesky is apeiron's, through the crate's single SPD-solve surface.
+    let mut m_flat = vec![0.0f64; d * d];
     for j in 0..d {
-        for k in 0..=j {
-            let mut s = m_mat[j][k];
-            for i in 0..k {
-                s -= l_mat[j][i] * l_mat[k][i];
-            }
-            if j == k {
-                l_mat[j][k] = s.max(1e-30).sqrt();
-            } else {
-                l_mat[j][k] = s / l_mat[k][k];
-            }
+        for k in 0..d {
+            m_flat[j * d + k] = m_mat[j][k];
         }
     }
-    let mut y = vec![0.0f64; d];
-    for i in 0..d {
-        let mut s = rhs[i];
-        for j in 0..i {
-            s -= l_mat[i][j] * y[j];
-        }
-        y[i] = s / l_mat[i][i];
-    }
-    let mut w = vec![0.0f64; d];
-    for i in (0..d).rev() {
-        let mut s = y[i];
-        for j in (i + 1)..d {
-            s -= l_mat[j][i] * w[j];
-        }
-        w[i] = s / l_mat[i][i];
-    }
-    w
+    crate::foldtrain::solve_spd(&m_flat, &rhs, d, 1)
 }
 
 struct RidgeClassifier {
