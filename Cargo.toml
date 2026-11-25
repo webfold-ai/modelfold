@@ -187,3 +187,7 @@ required-features = ["gpu"]
 name = "submit_latency"
 required-features = ["gpu"]
 
+
+[[example]]
+name = "vision_cone_gate"
+path = "examples/vision_cone_gate.rs"
