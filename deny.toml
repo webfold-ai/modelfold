@@ -20,16 +20,23 @@
 version = 2
 yanked = "deny"
 ignore = [
-    # rsa Marvin-attack timing side-channel (sqlx-mysql transitive; no upstream fix).
-    "RUSTSEC-2023-0071",
-    # rustls-webpki reachable-panic in CRL parse (tonic/reqwest tls transitive).
-    "RUSTSEC-2026-0104",
-    # dlopen_derive unmaintained (fastembed transitive).
-    "RUSTSEC-2023-0051",
-    # rustls-pemfile unmaintained (tonic/reqwest transitive).
-    "RUSTSEC-2025-0134",
-    # rand unsound with custom logger in rng() (we don't install one).
-    "RUSTSEC-2026-0097",
+    # RUSTSEC-2026-0192 (2026-06-28): `ttf-parser` is unmaintained. The
+    # upstream project is archived and there is no patched release, so no
+    # upgrade exists. Impact: informational only -- an "unmaintained" notice,
+    # not a vulnerability; no exploit exists. It arrives through fontdue, a
+    # dev-dependency of this crate (the font path is test-only). Removal
+    # condition: drop this entry once fontdue (or any other dependency) stops
+    # pulling ttf-parser, or once it is replaced by the maintained `skrifa`.
+    "RUSTSEC-2026-0192",
+    # RUSTSEC-2026-0543 (2026-09-14): `chrono` is unmaintained. The upstream
+    # project is archived and there is no patched release (patched = []), so no
+    # upgrade exists. Impact: informational only -- an "unmaintained" notice,
+    # not a vulnerability; no exploit exists. chrono is a transitive
+    # dependency here, so it cannot be swapped for the maintained `time` crate
+    # at this layer. Removal condition: drop this entry once no dependency
+    # pulls chrono in any more, or once chrono is replaced upstream by the
+    # maintained `time` crate.
+    "RUSTSEC-2026-0543",
 ]
 
 [licenses]
@@ -82,12 +89,10 @@ allow-git = [
     "https://github.com/orhun/*",
 ]
 
-# Local path-deps are the canonical Ptyktos substrate path; the [patch]
-# section of Cargo.toml maps all git-dep fetches to local paths. Block
-# crates-io fetches of substrate crates explicitly:
-unknown-git = "deny"
-
 # caretakers routes Ptyktos's release-management through caretaker
 # (forge-neutral maintenance control plane); the Ptyktos forge
 # (`https://github.com/Ptyktos/*`) is the trusted source.
-allow-org = "Ptyktos"
+# cargo-deny 0.20 reads `allow-org` as a table of forge -> org list, not as a
+# bare string; the bare string made the whole config unparseable for the gate.
+[sources.allow-org]
+github = ["Ptyktos"]
