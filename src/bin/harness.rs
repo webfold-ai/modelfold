@@ -1310,48 +1310,17 @@ fn score_fuzzy_mqar(
 /// Gauss–Jordan inverse of the SPD `k×k` matrix `g + lam·I` (the small ridge solve — `Train.drag_posDef`
 /// says it is invertible, `ridgeHead_unique` that the solve is the only answer).
 fn inv_ridge(g: &[f64], k: usize, lam: f64) -> Vec<f64> {
-    let mut a = vec![0.0f64; k * 2 * k];
+    // `(G + lam I)^-1`, solved by apeiron's Cholesky through the crate's SPD surface. This used to be
+    // a hand-rolled Gauss-Jordan elimination - a second inverse primitive in the same crate.
+    let mut a = g.to_vec();
     for i in 0..k {
-        for j in 0..k {
-            a[i * 2 * k + j] = g[i * k + j] + if i == j { lam } else { 0.0 };
-        }
-        a[i * 2 * k + k + i] = 1.0;
+        a[i * k + i] += lam;
     }
-    for col in 0..k {
-        let mut piv = col;
-        for r in col + 1..k {
-            if a[r * 2 * k + col].abs() > a[piv * 2 * k + col].abs() {
-                piv = r;
-            }
-        }
-        if piv != col {
-            for t in 0..2 * k {
-                a.swap(col * 2 * k + t, piv * 2 * k + t);
-            }
-        }
-        let d = a[col * 2 * k + col];
-        let inv = if d.abs() < 1e-30 { 0.0 } else { 1.0 / d };
-        for t in 0..2 * k {
-            a[col * 2 * k + t] *= inv;
-        }
-        for r in 0..k {
-            if r != col {
-                let f = a[r * 2 * k + col];
-                if f != 0.0 {
-                    for t in 0..2 * k {
-                        a[r * 2 * k + t] -= f * a[col * 2 * k + t];
-                    }
-                }
-            }
-        }
-    }
-    let mut out = vec![0.0f64; k * k];
+    let mut b = vec![0.0f64; k * k];
     for i in 0..k {
-        for j in 0..k {
-            out[i * k + j] = a[i * 2 * k + k + j];
-        }
+        b[i * k + i] = 1.0;
     }
-    out
+    modelfold::foldtrain::solve_spd(&a, &b, k, k)
 }
 
 /// **`[AC2-KEY]` — the semantic-key frontier, fold vs BACKPROP on the KEY FUNCTION itself.**

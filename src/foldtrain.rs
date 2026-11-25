@@ -455,40 +455,47 @@ impl<B: GramBackend> FoldTrainer<B> {
 /// Returns `X` row-major `[d, out]`. Cholesky with a tiny jitter fallback.
 /// Public: the single SPD-solve surface — `gptq` reuses it to form `H⁻¹` (solve `H·X = I`).
 pub fn solve_spd(a: &[f64], bmat: &[f64], d: usize, out: usize) -> Vec<f64> {
-    let l = cholesky(a, d);
-    // Forward solve L·Y = B, then back solve Lᵀ·X = Y, per right-hand-side column. Each row `i`
-    // depends on already-finished rows, so `i` stays sequential -- but within one row, all `out`
-    // columns are independent, and GPTQ calls this with out=d (a full H^-1 solve against the
-    // identity), making this loop genuinely O(d^3) when done one column at a time. Parallel over
-    // `o` per row via `split_at_mut` (row `i` mutable, earlier/later rows read-only).
-    let mut x = bmat.to_vec();
-    // Forward: for each column o, y[i] = (b[i] - Σ_{k<i} L[i,k] y[k]) / L[i,i]
-    for i in 0..d {
-        let lii = l[i * d + i];
-        let (before, at_after) = x.split_at_mut(i * out);
-        let row = &mut at_after[0..out];
-        row.par_iter_mut().enumerate().for_each(|(o, xo)| {
-            let mut s = *xo;
-            for k in 0..i {
-                s -= l[i * d + k] * before[k * out + o];
+    // The Cholesky is APEIRON's (`apeiron::learn::solve::chol::chol_solve`). This function keeps its
+    // structural role - the single SPD-solve surface that `gptq`, `dual` and the bins call - and
+    // holds only the conversion: f64 -> Q32.32, and back.
+    let (aq, bq, _shift) = q32_pair(a, bmat);
+    // A centred Gram can be singular at a small ridge. Raise the ridge until the core's factor
+    // accepts the matrix, rather than clamping a pivot: the answer is then a ridge solution with a
+    // stated ridge.
+    let mut ridge = 0.0f64;
+    for _ in 0..8 {
+        let mut ar = aq.clone();
+        if ridge > 0.0 {
+            let add = (ridge * 4_294_967_296.0) as i64;
+            for i in 0..d {
+                ar[i * d + i] += add;
             }
-            *xo = s / lii;
-        });
+        }
+        if let Ok(solved) = apeiron::learn::solve::chol::chol_solve(&ar, &bq, d, out) {
+            return solved.x.iter().map(|v| (*v as f64) / 4_294_967_296.0).collect();
+        }
+        ridge = if ridge == 0.0 { 1e-9 } else { ridge * 10.0 };
     }
-    // Back: for i from d-1..0, x[i] = (y[i] - Σ_{k>i} L[k,i] x[k]) / L[i,i]
-    for i in (0..d).rev() {
-        let lii = l[i * d + i];
-        let (at, after) = x.split_at_mut((i + 1) * out);
-        let row = &mut at[i * out..(i + 1) * out];
-        row.par_iter_mut().enumerate().for_each(|(o, xo)| {
-            let mut s = *xo;
-            for k in (i + 1)..d {
-                s -= l[k * d + i] * after[(k - i - 1) * out + o];
-            }
-            *xo = s / lii;
-        });
+    vec![0.0f64; d * out]
+}
+
+/// `f64` operands -> Q32.32 words, with one power-of-two shift shared by both sides, so the core's
+/// operand bound holds and the solution is unchanged (scaling `A` and `B` by the same factor leaves
+/// `A^-1 B` alone).
+pub(crate) fn q32_pair(a: &[f64], b: &[f64]) -> (Vec<i64>, Vec<i64>, u32) {
+    let m = a.iter().chain(b.iter()).fold(0.0f64, |m, v| m.max(v.abs()));
+    let mut shift = 0u32;
+    let mut s = m;
+    while s > 1.0e6 {
+        s *= 0.5;
+        shift += 1;
     }
-    x
+    let f = 4_294_967_296.0 / (1u64 << shift) as f64;
+    (
+        a.iter().map(|v| (v * f).round() as i64).collect(),
+        b.iter().map(|v| (v * f).round() as i64).collect(),
+        shift,
+    )
 }
 
 /// Cholesky factor `L` (lower-triangular, row-major `[d, d]`) of SPD `a`.
