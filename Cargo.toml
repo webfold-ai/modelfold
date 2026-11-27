@@ -19,7 +19,7 @@ tokenizer = { git = "https://github.com/webfold-ai/tokenizer", rev = "5131052432
 wirefold = { git = "https://github.com/webfold-ai/wirefold", rev = "28d875794d4541eb952d23984be411348dc3f1c0", features = ["syntax", "derive"] }
 apeiron = { git = "https://github.com/webfold-ai/apeiron", rev = "85b404b8dc89903c5c588a2cd1d10bfa5b9e64bc" }
 # S3 + SigV4 for the three RSNA examples only (moved out of apeiron into `transport`). Optional, behind `s3`, so it is not charged to the other examples.
-transport = { git = "https://github.com/Ptyktos/transport", rev = "841ef57b78a08a7cf105a3ad58f4a8f07970770b", default-features = false, features = ["syncfold"], optional = true }
+transport = { git = "https://github.com/webfold-ai/transport", rev = "841ef57b78a08a7cf105a3ad58f4a8f07970770b", default-features = false, features = ["syncfold"], optional = true }
 rayon = "1.12"
 libc = "0.2"
 serde = { version = "1", features = ["derive"] }
