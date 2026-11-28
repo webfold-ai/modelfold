@@ -418,7 +418,7 @@ impl CountLM {
     ///
     /// The peer of `seed_bytes` and split out for the same reason: a seed that can only be read
     /// back through the filesystem cannot be a *stored artifact* anywhere else. A caller holding
-    /// the model in a content-addressed store (`bedrock::sangdb`) or receiving one over a wire
+    /// the model in a content-addressed store (`bedrock::iotadb`) or receiving one over a wire
     /// has the bytes and no path to give.
     #[cfg(feature = "codec")]
     pub fn from_seed_bytes(bytes: &[u8]) -> std::io::Result<CountLM> {

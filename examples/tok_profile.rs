@@ -1,5 +1,5 @@
-//! `tok_profile <sangdb-table-dir> <tokenizer-dir> [n_rows]` — time `Tokenizer::encode` per real
-//! row from a sangdb table, report the distribution and the slowest rows. Diagnostic only.
+//! `tok_profile <iotadb-table-dir> <tokenizer-dir> [n_rows]` — time `Tokenizer::encode` per real
+//! row from an iotadb table, report the distribution and the slowest rows. Diagnostic only.
 
 use modelfold::tokenizer::Tokenizer;
 use std::fs;
