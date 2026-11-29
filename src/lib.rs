@@ -47,7 +47,9 @@ pub use crate::arch::token_countlm::{FoldPhases, TokenCountLM};
 /// deleted; `bedrock::serve` reaches the same type through the re-export below.)
 // The foreign-tokenizer reader lives in the `tokenizer` crate (its `artifact` module), beside
 // the count fold: one home for "text to ids", two types because they are two laws.
-pub use tokenizer::artifact::Tokenizer;
+pub use ::tokenizer::artifact as tokenizer;
+/// The artifact tokenizer, also available through the compatibility `tokenizer` module.
+pub use tokenizer::Tokenizer;
 
 
 

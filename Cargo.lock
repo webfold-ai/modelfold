@@ -892,9 +892,10 @@ dependencies = [
 [[package]]
 name = "tokenizer"
 version = "0.1.0"
-source = "git+https://github.com/webfold-ai/tokenizer?rev=c6d2472f33023f77665a4128cb24b5ef29280e53#c6d2472f33023f77665a4128cb24b5ef29280e53"
+source = "git+https://github.com/webfold-ai/tokenizer?rev=9ad0326f21b21e4db73368f32886a6b2e6b5763e#9ad0326f21b21e4db73368f32886a6b2e6b5763e"
 dependencies = [
  "apeiron",
+ "wirefold",
 ]
 
 [[package]]
