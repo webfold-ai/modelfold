@@ -266,3 +266,17 @@ Actions: **kept** (stays in modelfold); **archived-experiments** (copied with hi
 | `scripts/export_gifteval.py` | archived-experiments | webfold-ai/webfold-research `research/experiments/modelfold/scripts/export_gifteval.py` | 4643b1db40bf507fbac0dce65cb79969ec131c0c | 171 | experiment/diagnostic/bench/demo/data; see CLASSIFICATION.md there |
 | `scripts/prepare_openswe.py` | archived-experiments | webfold-ai/webfold-research `research/experiments/modelfold/scripts/prepare_openswe.py` | 4643b1db40bf507fbac0dce65cb79969ec131c0c | 57 | experiment/diagnostic/bench/demo/data; see CLASSIFICATION.md there |
 | `scripts/transcribe.sh` | archived-experiments | webfold-ai/webfold-research `research/experiments/modelfold/scripts/transcribe.sh` | 4643b1db40bf507fbac0dce65cb79969ec131c0c | 328 | experiment/diagnostic/bench/demo/data; see CLASSIFICATION.md there |
+
+## Phase 2: dedupe (deleted-as-duplicate-of apeiron / dead)
+
+| path | action | destination | source rev | lines | reason |
+|---|---|---|---|---|---|
+| `src/gpu/vulkan.rs` | deleted-as-duplicate-of-apeiron | `apeiron::gpu::vulkan` (webfold-ai/apeiron `src/gpu/vulkan.rs`), re-exported by `src/gpu/mod.rs` | 4643b1db40bf507fbac0dce65cb79969ec131c0c | 2589 | same 30 pub names; apeiron's copy is newer (diff modelfold->apeiron +114/-4) |
+| `src/gpu/runtime.rs` | deleted-as-duplicate-of-apeiron | `apeiron::gpu::runtime`, re-exported | 4643b1db40bf507fbac0dce65cb79969ec131c0c | 589 | same 18 pub names; apeiron newer (+86/-15) |
+| `src/simt_nn.rs` | deleted-as-dead-duplicate | `src/simt_nn/mod.rs` (the file `lib.rs` actually compiles via `#[path]`) | 4643b1db40bf507fbac0dce65cb79969ec131c0c | 3230 | never compiled |
+
+## Phase 3: archive
+
+| path | action | destination | source rev | lines | reason |
+|---|---|---|---|---|---|
+| `src/bin/*.rs` (33 files) | archived | webfold-ai/webfold-research `research/archive/modelfold/src/bin/` (history kept; per-file rows in that README) | 4643b1db40bf507fbac0dce65cb79969ec131c0c | 13074 | benchmark/parity/gift-eval binaries, not kernels; nothing in `src/` imports them; no downstream crate runs them |
