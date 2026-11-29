@@ -308,8 +308,19 @@ Lifted inside modelfold first (#43): `src/token_countlm.rs` (from `arch.rs`, 369
 
 | path | action | destination | source rev | lines | reason |
 |---|---|---|---|---|---|
-| `src/integrity.rs` | moved | webfold-ai/seed-format `src/integrity.rs` (re-exported as `modelfold::integrity`) | 4643b1db40bf507fbac0dce65cb79969ec131c0c | 183 | persisted-format truncation/corruption defence; used by countlm, token_countlm, checkpoint |
+| `src/integrity.rs` | moved | webfold-ai/apeiron `src/format/integrity.rs` (re-exported by seed-format and by modelfold as `integrity`) | 4643b1db40bf507fbac0dce65cb79969ec131c0c | 183 | persisted-format truncation/corruption defence; used by countlm, token_countlm, checkpoint |
 | `src/safetensors.rs` (lifted from `data.rs` in #43) | moved | webfold-ai/seed-format `src/safetensors.rs` (re-exported) | 4643b1db40bf507fbac0dce65cb79969ec131c0c | 496 | checkpoint file reader; used by cast/{toto,timesfm,chronos2,tirex} |
 | `src/checkpoint.rs` | moved | webfold-ai/seed-format `src/checkpoint.rs` (re-exported) | 4643b1db40bf507fbac0dce65cb79969ec131c0c | 1176 | peregrine<->lorelake checkpoint adapter, pure format code |
 
 Left in modelfold: the `Seal` pack/unpack faces (`quant.rs`), `CountLM` save/load (`countlm.rs`) and gptq chart serialization. They are entangled with the model types they serialise, so moving them would be a logic split rather than a file move; follow-up if wanted.
+
+## Phase 4c: countlm to apeiron (single version)
+
+apeiron had no Rust count-LM or Kneser-Ney reader (searched `src/map/`, `src/learn/`, `src/format/`, `src/numeric/`, `src/engine/` for `kneser`, `CountLM`, `count_lm`; the only hit is a comment in `map/hashtrinity/mod.rs` saying the ML primitives were carved out into modelfold). It has the Lean corpus `proof/corpus/Count/*` (the Table's laws) and `proof/corpus/Nous/*` only. So modelfold's file was moved in whole.
+
+| path | action | destination | source rev | lines | reason |
+|---|---|---|---|---|---|
+| `src/countlm.rs` | moved (model part) | webfold-ai/apeiron `src/learn/count.rs` | 4643b1db40bf507fbac0dce65cb79969ec131c0c | 2317 -> 2051 | single countlm; `pack_ctx` and `ctx_keys` made `pub` (crate boundary) |
+| `src/countlm.rs` (`save`, `seed_bytes`, `seed_len`, `load`, `load_checked`, `from_seed_bytes`, `from_seed_bytes_checked`, `SEED_MAGIC`, codec helpers, their tests) | moved | webfold-ai/seed-format `src/countlm.rs`, as functions over `CountLM` (apeiron carries no codec) | 4643b1db40bf507fbac0dce65cb79969ec131c0c | ~256 | API change: `CountLM::save(p)` is `seed_format::countlm::save(&lm, p)` etc. |
+
+peregrine's older `serving/peregrine/src/countlm.rs` (1895 lines) is replaced by a re-export in the webtrainer PR.

@@ -13,8 +13,8 @@ pub use crate::text::bpe::{Bpe, Merge};
 
 /// The Table's *learning* face — `CountLM`, a byte LM trained by the count/accumulate merge (exact,
 /// order-free, exactly unfoldable), read by Kneser–Ney. The hashmap used as a learner.
-pub mod countlm;
-pub use countlm::{resonance_canon, resonance_code, CountLM, ResonanceLane};
+pub use apeiron::learn::count as countlm;
+pub use apeiron::learn::count::{resonance_canon, resonance_code, CountLM, ResonanceLane};
 
 /// Token-ID CountLM decoder for arbitrary vocabularies — the same count/freeze/generate path for
 /// ViT patch tokens, image codes, or any other `u32` token stream.

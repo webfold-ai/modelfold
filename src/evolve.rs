@@ -89,7 +89,7 @@ pub fn measure(lm: &CountLM, order: usize, held_out: &[u8], pricing: ModelCost) 
     let bits_m = match pricing {
         ModelCost::PerEntry(b) => entries as i64 * b as i64 * 1000,
         #[cfg(feature = "codec")]
-        ModelCost::Seed => lm.seed_len() as i64 * 8 * 1000,
+        ModelCost::Seed => seed_format::countlm::seed_len(lm) as i64 * 8 * 1000,
     };
     let bpb = lm.reader().bits_per_byte(held_out);
     let n = held_out.len().saturating_sub(1) as f64;
