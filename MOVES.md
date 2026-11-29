@@ -287,3 +287,19 @@ Actions: **kept** (stays in modelfold); **archived-experiments** (copied with hi
 |---|---|---|---|---|---|
 | `src/auto/guard.rs` | deleted-as-duplicate-of-guardfold | `guardfold::guard` (webfold-ai/guardfold `src/guard.rs` @ 1c40b98, already a modelfold dependency), re-exported | 4643b1db40bf507fbac0dce65cb79969ec131c0c | 412 | diff vs guardfold@1c40b98: 0 added, 4 removed lines (an allow header) |
 | `src/auto/switchyard.rs` | deleted-as-duplicate-of-guardfold | `guardfold::switchyard`, re-exported | 4643b1db40bf507fbac0dce65cb79969ec131c0c | 850 | diff: 1 added, 5 removed (allow header, one use path) |
+
+## Phase 4: kernel-side modules lifted, then the rest moved to consumers (modelfold deletion, merge last)
+
+Lifted inside modelfold first (#43): `src/token_countlm.rs` (from `arch.rs`, 3691 lines), `src/evolve.rs` (from `train.rs`, 509), `src/safetensors.rs` (from `data.rs`, 496), `src/stats.rs` (from `runtime.rs`, 256) — cast and countlm compose them.
+
+| path | action | destination | source rev | lines | reason |
+|---|---|---|---|---|---|
+| `src/arch.rs` (+ `src/arch/lfm3.rs`) | moved | webfold-ai/webtrainer `serving/peregrine/crates/pgn-models/src/arch.rs` (+ `arch/lfm3.rs` not carried: see note) | 4643b1db40bf507fbac0dce65cb79969ec131c0c | 16709 + 1951 | model architectures, not kernels; consumers: peregrine (`SpectralLane`, `SpectralEmbed`), runtime |
+| `src/runtime.rs` | moved | webtrainer `pgn-models/src/runtime.rs` | 4643b1db40bf507fbac0dce65cb79969ec131c0c | 8296 | runtime code; consumer: peregrine (`runtime::semantic`, `ColdStore`) |
+| `src/train.rs` | moved | webtrainer `pgn-models/src/train.rs` | 4643b1db40bf507fbac0dce65cb79969ec131c0c | 3685 | training implementations; consumer: peregrine (`RidgeFold`, `RidgeStream`) |
+| `src/data.rs` | moved | webtrainer `pgn-models/src/data.rs` | 4643b1db40bf507fbac0dce65cb79969ec131c0c | 3062 | data paths; consumer: peregrine (`ColumnField`) |
+| `src/pipeline.rs`, `src/pipeline_numeric.rs` | moved | webtrainer `pgn-models/src/` | 4643b1db40bf507fbac0dce65cb79969ec131c0c | 822 + 769 | YAML front door over runtime/auto |
+| `src/causal.rs` | moved | webtrainer `pgn-models/src/causal.rs` | 4643b1db40bf507fbac0dce65cb79969ec131c0c | 755 | estimator pipeline over boost/foldtrain |
+| `src/text_embed.rs` | moved | webtrainer `pgn-models/src/text_embed.rs` | 4643b1db40bf507fbac0dce65cb79969ec131c0c | 180 | uses `auto` |
+| `src/plant/` (4 files) | moved | webtrainer `pgn-models/src/plant/` | 4643b1db40bf507fbac0dce65cb79969ec131c0c | 942 | uses arch/train/data/cast |
+| `src/auto/` (28 files) | moved | webfold-ai/verdict `verdict/src/auto/` (+ `tool.rs` from `arch::foldlm::tool`) | 4643b1db40bf507fbac0dce65cb79969ec131c0c | 11 913 | decision engine; consumers: verdict, the three `jev-as-judge` benches |

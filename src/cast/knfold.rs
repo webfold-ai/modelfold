@@ -334,7 +334,7 @@ impl KnFold {
 /// The frozen Kneser–Ney read.
 pub struct KnRead<'a> {
     f: &'a KnFold,
-    r: crate::arch::token_countlm::Reader,
+    r: crate::token_countlm::Reader,
 }
 
 impl KnRead<'_> {

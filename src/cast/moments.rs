@@ -21,12 +21,12 @@
 //! output), same as `FoldTrainer` is documented to expect normalized features. Not intended for
 //! raw, unnormalized magnitudes in the thousands, same caveat that already applies elsewhere.
 //!
-//! The `(n, Σx, Σx²)` part of this accumulator is [`crate::runtime::stats::Moments`] — composed, not
+//! The `(n, Σx, Σx²)` part of this accumulator is [`crate::stats::Moments`] — composed, not
 //! reimplemented, so there is exactly one `(n, sum, sum_sq)` fold/fuse in the crate instead of two
 //! that happen to agree by construction. Only the third/fourth power sums and min/max, which
 //! `Moments` has no reason to carry, live here.
 
-use crate::runtime::stats::Moments;
+use crate::stats::Moments;
 
 /// A running `(n, Σx, Σx², Σx³, Σx⁴, min, max)` accumulator — one `add()` per point, O(1) per
 /// point, O(1) space regardless of series length.

@@ -589,7 +589,7 @@ impl CastFold {
 
 /// The frozen read: one Kneser–Ney reader per slot, plus the autoregressive rollout.
 pub struct CastReader {
-    readers: Vec<crate::arch::token_countlm::Reader>,
+    readers: Vec<crate::token_countlm::Reader>,
     slots: usize,
     dims: usize,
     hist: usize,
@@ -635,7 +635,7 @@ impl CastReader {
     pub fn size_bytes(&self) -> usize {
         self.readers
             .iter()
-            .map(crate::arch::token_countlm::Reader::size_bytes)
+            .map(crate::token_countlm::Reader::size_bytes)
             .sum()
     }
 
@@ -644,7 +644,7 @@ impl CastReader {
     /// decode with external constraints) that the standard [`forecast`](Self::forecast)
     /// path does not cover.
     #[must_use]
-    pub fn slot_reader(&self, s: usize) -> &crate::arch::token_countlm::Reader {
+    pub fn slot_reader(&self, s: usize) -> &crate::token_countlm::Reader {
         &self.readers[s]
     }
 

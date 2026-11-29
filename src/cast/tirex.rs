@@ -61,7 +61,7 @@
 #![allow(clippy::needless_range_loop)]
 #![forbid(unsafe_code)]
 
-use crate::data::safetensors::Checkpoint;
+use crate::safetensors::Checkpoint;
 use rayon::prelude::*;
 
 /// Input and output patch length.
