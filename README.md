@@ -16,7 +16,8 @@ It stands on the Webfold AI substrate because the lift is fixed (no gradient-tra
 
 - **Library `modelfold`** (`modelfold/src/lib.rs:1`) — `simt`/`simt_nn`/`gpu`, `gptq`/`seal`, `foldtrain`/`ridgefold`/`foldnet`/`finetune`/`countlm`, `speclane`/`SpectralFold`, `tokenizer` (BPE), `dna::DnaFold`, `countlm`/`tokenlm`/`token_countlm`, `safetensors` (dep-free reads over the Table).
 - **Workspace member `cast-cli-macro`** (`modelfold/cast-cli-macro/`) — the CLI derive macro the example/tooling binaries ride.
-- **Examples / benchmarks** (`modelfold/examples/`, `modelfold/bench_h2h/`) — the head-to-head harness and the ~100 examples gated behind `gpu`, `mrnet`, `ont-tools`, `voice-tools`, `diagnostic-examples`.
+- **Quickstart** (`examples/quickstart.rs`) — the training fold in one screen: `cargo run --release --example quickstart`.
+- **Experiments, diagnostics, benches and demo examples** moved to [`webfold-ai/webfold-research`](https://github.com/webfold-ai/webfold-research) under `research/experiments/modelfold/` (history preserved; origin rev `4643b1db40bf507fbac0dce65cb79969ec131c0c`). They build there as their own crate against this one by git rev.
 
 ## How it ships
 
@@ -26,7 +27,7 @@ cargo add modelfold
 modelfold = { git = "https://github.com/Webfold AI/modelfold", features = ["codec"] }
 ```
 
-The `gpu` feature pulls in the sovereign Vulkan runtime; `mrnet` brings arrow/parquet for HuggingFace ingest; `diagnostic-examples` and the tooling flags are off by default and only exist so a featureless build skips them.
+The `gpu` feature pulls in the sovereign Vulkan runtime. The example-only features (`s3`, `mrnet`, `ont-tools`, `voice-tools`, `diagnostic-examples`, `vision-teachers`, `aubio`, `bench`) moved to the research crate with the examples that used them.
 
 ## Build
 
