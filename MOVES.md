@@ -280,3 +280,10 @@ Actions: **kept** (stays in modelfold); **archived-experiments** (copied with hi
 | path | action | destination | source rev | lines | reason |
 |---|---|---|---|---|---|
 | `src/bin/*.rs` (33 files) | archived | webfold-ai/webfold-research `research/archive/modelfold/src/bin/` (history kept; per-file rows in that README) | 4643b1db40bf507fbac0dce65cb79969ec131c0c | 13074 | benchmark/parity/gift-eval binaries, not kernels; nothing in `src/` imports them; no downstream crate runs them |
+
+## Phase 2b: dedupe against guardfold
+
+| path | action | destination | source rev | lines | reason |
+|---|---|---|---|---|---|
+| `src/auto/guard.rs` | deleted-as-duplicate-of-guardfold | `guardfold::guard` (webfold-ai/guardfold `src/guard.rs` @ 1c40b98, already a modelfold dependency), re-exported | 4643b1db40bf507fbac0dce65cb79969ec131c0c | 412 | diff vs guardfold@1c40b98: 0 added, 4 removed lines (an allow header) |
+| `src/auto/switchyard.rs` | deleted-as-duplicate-of-guardfold | `guardfold::switchyard`, re-exported | 4643b1db40bf507fbac0dce65cb79969ec131c0c | 850 | diff: 1 added, 5 removed (allow header, one use path) |
