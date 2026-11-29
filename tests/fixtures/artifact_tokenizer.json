@@ -1,0 +1,9 @@
+{
+  "normalizer": null,
+  "pre_tokenizer": { "type": "ByteLevel", "use_regex": true },
+  "model": {
+    "type": "BPE",
+    "vocab": { "Ã": 0, "©": 1, "Ã©": 2 },
+    "merges": ["Ã ©"]
+  }
+}
