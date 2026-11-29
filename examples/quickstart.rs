@@ -49,7 +49,10 @@ fn main() {
     whole.fold(&xa, &ya, 500);
     whole.fold(&xb, &yb, 300);
     let head = whole.solve(None);
-    let planted_f64: Vec<f64> = w.iter().map(|&v| f64::from(v)).collect();
+    // `LinearHead::weight` is row-major `[out, in]`; the planted map `w` is `[in, out]`.
+    let planted_f64: Vec<f64> = (0..out * di)
+        .map(|k| f64::from(w[(k % di) * out + k / di]))
+        .collect();
     println!("recovers the planted map: max gap {:.2e}", max_gap(&head.weight, &planted_f64));
 
     // Two shards folded separately, then merged: the same head.
