@@ -34,7 +34,7 @@ dependencies = [
 [[package]]
 name = "apeiron"
 version = "0.1.0"
-source = "git+https://github.com/webfold-ai/apeiron?rev=85b404b8dc89903c5c588a2cd1d10bfa5b9e64bc#85b404b8dc89903c5c588a2cd1d10bfa5b9e64bc"
+source = "git+https://github.com/webfold-ai/apeiron?rev=e8dab3e1db6aa171c1981f75c59e46cfbc0e513a#e8dab3e1db6aa171c1981f75c59e46cfbc0e513a"
 dependencies = [
  "libc",
 ]
@@ -416,7 +416,7 @@ dependencies = [
 [[package]]
 name = "guardfold"
 version = "0.1.0"
-source = "git+https://github.com/webfold-ai/guardfold?rev=1c40b98fd1cceae7b94696feb56eda70c29ee365#1c40b98fd1cceae7b94696feb56eda70c29ee365"
+source = "git+https://github.com/webfold-ai/guardfold?rev=22a206048dc7b76c0bec5b3bce9ebb343a61d624#22a206048dc7b76c0bec5b3bce9ebb343a61d624"
 
 [[package]]
 name = "half"
@@ -543,6 +543,7 @@ dependencies = [
  "rayon",
  "serde",
  "serde_json",
+ "tokenizer",
  "transcode",
  "transport",
  "wirefold",
@@ -702,14 +703,6 @@ checksum = "22e18b0f0062d30d4230b2e85ff77fdfe4326feb054b9783a3460d8435c8ab91"
 dependencies = [
  "crossbeam-deque",
  "crossbeam-utils",
-]
-
-[[package]]
-name = "relayfold"
-version = "0.1.0"
-source = "git+https://github.com/Ptyktos/relayfold?rev=ef73381b1133348a786c4713e68de075d526c769#ef73381b1133348a786c4713e68de075d526c769"
-dependencies = [
- "wirefold",
 ]
 
 [[package]]
@@ -897,6 +890,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "tokenizer"
+version = "0.1.0"
+source = "git+https://github.com/webfold-ai/tokenizer?rev=c6d2472f33023f77665a4128cb24b5ef29280e53#c6d2472f33023f77665a4128cb24b5ef29280e53"
+dependencies = [
+ "apeiron",
+]
+
+[[package]]
 name = "transcode"
 version = "0.2.0"
 source = "git+https://github.com/webfold-ai/transcode?rev=f855e4217105863354f58c1d1c840685fff6e44b#f855e4217105863354f58c1d1c840685fff6e44b"
@@ -904,12 +905,11 @@ source = "git+https://github.com/webfold-ai/transcode?rev=f855e4217105863354f58c
 [[package]]
 name = "transport"
 version = "0.4.0"
-source = "git+https://github.com/Ptyktos/transport?rev=841ef57b78a08a7cf105a3ad58f4a8f07970770b#841ef57b78a08a7cf105a3ad58f4a8f07970770b"
+source = "git+https://github.com/webfold-ai/transport?rev=6ed3e56d48a61086e641f8ca9b6eafb766048658#6ed3e56d48a61086e641f8ca9b6eafb766048658"
 dependencies = [
  "apeiron",
  "aws-lc-rs",
  "bytes",
- "relayfold",
  "rustls-native-certs",
  "rustls-pki-types",
 ]
@@ -1088,7 +1088,7 @@ dependencies = [
 [[package]]
 name = "wirefold"
 version = "0.1.0"
-source = "git+https://github.com/webfold-ai/wirefold?rev=28d875794d4541eb952d23984be411348dc3f1c0#28d875794d4541eb952d23984be411348dc3f1c0"
+source = "git+https://github.com/webfold-ai/wirefold?rev=fdbad94b2ae9fbd9a03e5ade29fbc83529f7609f#fdbad94b2ae9fbd9a03e5ade29fbc83529f7609f"
 dependencies = [
  "apeiron",
  "wirefold_derive",
@@ -1097,7 +1097,7 @@ dependencies = [
 [[package]]
 name = "wirefold_derive"
 version = "0.1.0"
-source = "git+https://github.com/webfold-ai/wirefold?rev=28d875794d4541eb952d23984be411348dc3f1c0#28d875794d4541eb952d23984be411348dc3f1c0"
+source = "git+https://github.com/webfold-ai/wirefold?rev=fdbad94b2ae9fbd9a03e5ade29fbc83529f7609f#fdbad94b2ae9fbd9a03e5ade29fbc83529f7609f"
 
 [[package]]
 name = "wit-bindgen"
