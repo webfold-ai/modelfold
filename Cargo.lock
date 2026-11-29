@@ -892,7 +892,7 @@ dependencies = [
 [[package]]
 name = "tokenizer"
 version = "0.1.0"
-source = "git+https://github.com/webfold-ai/tokenizer?rev=9ad0326f21b21e4db73368f32886a6b2e6b5763e#9ad0326f21b21e4db73368f32886a6b2e6b5763e"
+source = "git+https://github.com/webfold-ai/tokenizer?rev=e54d20eb33c23655da166ff2cc28331ed60ba43b#e54d20eb33c23655da166ff2cc28331ed60ba43b"
 dependencies = [
  "apeiron",
  "wirefold",
@@ -900,8 +900,8 @@ dependencies = [
 
 [[package]]
 name = "transcode"
-version = "0.2.0"
-source = "git+https://github.com/webfold-ai/transcode?rev=f855e4217105863354f58c1d1c840685fff6e44b#f855e4217105863354f58c1d1c840685fff6e44b"
+version = "0.1.0"
+source = "git+https://github.com/webfold-ai/transcode?rev=86f18808c43789c8c43f87f7f01f040318146e06#86f18808c43789c8c43f87f7f01f040318146e06"
 
 [[package]]
 name = "transport"
