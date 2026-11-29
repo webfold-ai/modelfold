@@ -38,7 +38,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: dtolnay/rust-toolchain@89b12181fb390509a0842a86cc55eeb8eb928c1d # stable
-      - uses: taiki-e/install-cargo-audit-action@v2
+      - uses: taiki-e/install-cargo-audit-action@2a0bd1db7151464fb91064fd467b7504ffde6a8e # v2
       - name: Run cargo audit (BLOCKING on vulnerabilities)
         run: cargo audit --deny warnings
 
