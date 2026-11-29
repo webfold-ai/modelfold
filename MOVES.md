@@ -294,7 +294,7 @@ Lifted inside modelfold first (#43): `src/token_countlm.rs` (from `arch.rs`, 369
 
 | path | action | destination | source rev | lines | reason |
 |---|---|---|---|---|---|
-| `src/arch.rs` (+ `src/arch/lfm3.rs`) | moved | webfold-ai/webtrainer `serving/peregrine/crates/pgn-models/src/arch.rs` (+ `arch/lfm3.rs` not carried: see note) | 4643b1db40bf507fbac0dce65cb79969ec131c0c | 16709 + 1951 | model architectures, not kernels; consumers: peregrine (`SpectralLane`, `SpectralEmbed`), runtime |
+| `src/arch.rs` (+ `src/arch/lfm3.rs`) | moved | webfold-ai/webtrainer `serving/peregrine/crates/pgn-models/src/arch.rs` (+ `arch/lfm3.rs`, same directory) | 4643b1db40bf507fbac0dce65cb79969ec131c0c | 16709 + 1951 | model architectures, not kernels; consumers: peregrine (`SpectralLane`, `SpectralEmbed`), runtime |
 | `src/runtime.rs` | moved | webtrainer `pgn-models/src/runtime.rs` | 4643b1db40bf507fbac0dce65cb79969ec131c0c | 8296 | runtime code; consumer: peregrine (`runtime::semantic`, `ColdStore`) |
 | `src/train.rs` | moved | webtrainer `pgn-models/src/train.rs` | 4643b1db40bf507fbac0dce65cb79969ec131c0c | 3685 | training implementations; consumer: peregrine (`RidgeFold`, `RidgeStream`) |
 | `src/data.rs` | moved | webtrainer `pgn-models/src/data.rs` | 4643b1db40bf507fbac0dce65cb79969ec131c0c | 3062 | data paths; consumer: peregrine (`ColumnField`) |
