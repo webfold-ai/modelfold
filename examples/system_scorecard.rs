@@ -14,7 +14,7 @@
 //! 1. **Routing** — replayed over `~/.claude/**/*.jsonl` via `auto::agent`, so every call is one
 //!    that actually happened.
 //! 2. **Endpoint** — `examples/endpoint_probe.json`, produced by 25 real requests to the live
-//!    LFM2.5-8B-A1B on 10.0.63.10. TTFT is the server's own `timings.prompt_ms`; the reasoning
+//!    LFM2.5-8B-A1B on a development machine. TTFT is the server's own `timings.prompt_ms`; the reasoning
 //!    split comes from `reasoning_content` vs `content`, which a hosted API does not expose.
 //!
 //! The probe is checked in so the scorecard is reproducible without the endpoint being up, and

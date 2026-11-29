@@ -1,7 +1,7 @@
 //! `cast::bench` — the **architecture runner** for the 27-architecture fold sweep.
 //!
 //! The 27 `fold_<arch>.py` + 27 `torch_<arch>.py` + 27 `run.sh` files in
-//! `ptyktos/drafts/fold-architectures/bench/` share the same loop-over-runs / `Err2` accumulator /
+//! an internal research draft (not published) share the same loop-over-runs / `Err2` accumulator /
 //! print-result shape. This module exposes that harness natively in Rust: an [`Arch`] enum plus
 //! [`run_arch`] that returns an [`ArchBench`].
 //!

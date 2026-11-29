@@ -20,7 +20,7 @@
 //! this session, quoted in the arc discussion, not a local clone) — not derived from a fold-
 //! workspace theorem. There is no Sanguine/song proof of doubly-robust variance anywhere in this
 //! corpus; the influence-function standard error below is **Implemented**, not **Formal**, per
-//! `ptyktos/drafts/PAPER_STYLE.md`'s claim-discipline table.
+//! an internal research draft (not published)'s claim-discipline table.
 //!
 //! GATE: `cargo test -p modelfold causal::tests` — a synthetic DGP with a known planted ATE/ATT,
 //! checked for 95% CI coverage.
