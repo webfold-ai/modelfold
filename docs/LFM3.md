@@ -1,3 +1,5 @@
+> **Preview build. Unreviewed numbers.** Measurements in this document are not peer reviewed and are not backed by a claim row with a receipt, a control and a same-data baseline unless a link here says so. Comparisons with third-party models or published leaderboards are unverified. Research code, no stability, compatibility or support guarantee.
+
 # LFM3-1.7B in modelfold: a reference model for CountLM, foldlm and the fold programme
 
 `LiquidAI/LFM3-1.7B` is ported to modelfold as `modelfold::arch::lfm3::core::Lfm3` (`src/arch/lfm3.rs`, organised like

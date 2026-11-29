@@ -299,7 +299,7 @@ pub mod finetune {
 pub mod foldjepa {
     //! `foldjepa` — JEPA (LeCun et al., 2022) as one fold. No SGD anywhere.
     //!
-    //! `ptyktos/drafts/jepa-v2-fold/paper.md` maps JEPA onto the three-faces architecture (`B/U` the   CITATION-EXEMPT: `ptyktos` drafts, a tree outside `fold`
+    //! an internal research draft (not published) maps JEPA onto the three-faces architecture (`B/U` the   CITATION-EXEMPT: internal drafts, a tree outside `fold`
     //! encoder-accumulate, `B` the predictor-solve, `NB` the mask) and measures the substitution on a
     //! synthetic byte-context task: a closed-form ridge predictor reaches the SAME heldout accuracy as
     //! an SGD-trained one (0.4141 top-1, identical to 4 decimal places) in **96× less wall-clock** than

@@ -1,3 +1,5 @@
+> **Preview build. Unreviewed numbers.** Measurements in this document are not peer reviewed and are not backed by a claim row with a receipt, a control and a same-data baseline unless a link here says so. Comparisons with third-party models or published leaderboards are unverified. Research code, no stability, compatibility or support guarantee.
+
 # DCT-lift deblur + SR — measured results
 
 Bench: `modelfold/examples/image_deblur_sr.rs` → `bench_results/deblur_sr.json` (JSON-backed, 105 s wall-clock CPU).

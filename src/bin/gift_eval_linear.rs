@@ -3,7 +3,7 @@
 //!
 //! # Why this binary exists
 //!
-//! `ptyktos/drafts/ltsf-vs-countfold`'s own measured comparison (`README.md` §6.1) found the
+//! an internal research draft (not published)'s own measured comparison (`README.md` §6.1) found the
 //! linear head beating the count/direct head on ETT, Weather, Electricity, Traffic and Solar —
 //! everywhere except Exchange and narrow-panel PEMS, where the count/direct head's discrete
 //! conditioning wins instead. `gift_eval_direct.rs` tests `DirectFold` alone; this binary tests

@@ -1,3 +1,5 @@
+> **Preview build. Unreviewed numbers.** Measurements in this document are not peer reviewed and are not backed by a claim row with a receipt, a control and a same-data baseline unless a link here says so. Comparisons with third-party models or published leaderboards are unverified. Research code, no stability, compatibility or support guarantee.
+
 # Scaling limits of the byte-level count model path
 
 Scope: `TokenCountLM` (vocab 256, `src/arch.rs` `token_countlm`) and the byte `CountLM` (`src/countlm.rs`).

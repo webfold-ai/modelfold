@@ -1,4 +1,4 @@
-# cargo-audit configuration for ptyktos-coding-agent.
+# cargo-audit configuration for modelfold.
 #
 # Path matters: cargo-audit reads `.cargo/audit.toml`, not a root-level
 # `audit.toml`. A file at the repo root is silently ignored.

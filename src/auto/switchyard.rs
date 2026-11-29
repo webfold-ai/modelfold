@@ -83,7 +83,7 @@ impl Tier {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Endpoint {
     pub name: String,
-    /// Base URL, e.g. `http://10.0.63.10:8081/v1`.
+    /// Base URL, e.g. `http://127.0.0.1:8081/v1`.
     pub url: String,
     pub tier: Tier,
     /// The window the server was **started** with — not the model's theoretical maximum.

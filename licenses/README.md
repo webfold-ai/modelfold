@@ -18,7 +18,7 @@ code it was checked against.
 **TimesFM-3** (`google/timesfm-3.0-pytorch`) is under the *TimesFM Non-Commercial License v1.0*, which forbids
 distributing the model or any "Derivative" (defined to include any work based on its logic or parameters) and
 forbids commercial or production use. A port of its forward pass is treated as a Derivative, so it is not in this
-repository. Its measured results are recorded in `Ptyktos/research` (`drafts/tabular-vs-foundation-models`)
+repository. Its measured results are kept in an internal research repository
 for the record only.
 
 This directory is a statement of what the licence texts say, not legal advice.

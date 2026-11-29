@@ -2,7 +2,7 @@
 //! persistence/seasonal/climatology baselines, the forecast→denorm loop, CLI flag parsing,
 //! the ASCII bench table, and the instant-measure pattern.
 //!
-//! Extracted per the DRY analysis (see `ptyktos/drafts/manufacturing-foundation-model/bench/INDEX.md`):
+//! Extracted per the DRY analysis (see an internal research draft (not published)):
 //! patterns 2, 5, 6, 7, 8, 9. Pure functions over `&[f64]` — no model types except where the
 //! helper is itself model-dependent (`forecast_denorm`).
 

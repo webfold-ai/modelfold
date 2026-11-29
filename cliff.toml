@@ -1,17 +1,15 @@
 # configuration for https://github.com/orhun/git-cliff
 
 [remote.github]
-owner = "Ptyktos"
-repo = "ptyktos-coding-agent"
+owner = "webfold-ai"
+repo = "modelfold"
 
 [changelog]
 header = """
-# Ptyktos-coding-agent
+# modelfold
 
-Ptyktos-native fork of pi-coding-agent / oh-my-pi (omp.sh) — Rust core +
-TS extensions on apeiron / wirefold / memoryfold / kleis / iotadb /
-modelfold / verdict / guardfold / telos / sangsec substrate. Replaces
-SQLite memory, git-checkpoint, tool-gate, event-bus, ontology projection.
+Learned-model primitives for the fold substrate: closed-form training, quantisation and inference kernels.
+Preview build: research code, not published to crates.io, no stability, compatibility or support guarantee.
 """
 body = """
 {% if version %}\
@@ -50,4 +48,3 @@ footer = ""
 conventional_commits = true
 filter_unconventional = false
 split_commits = false
-EOF

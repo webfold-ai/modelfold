@@ -1,3 +1,5 @@
+> **Preview build. Unreviewed numbers.** Measurements in this document are not peer reviewed and are not backed by a claim row with a receipt, a control and a same-data baseline unless a link here says so. Comparisons with third-party models or published leaderboards are unverified. Research code, no stability, compatibility or support guarantee.
+
 # Optimizer study: repaired FoldOptimizer, Dion-style low-rank orthonormalization, and a ridge-head hybrid
 
 Small CPU experiments, one example file: `examples/optim_study.rs`. Everything below is a measurement at tiny scale

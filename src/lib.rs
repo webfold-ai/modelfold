@@ -108,7 +108,7 @@ pub use crate::arch::foldnet::{FoldNet, RandomLayer};
 /// JEPA (LeCun 2022) as one fold: fixed random context/target encoders (`crate::arch::foldnet::RandomLayer` +
 /// a Gaussian embedding table), a closed-form ridge predictor (`foldtrain::FoldTrainer`) between
 /// them. Countlm-shaped (`fold`/`unfold`/`merge`/`reader`); no SGD anywhere. See
-/// `ptyktos/drafts/jepa-v2-fold/paper.md` for the measured 96x/1208x speedup over an SGD/transformer   CITATION-EXEMPT: `ptyktos` drafts, a tree outside `fold`
+/// an internal research draft (not published) for an internal, unreceipted speed comparison (not a published claim) against an SGD/transformer   CITATION-EXEMPT: internal drafts, a tree outside `fold`
 /// predictor at identical accuracy — the fixed encoder is the ceiling, not the predictor.
 pub use crate::train::foldjepa::{FoldJepa, FoldJepaReader};
 
