@@ -51,21 +51,17 @@ pub use spectral::{Coupling, SpectralEncoder};
 /// an arbitrary-dimensional feature.
 pub use crate::quant::veccode::VecCodebook;
 
-/// The peregrine↔lorelake checkpoint adapter — the byte-level bridge between peregrine-unsloth's
-/// lossless `{manifest.tsv, data.bin, meta.tsv}` face and a Lorelake-shaped CAS substrate (consumed
-/// through the [`crate::checkpoint::LorelakeApi`] trait).
-pub mod checkpoint;
 pub mod gramvt;
+/// The persisted-format code — the truncation/corruption defence (`integrity`), the dependency-free
+/// safetensors reader (`safetensors`) and the peregrine↔lorelake checkpoint adapter (`checkpoint`) —
+/// lives in `seed-format`; the module paths are re-exported unchanged.
+pub use seed_format::{checkpoint, integrity, safetensors};
 /// The GPU runtime (device / buffer / pipeline / dispatch) that dispatches the `simt`/`simt_nn`
 /// kernel builders — re-exported from apeiron.
 #[cfg(feature = "gpu")]
 pub mod gpu;
-/// The shared defence of the persisted formats against truncated and corrupted input: the trailing
-/// checksum the new format versions end in, and a bounds-checked reader for untrusted bytes.
-pub mod integrity;
 // Kernel-side modules lifted out of the merged `arch.rs` / `train.rs` / `data.rs` / `runtime.rs`
 // before those files moved to webtrainer's `pgn-models`.
 pub mod evolve;
-pub mod safetensors;
 pub mod stats;
 pub mod token_countlm;

@@ -303,3 +303,13 @@ Lifted inside modelfold first (#43): `src/token_countlm.rs` (from `arch.rs`, 369
 | `src/text_embed.rs` | moved | webtrainer `pgn-models/src/text_embed.rs` | 4643b1db40bf507fbac0dce65cb79969ec131c0c | 180 | uses `auto` |
 | `src/plant/` (4 files) | moved | webtrainer `pgn-models/src/plant/` | 4643b1db40bf507fbac0dce65cb79969ec131c0c | 942 | uses arch/train/data/cast |
 | `src/auto/` (28 files) | moved | webfold-ai/verdict `verdict/src/auto/` (+ `tool.rs` from `arch::foldlm::tool`) | 4643b1db40bf507fbac0dce65cb79969ec131c0c | 11 913 | decision engine; consumers: verdict, the three `jev-as-judge` benches |
+
+## Phase 4b: format code to seed-format
+
+| path | action | destination | source rev | lines | reason |
+|---|---|---|---|---|---|
+| `src/integrity.rs` | moved | webfold-ai/seed-format `src/integrity.rs` (re-exported as `modelfold::integrity`) | 4643b1db40bf507fbac0dce65cb79969ec131c0c | 183 | persisted-format truncation/corruption defence; used by countlm, token_countlm, checkpoint |
+| `src/safetensors.rs` (lifted from `data.rs` in #43) | moved | webfold-ai/seed-format `src/safetensors.rs` (re-exported) | 4643b1db40bf507fbac0dce65cb79969ec131c0c | 496 | checkpoint file reader; used by cast/{toto,timesfm,chronos2,tirex} |
+| `src/checkpoint.rs` | moved | webfold-ai/seed-format `src/checkpoint.rs` (re-exported) | 4643b1db40bf507fbac0dce65cb79969ec131c0c | 1176 | peregrine<->lorelake checkpoint adapter, pure format code |
+
+Left in modelfold: the `Seal` pack/unpack faces (`quant.rs`), `CountLM` save/load (`countlm.rs`) and gptq chart serialization. They are entangled with the model types they serialise, so moving them would be a logic split rather than a file move; follow-up if wanted.
