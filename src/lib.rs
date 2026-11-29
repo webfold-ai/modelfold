@@ -177,6 +177,7 @@ pub mod integrity;
 // leave modelfold without taking the count-table reader, the evolve gate or the checkpoint reader.
 pub mod evolve;
 pub mod safetensors;
+pub mod stats;
 pub mod token_countlm;
 pub use crate::data::column::{Column, ColumnField};
 
