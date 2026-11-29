@@ -1,4 +1,4 @@
-//! `toolcorpus_fold` — fold real HF tool-calling corpora (sangdb column format, from
+//! `toolcorpus_fold` — fold real HF tool-calling corpora (iotadb column format, from
 //! `bedrock`'s `parquet-ingest`) into a `TokenCountLM`, tokenized by a real checkpoint's own
 //! tokenizer. One pass per row, no gradient — the same "forward-only finetuning" the doctrine
 //! prescribes (`finetune.rs`), just at real corpus scale instead of a handful of hand-picked
@@ -8,7 +8,7 @@
 //! transcripts, tool schemas, JSON-flattened conversations), so each row's training text is just
 //! its string columns concatenated in schema order.
 //!
-//! **Tokenize the dictionary, not the rows.** sangdb already dictionary-encodes every `str`
+//! **Tokenize the dictionary, not the rows.** iotadb already dictionary-encodes every `str`
 //! column — measured directly on the real corpus: glaive's `system` column has 36,536 distinct
 //! values across 112,960 rows (68% share one with another row), `chat` 89,170/112,960. Tokenizing
 //! per *row* (the first version of this tool) re-ran full BPE merge on identical text tens of
@@ -19,7 +19,7 @@
 //!
 //! ```text
 //! cargo run -p modelfold --release --example toolcorpus_fold -- \
-//!   <sangdb-root> <tokenizer-dir> <order> <table> [<table> ...]
+//!   <iotadb-root> <tokenizer-dir> <order> <table> [<table> ...]
 //! ```
 
 use modelfold::tokenizer::Tokenizer;
@@ -134,11 +134,11 @@ fn main() {
     let args: Vec<String> = std::env::args().collect();
     if args.len() < 5 {
         eprintln!(
-            "usage: toolcorpus_fold <sangdb-root> <tokenizer-dir> <order> <table> [<table> ...]"
+            "usage: toolcorpus_fold <iotadb-root> <tokenizer-dir> <order> <table> [<table> ...]"
         );
         std::process::exit(2);
     }
-    let sangdb_root = Path::new(&args[1]);
+    let iotadb_root = Path::new(&args[1]);
     let tok_dir = &args[2];
     let order: usize = args[3].parse().expect("order must be a number");
     let tables = &args[4..];
@@ -153,7 +153,7 @@ fn main() {
     let t_tok = Instant::now();
     let mut all_ids: Vec<Vec<u32>> = Vec::new();
     for table in tables {
-        let dir = sangdb_root.join(table);
+        let dir = iotadb_root.join(table);
         let rows = table_row_ids(&dir, &tok);
         eprintln!("{table}: {} rows tokenized (dictionary-cached)", rows.len());
         all_ids.extend(rows.into_iter().filter(|ids| ids.len() >= 2));

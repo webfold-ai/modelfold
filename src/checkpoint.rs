@@ -1,7 +1,7 @@
 //! `modelfold::checkpoint` — the peregrine↔lorelake adapter. Bridges peregrine-unsloth's
 //! `tracker.rs`-style lossless checkpoint face (`{manifest.tsv, data.bin, meta.tsv}` packed into
 //! one `Vec<u8>`) to a Lorelake-shaped CAS substrate (the versioned content-addressed blob store
-//! already exposed by `bedrock::sangdb::Lorelake`, but consumed here through the
+//! already exposed by `bedrock::iotadb::Lorelake`, but consumed here through the
 //! `LorelakeApi` trait so modelfold stays free of a `bedrock` dep — the cycle bedrock→modelfold
 //! would form otherwise).
 //!
@@ -49,9 +49,9 @@ use std::fs;
 use std::io;
 use std::path::Path;
 
-// ── Trait: the CAS surface the adapter uses (the narrow contract over `bedrock::sangdb::Lorelake`) ─
+// ── Trait: the CAS surface the adapter uses (the narrow contract over `bedrock::iotadb::Lorelake`) ─
 
-/// The narrow Lorelake contract this adapter requires. `bedrock::sangdb::Lorelake` satisfies
+/// The narrow Lorelake contract this adapter requires. `bedrock::iotadb::Lorelake` satisfies
 /// every method via its existing `commit`/`commit_with`/`checkout`/`log`/etc. surface — a
 /// downstream bridge `impl` wires the two sides. Tests use [`TestLake`](self::tests::TestLake),
 /// a apeiron-only mock.
@@ -717,11 +717,11 @@ mod tests {
 
     /// A minimal `LorelakeApi` over apeiron `Table`s — content-defined chunking + version
     /// chain + refs + notes, no bedrock dep. This is the test substrate; production code uses
-    /// `bedrock::sangdb::Lorelake` (same contract, real persistence).
+    /// `bedrock::iotadb::Lorelake` (same contract, real persistence).
     ///
     /// NOT a re-implementation of lorelake — just a apeiron-faithful *minimum* the adapter
     /// exercises. The algorithm of the bedrock CAS (gear-hash chunking, ancestry BFS, etc.)
-    /// lives in `bedrock::sangdb` and is unchanged by this module.
+    /// lives in `bedrock::iotadb` and is unchanged by this module.
     pub struct TestLake {
         chunks: Table<String, Vec<u8>>,
         manifests: Table<String, Vec<String>>, // hash -> chunk hashes (in order)
