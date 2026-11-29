@@ -5,6 +5,11 @@ fn rgba_decode_preserves_dimensions_channel_order_and_alpha() {
     let image = transcode::png::decode(include_bytes!("fixtures/rgba8.png")).unwrap();
     assert_eq!((image.width, image.height), (2, 1));
     assert_eq!(image.pixels, [255, 0, 0, 255, 0, 128, 255, 64]);
+
+    // OCR consumers dispatch through preview rather than calling the PNG reader directly.
+    let preview = transcode::preview::decode_image(include_bytes!("fixtures/rgba8.png")).unwrap();
+    assert_eq!((preview.width, preview.height), (image.width, image.height));
+    assert_eq!(preview.pixels, image.pixels);
 }
 
 #[test]
