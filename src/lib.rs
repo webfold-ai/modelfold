@@ -172,6 +172,12 @@ pub mod gpu;
 /// The shared defence of the persisted formats against truncated and corrupted input: the trailing
 /// checksum the new format versions end in, and a bounds-checked reader for untrusted bytes.
 pub mod integrity;
+// Kernel-side modules lifted out of the merged `arch.rs` / `train.rs` / `data.rs` (the old paths
+// `arch::token_countlm`, `train::evolve`, `data::safetensors` re-export them), so those files can
+// leave modelfold without taking the count-table reader, the evolve gate or the checkpoint reader.
+pub mod evolve;
+pub mod safetensors;
+pub mod token_countlm;
 pub use crate::data::column::{Column, ColumnField};
 
 
