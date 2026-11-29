@@ -31,4 +31,4 @@ default = ["codec"]
 codec = []
 # The sovereign GPU runtime (src/gpu): dlopen Vulkan device + dispatch. The kernel-gen (simt/simt_nn)
 # stays always-on; this gates the runtime that dispatches it.
-gpu = []
+gpu = ["apeiron/gpu"]
