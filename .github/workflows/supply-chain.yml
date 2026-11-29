@@ -28,7 +28,7 @@ permissions:
 
 jobs:
   # Three coordinated gates — all must pass for the workflow to succeed.
-  # caretakers (Ptyktos/caretaker) consumes these three signals and the
+  # caretakers (an external consumer) consumes these three signals and the
   # upstream evidence JSON for the supply-chain-control decision; a red
   # signal on any of them blocks release-pr from merging.
 
@@ -60,16 +60,16 @@ jobs:
       - name: Install cyclonedx-bom
         run: cargo install --locked cargo-cyclonedx
       - name: Generate CycloneDX SBOM
-        run: cargo cyclonedx --format json --output-filename ptyktos-coding-agent.sbom.json
+        run: cargo cyclonedx --format json --output-filename modelfold.sbom.json
       - name: Upload SBOM artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ptyktos-coding-agent-sbom
-          path: ptyktos-coding-agent.sbom.json
+          name: modelfold-sbom
+          path: modelfold.sbom.json
           retention-days: 90
 
   # caretakers-specific bridge — the cross-repo compliance signal that
-  # Ptyktos/caretaker consumes. caretakers records the SBOM + the audit
+  # an external consumer reads. caretakers records the SBOM + the audit
   # + the deny result into the supply-chain evidence stream; the release
   # gate reads them at merge-time.
   evidence:
@@ -85,12 +85,12 @@ jobs:
           mkdir -p evidence
           {
             echo "{"
-            echo "  \"event\": \"ptyktos.supply_chain.audit\","
+            echo "  \"event\": \"webfold.supply_chain.audit\","
             echo "  \"ts\": \"$(date -u +%Y-%m-%dT%H:%M:%SZ)\","
-            echo "  \"repo\": \"Ptyktos/ptyktos-coding-agent\","
+            echo "  \"repo\": \"webfold-ai/modelfold\","
             echo "  \"audit\": \"${{ needs.audit.result }}\","
             echo "  \"deny\": \"${{ needs.deny.result }}\","
-            echo "  \"sbom_path\": \"ptyktos-coding-agent.sbom.json\""
+            echo "  \"sbom_path\": \"modelfold.sbom.json\""
             echo "}"
           } > evidence/supply-chain.json
       - uses: actions/upload-artifact@v4

@@ -1,3 +1,5 @@
+> **Preview build. Unreviewed numbers.** Measurements in this document are not peer reviewed and are not backed by a claim row with a receipt, a control and a same-data baseline unless a link here says so. Comparisons with third-party models or published leaderboards are unverified. Research code, no stability, compatibility or support guarantee.
+
 # Where the serial part of the streaming count-model fold is
 
 The question: `fold_scale --bytes 16000000 --order 6 --path stream` on 1, 2, 3, 4 pinned cores was measured (webtrainer
