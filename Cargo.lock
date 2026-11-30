@@ -34,6 +34,14 @@ dependencies = [
 [[package]]
 name = "apeiron"
 version = "0.1.0"
+source = "git+https://github.com/webfold-ai/apeiron?rev=b101b156b0924af19a8fd40dfcd5ab1ab7343ca6#b101b156b0924af19a8fd40dfcd5ab1ab7343ca6"
+dependencies = [
+ "libc",
+]
+
+[[package]]
+name = "apeiron"
+version = "0.1.0"
 source = "git+https://github.com/webfold-ai/apeiron?rev=e8dab3e1db6aa171c1981f75c59e46cfbc0e513a#e8dab3e1db6aa171c1981f75c59e46cfbc0e513a"
 dependencies = [
  "libc",
@@ -157,6 +165,15 @@ name = "bitflags"
 version = "2.13.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3ded4057c258ba199e2d26386d3af3780957ecaee6c4ef4041c6b4b8b97c0b06"
+
+[[package]]
+name = "boost"
+version = "0.1.0"
+source = "git+https://github.com/webfold-ai/boost?rev=90fcae36a0ec146234d875e07b0b16f72676ac73#90fcae36a0ec146234d875e07b0b16f72676ac73"
+dependencies = [
+ "apeiron 0.1.0 (git+https://github.com/webfold-ai/apeiron?rev=b101b156b0924af19a8fd40dfcd5ab1ab7343ca6)",
+ "rayon",
+]
 
 [[package]]
 name = "bumpalo"
@@ -532,9 +549,10 @@ checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
 name = "modelfold"
 version = "0.1.0"
 dependencies = [
- "apeiron",
+ "apeiron 0.1.0 (git+https://github.com/webfold-ai/apeiron?rev=b101b156b0924af19a8fd40dfcd5ab1ab7343ca6)",
  "arrow-array",
  "arrow-schema",
+ "boost",
  "cast-cli-macro",
  "fontdue",
  "guardfold",
@@ -894,7 +912,7 @@ name = "tokenizer"
 version = "0.1.0"
 source = "git+https://github.com/webfold-ai/tokenizer?rev=e54d20eb33c23655da166ff2cc28331ed60ba43b#e54d20eb33c23655da166ff2cc28331ed60ba43b"
 dependencies = [
- "apeiron",
+ "apeiron 0.1.0 (git+https://github.com/webfold-ai/apeiron?rev=e8dab3e1db6aa171c1981f75c59e46cfbc0e513a)",
  "wirefold",
 ]
 
@@ -908,7 +926,7 @@ name = "transport"
 version = "0.4.0"
 source = "git+https://github.com/webfold-ai/transport?rev=6ed3e56d48a61086e641f8ca9b6eafb766048658#6ed3e56d48a61086e641f8ca9b6eafb766048658"
 dependencies = [
- "apeiron",
+ "apeiron 0.1.0 (git+https://github.com/webfold-ai/apeiron?rev=e8dab3e1db6aa171c1981f75c59e46cfbc0e513a)",
  "aws-lc-rs",
  "bytes",
  "rustls-native-certs",
@@ -1091,7 +1109,7 @@ name = "wirefold"
 version = "0.1.0"
 source = "git+https://github.com/webfold-ai/wirefold?rev=fdbad94b2ae9fbd9a03e5ade29fbc83529f7609f#fdbad94b2ae9fbd9a03e5ade29fbc83529f7609f"
 dependencies = [
- "apeiron",
+ "apeiron 0.1.0 (git+https://github.com/webfold-ai/apeiron?rev=e8dab3e1db6aa171c1981f75c59e46cfbc0e513a)",
  "wirefold_derive",
 ]
 
