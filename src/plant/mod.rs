@@ -15,11 +15,7 @@
 //!   count-fold head). New here: [`sensor::PlantMixture`], the per-plant analog of
 //!   [`crate::data::corpus::Mixture`] retargeted from [`crate::countlm::CountLM`] to
 //!   [`crate::cast::model::CastFold`] — one seed per plant, merged and removed exactly, no raw
-//!   sensor row ever crossing a plant boundary. A raw high-frequency tick stream (rather than an
-//!   already-sampled series) aggregates into OHLCV-shaped bars with
-//!   [`crate::arch::nautilus::TimeBarAggregator`] directly — nothing manufacturing-specific needed
-//!   there, since the OHLC invariant (`low ≤ {open,close} ≤ high`) holds for any bounded sensor
-//!   reading exactly as it does for a price.
+//!   sensor row ever crossing a plant boundary.
 //!
 //! * manufacturing **text** — technical specs, work orders, maintenance logs, PLC/ladder-logic
 //!   source. This needs **no new code**: [`crate::data::corpus::Mixture`] already folds named byte-
