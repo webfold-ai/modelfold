@@ -117,7 +117,7 @@ pub struct Forecast {
 /// ```
 ///
 /// This is accumulate-then-divide — `x = B/U` at `d = e = 1`, the same closed form
-/// [`boostfold::LeafStat::value`] uses for a leaf. No optimizer, no held-out split, no tuned
+/// [`boost::LeafStat::value`] uses for a leaf. No optimizer, no held-out split, no tuned
 /// hyper-parameter; one number per (horizon, variable), fit from rollouts the model produces
 /// itself.
 ///

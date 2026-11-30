@@ -196,7 +196,7 @@ fn main() {
             // THE INVERSION — the prior is primary; the target's own train folds a CORRECTION
             // against the prior's forecasts: `(Σ residual, n)` keyed `(phase(τ), h)`, read with
             // the same `n/(n+α)` shrinkage toward zero everything else here uses. This is
-            // boostfold's leaf formula (`-Σgrad/(Σhess+λ)` at squared loss = the shrunk mean
+            // boost's leaf formula (`-Σgrad/(Σhess+λ)` at squared loss = the shrunk mean
             // residual) — one gradient-boosting round with the corpus prior as the base model.
             // v1's gate (below) keeps the target primary and only lets the prior displace
             // ignorance; this arm is the foundation-model shape: prior everywhere, per-series
@@ -252,7 +252,7 @@ fn main() {
                 t.fold(&hidden, &ys, rows);
                 (layer, t.solve(Some(10.0)))
             });
-            // Arm: GBM corrector (boostfold — the real gradient-boosted trees, not one leaf).
+            // Arm: GBM corrector (boost — the real gradient-boosted trees, not one leaf).
             let gbm_pair = (rows > 64).then(|| {
                 let cols_f64: Vec<Vec<f64>> = (0..FEAT)
                     .map(|f| (0..rows).map(|r| f64::from(feats[r * FEAT + f])).collect())

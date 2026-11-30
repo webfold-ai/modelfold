@@ -3,7 +3,7 @@
 //! This is the closed-form replacement for Kronos's BSQ tokenizer: no encoder, no reconstruction
 //! loss, no entropy regularizer, no backward pass. A codebook is fit by
 //! *quantile-init → SELECT nearest → ACCUMULATE per cluster → centroid = cluster sum / count*, to a
-//! fixed point (`boostfold::quant::fit`, Song `lloydFit`); stage 2 fits what stage 1 missed.
+//! fixed point (`boost::quant::fit`, Song `lloydFit`); stage 2 fits what stage 1 missed.
 //!
 //! # The two pieces
 //!
@@ -39,7 +39,7 @@ pub const MAX_ITERS: usize = 100;
 
 /// Cap on the fitting sample. A codebook is a summary of a distribution, not of a dataset, so a
 /// stride is taken past this point rather than paying `O(n·k)` per iteration on the full series.
-/// Matches `boostfold::quant::fit`.
+/// Matches `boost::quant::fit`.
 const MAX_SAMPLE: usize = 65_536;
 
 /// Convergence test: stop once the largest centroid move in one Lloyd step falls below
@@ -91,7 +91,7 @@ pub fn integrate(start: f64, ds: &[f64]) -> Vec<f64> {
 /// against the identical table) should use the same assignment rule the codebook does rather than
 /// re-derive it. A re-export of [`crate::boost::quant::assign`] — the identical nearest-level
 /// search, shared rather than kept as a second copy (both this module and `boost::quant` already
-/// cited the same law, `boostfold::quant::fit`/Song's `lloydFit`, as their source).
+/// cited the same law, `boost::quant::fit`/Song's `lloydFit`, as their source).
 #[inline]
 #[must_use]
 pub fn assign(x: f64, levels: &[f64]) -> usize {

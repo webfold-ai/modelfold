@@ -82,7 +82,9 @@ pub use crate::train::ridgefold::{RidgeFold, RidgeStream};
 pub use auto::guard::{fnv1a32, Guard, Sketch};
 
 pub mod auto;
-pub mod boost;
+/// The gradient-boosting fold (leaf/split primitive) — the public crate `boost`, re-exported under
+/// the same name so every `crate::boost::…` and `modelfold::boost::…` path is unchanged.
+pub use ::boost;
 pub mod cast;
 /// Doubly-robust (AIPW) ATE/ATT/ATO estimation — cross-fit `boost::GbmModel` nuisances, one
 /// closed-form pseudo-outcome pass for the point estimate and its influence-function SE. No SGD,
@@ -147,7 +149,7 @@ pub mod plant;
 
 
 
-/// A learned vector Lloyd codebook — the generalisation of `boostfold::quant::fit`
+/// A learned vector Lloyd codebook — the generalisation of `boost::quant::fit`
 /// (`Song/BoostKernel` (on song's unmerged branch `clay/song-boost-tabular-integer-grid`, `4dec433`)'s `lloydFit`) from a scalar to an arbitrary-dimensional feature.
 /// Built specifically to fix `fused_ocr`'s measured failure: raw, ungrouped visual quantization
 /// has no notion of "close", so real font/scan diversity explodes both the count table's memory
