@@ -15,16 +15,7 @@ Learned-model primitives for the fold substrate, in Rust: closed-form training (
 - **Quantisation and kernels.** GPTQ-style quantisation (`quant`), `seal`, quantised GEMV and DP4A kernels,
   and a runtime that `dlopen`s `libvulkan.so.1` and dispatches SPIR-V (feature `gpu`). The runtime paths are
   re-exported from the pinned `apeiron::gpu`; the kernel builders stay local.
-- **`auto`.** Closed-form distillation and decision units (`AutoUnit`, `DualEngine`) built on the
-  `webfold-ai/guardfold` admission guard.
-- **CLI macro:** the local `cast-cli-macro/` path dependency.
 
-## Surfaces
-
-- **Library `modelfold`** (`modelfold/src/lib.rs:1`) — `simt`/`simt_nn`/`gpu`, `gptq`/`seal`, `foldtrain`/`ridgefold`/`foldnet`/`finetune`/`countlm`, `speclane`/`SpectralFold`, `tokenizer` (BPE), `dna::DnaFold`, `countlm`/`tokenlm`/`token_countlm`, `safetensors` (dep-free reads over the Table).
-- **Workspace member `cast-cli-macro`** (`modelfold/cast-cli-macro/`) — the CLI derive macro the example/tooling binaries ride.
-- **Examples:** [quickstart](examples/quickstart.rs) (`cargo run --release --example quickstart`) and the retained current-main [matte_fold PNG consumer](examples/matte_fold.rs). The experiments, diagnostics, benches and demo examples moved to [`webfold-ai/webfold-research`](https://github.com/webfold-ai/webfold-research) under `research/experiments/modelfold/` (history preserved; origin rev `4643b1db40bf507fbac0dce65cb79969ec131c0c`); they build there as their own crate against this one by git rev. The per-path record of every move is [MOVES.md](MOVES.md).
-- **Music apps:** `music-pwa/` and `music-wasm/` relocated to the Hunter learn kit, not the research archive. Their frozen current-main source is `88a8c7f21f8f8d0e7034f0fdbb229ba597044900`; the destination PR, the exact hash/mode receipt and the destination-first merge gate are recorded in [MOVES.md](MOVES.md). The PWA retains local playback, takes and optional microphone capture; the WASM crate is still a placeholder, not a delivered extraction or JS bridge.
 
 ## Build
 
