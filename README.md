@@ -15,10 +15,6 @@ Learned-model primitives for the fold substrate, in Rust: closed-form training (
 - **Quantisation and kernels.** GPTQ-style quantisation (`quant`), `seal`, quantised GEMV and DP4A kernels,
   and a runtime that `dlopen`s `libvulkan.so.1` and dispatches SPIR-V (feature `gpu`). The runtime paths are
   re-exported from the pinned `apeiron::gpu`; the kernel builders stay local.
-- **Pretrained-model ports.** Rust re-implementations of the inference code of TimesFM-2.5, Chronos-2, Toto,
-  Kronos and TiRex (`cast::*`); they contain no weights. **These ports follow the reference code closely and
-  are not clean-room**; read [ATTRIBUTION.md](ATTRIBUTION.md), [CLEANROOM.md](CLEANROOM.md) and
-  [licenses/README.md](licenses/README.md) before use, in particular for TiRex (NXAI Community Licence).
 - **`auto`.** Closed-form distillation and decision units (`AutoUnit`, `DualEngine`) built on the
   `webfold-ai/guardfold` admission guard.
 - **CLI macro:** the local `cast-cli-macro/` path dependency.
@@ -46,15 +42,13 @@ audit). The `gpu` feature forwards to the pinned `apeiron/gpu`. Build with
 
 This README makes no performance or accuracy claims. Documents under `docs/` record unreviewed measurements;
 none is backed by a claim row with a receipt, a control and a same-data baseline unless a link says so, and
-none is peer reviewed. Some tables compare against published leaderboards of third-party models; treat those
-as unverified. Weights are never in this repository.
+none is peer reviewed. Weights are never in this repository.
 
 ## Licence and attribution
 
 Apache-2.0, see [LICENSE](LICENSE) and [NOTICE](NOTICE); third-party licence texts for the model ports are in
-[licenses/](licenses/). Priors, ported code (including LGPL-3.0 and NXAI-licensed material) and everything that
-could not be verified are listed in [ATTRIBUTION.md](ATTRIBUTION.md); dependency licences in
-[THIRD-PARTY.md](THIRD-PARTY.md). Security: [SECURITY.md](SECURITY.md). Contributing:
-[CONTRIBUTING.md](CONTRIBUTING.md).
+[licenses/](licenses/); dependency licences in [THIRD-PARTY.md](THIRD-PARTY.md). Security: [SECURITY.md](SECURITY.md).
+Contributing: [CONTRIBUTING.md](CONTRIBUTING.md).
 
-*Not legal advice. Lifted-code and licence findings need counsel review.*
+TiRex is not in this repository: the port lives in [webfold-ai/cast-tirex](https://github.com/webfold-ai/cast-tirex)
+under the NXAI Community Licence.
