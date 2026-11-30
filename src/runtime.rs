@@ -1080,7 +1080,7 @@ pub mod registry {
             let a = reg.predict_action("policy", &[1, 2]).expect("trained");
             assert!(a < 4);
 
-            assert!(reg.is_trained("ts"));
+            assert!(reg.is_trained("tab"));
             assert!(!reg.is_trained("does_not_exist"));
         }
 
