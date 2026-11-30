@@ -1,5 +1,7 @@
 # modelfold
 
+![modelfold](assets/social-card.png)
+
 > **Preview build.** Research code, not published to crates.io (`publish = false`), no stability, compatibility or support guarantee, results not peer reviewed.
 
 Learned-model primitives for the fold substrate, in Rust: closed-form training (`foldtrain`, `ridgefold`,
