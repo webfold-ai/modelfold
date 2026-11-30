@@ -3,7 +3,7 @@
 //! crate's own closed-form mechanics, never gradients: Soup's LoRA/QLoRA/DPO/GRPO stack is
 //! backprop through PEFT adapters end to end, which `AGENTS.md`'s SEED-2 forbids outright. What's
 //! actually missing here isn't training math — [`crate::runtime::registry`] already has a config-driven,
-//! YAML-loadable, train-then-read lifecycle across 9 faces — it's a front door that also drives
+//! YAML-loadable, train-then-read lifecycle across 7 faces — it's a front door that also drives
 //! **data curation** before training, which Soup doesn't have at all and this crate already built
 //! this session ([`crate::auto::pretrain_curate`], [`crate::auto::label`]).
 //!
@@ -80,14 +80,13 @@
 //!
 //! ## Scope, honestly
 //!
-//! This front door covers exactly one of the registry's 9 faces' data-shape families — text
+//! This front door covers exactly one of the registry's 7 faces' data-shape families — text
 //! classification (`auto`/`boost`/`sequence`, the ONLY three that share a `(String, class)`
 //! shape). [`crate::pipeline_numeric`] covers the one other genuinely poolable family (numeric
 //! regression: `tabular`/`boost`). Everything else stays deliberately unreached from a front
-//! door, with a reason, not silently: `time_series`/`foundation` don't get one because
-//! `foundation` already internally screens {direct, ridge, cast} and `time_series` is a strictly
-//! more constrained special case of it — comparing them would ablate `foundation`'s own routing,
-//! not compare a second candidate. `token_sequence`/`action`/`jepa` are each solo (no sibling
+//! door, with a reason, not silently: the cast-backed `time_series`/`foundation` faces moved to
+//! the `cast` crate together with the forecast engine they read, so there is nothing here to
+//! compare. `token_sequence`/`action`/`jepa` are each solo (no sibling
 //! sharing their shape). Vision/medical/audio/plant don't touch the registry at all — each would
 //! need its own new registry face first. See [`crate::pipeline_numeric`]'s module doc for the
 //! same discipline applied to its own family's gaps.

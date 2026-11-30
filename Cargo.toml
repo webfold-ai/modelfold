@@ -34,7 +34,6 @@ serde_json = "1"
 # The PNG consumer surface: `tests/transcode_png.rs` and `examples/matte_fold.rs` are live
 # consumers, so `transcode` is not example-only. Pin from current main.
 transcode = { git = "https://github.com/webfold-ai/transcode", rev = "86f18808c43789c8c43f87f7f01f040318146e06" }
-cast-cli-macro = { path = "cast-cli-macro" }
 # subsumed into apeiron::crypto
 
 [features]

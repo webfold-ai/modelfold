@@ -85,7 +85,6 @@ pub mod auto;
 /// The gradient-boosting fold (leaf/split primitive) — the public crate `boost`, re-exported under
 /// the same name so every `crate::boost::…` and `modelfold::boost::…` path is unchanged.
 pub use ::boost;
-pub mod cast;
 /// Doubly-robust (AIPW) ATE/ATT/ATO estimation — cross-fit `boost::GbmModel` nuisances, one
 /// closed-form pseudo-outcome pass for the point estimate and its influence-function SE. No SGD,
 /// no autodiff; the outside comparison is Netflix's oci-agent (EconML DRLearner/AIPW). // TRAIN-EXEMPT: documents the absence of a gradient path
@@ -130,11 +129,6 @@ pub use spectral::{Coupling, SpectralEncoder};
 /// (the TabPFN-class primitive the trading signal layer reads; also standalone for any tabular
 /// task where the exact interaction is the signal).
 pub use crate::data::tabular::TabFold;
-
-/// The manufacturing applicative of [`cast`] — plant sensor time series and manufacturing text,
-/// two modalities each riding fold's own proven primitives, no shared tokenizer forced between
-/// them. See `PLANTFOLD_RESEARCH.md` for the evidence this module's scope stands on.
-pub mod plant;
 
 
 

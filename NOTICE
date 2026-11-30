@@ -3,9 +3,11 @@ Copyright 2026 Webfold AI and modelfold contributors.
 (Copyright holder line to be confirmed by the repository owner.)
 
 Licensed under the Apache License, Version 2.0 (see LICENSE), EXCEPT for material that carries its own
-licence, which keeps it:
+licence, which keeps it.
 
-- Third-party notices for the TimesFM, Chronos-2, Toto, Kronos and GluonTS ports: licenses/NOTICE.
+- The TimesFM-2.5, Chronos-2, Toto, Kronos and GluonTS ports, the castfold forecast engine and the
+  manufacturing applicative moved to webfold-ai/cast; their upstream notices live in that
+  repository's licenses/NOTICE.
 
 Preview build: research code, not published to crates.io, no stability, compatibility or support guarantee,
 results not peer reviewed.

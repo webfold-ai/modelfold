@@ -25,8 +25,6 @@ pub mod registry {
     //! | `tabular` | [`crate::foldtrain::FoldTrainer`] | flat `f32` feature rows → scalar |
     //! | `sequence` (countlm) | [`crate::countlm::CountLM`] | raw bytes |
     //! | `token_sequence` (tokencountlm) | [`crate::arch::token_countlm::TokenCountLM`] | `u32` token streams |
-    //! | `time_series` (castfold) | [`crate::cast::model::CastFold`] | multivariate `f64` series |
-    //! | `foundation` (routed) | [`crate::cast::foundation::Foundation`] — direct/ridge/cast picked by the MDL ledger | univariate `f64` series |
     //! | `jepa` (jepafold) | [`crate::train::foldjepa::FoldJepa`] | `f32` context → discrete target |
     //! | `boost` | [`crate::boost::train_gbm`] | pre-binned tabular, gradient-boosted |
     //! | `auto` (autofold) | [`crate::auto::AutoUnit`] | text → admission-guarded class distillation |
@@ -60,9 +58,6 @@ pub mod registry {
     use crate::boost::{
         apply_quantile_edges, bin_dataset_parallel, fit_quantile_edges, train_gbm, GbmModel, Loss,
     };
-    use crate::cast::model::{CastFold, CastReader, Sampling};
-    use crate::cast::quantize::Quantizer;
-    use crate::cast::Coding;
     use crate::countlm::CountLM;
     use crate::foldtrain::{CpuBackend, FoldTrainer, LinearHead};
     use crate::runtime::action::ActionModel;
@@ -81,17 +76,8 @@ pub mod registry {
         pub ridge: f64,
     }
 
-    /// A trained time-series model — quantizer + count fold + frozen reader.
-    pub struct TimeSeriesModel {
-        pub quantizer: Quantizer,
-        pub fold: CastFold,
-        pub reader: CastReader,
-        pub hist: usize,
-        pub horizon: usize,
-    }
-
     /// A trained JEPA model — the fold plus its frozen reader, rebuilt after every `train_jepa` call
-    /// (mirrors [`TimeSeriesModel`]'s fold+reader pairing).
+    /// (a fold+reader pairing).
     pub struct JepaModel {
         pub fold: FoldJepa,
         pub reader: Option<FoldJepaReader>,
@@ -136,10 +122,6 @@ pub mod registry {
         Sequence(#[allow(dead_code)] usize, CountLM),
         TokenSequencePending(usize, usize), // order, vocab
         TokenSequence(usize, usize, TokenCountLM),
-        TimeSeriesPending(usize),
-        TimeSeries(TimeSeriesModel),
-        FoundationPending(usize, usize), // season, horizon
-        Foundation(crate::cast::foundation::Foundation),
         JepaPending(usize, usize, usize, f64, u64), // ctx_dim, num_targets, embed_dim, ridge, seed
         Jepa(JepaModel),
         BoostPending(BoostConfig),
@@ -238,7 +220,6 @@ pub mod registry {
                 Some(TrainedModel::Tabular(_, _))
                     | Some(TrainedModel::Sequence(_, _))
                     | Some(TrainedModel::TokenSequence(_, _, _))
-                    | Some(TrainedModel::TimeSeries(_))
                     | Some(TrainedModel::Jepa(_))
                     | Some(TrainedModel::Boost(_))
                     | Some(TrainedModel::Action(_, _))
@@ -391,160 +372,6 @@ pub mod registry {
             self.models.iter().map(|(k, _)| k.clone()).collect()
         }
 
-        // ── Time-series (castfold) ─────────────────────────────────────────────
-
-        /// Register a time-series model with the given forecast horizon.
-        pub fn register_timeseries(&mut self, id: &str, horizon: usize) {
-            self.models
-                .put(id.to_string(), TrainedModel::TimeSeriesPending(horizon));
-        }
-
-        /// Train a time-series model from a univariate series. The Quantizer
-        /// (Lloyd codebook) quantizes the series into discrete tokens; the CastFold
-        /// (count fold) learns the token sequence; the reader freezes for forecast.
-        ///
-        /// `window_size` = the autoregressive context depth (cast's `hist`).
-        pub fn train_timeseries(
-            &mut self,
-            id: &str,
-            series: &[f64],
-            window_size: usize,
-        ) -> Option<usize> {
-            let horizon = match self.models.get(&id.to_string()) {
-                Some(TrainedModel::TimeSeriesPending(h)) => *h,
-                Some(TrainedModel::TimeSeries(m)) => m.horizon,
-                _ => return None,
-            };
-            if series.len() < window_size + 2 {
-                return None;
-            }
-            let cols = vec![series.to_vec()];
-            let quantizer = Quantizer::fit(&cols, 32, 8, 12, Coding::Delta);
-            let mut fold = CastFold::new(&quantizer, window_size);
-            fold.fold(&quantizer, &cols);
-            let reader = fold.reader();
-            let model = TimeSeriesModel {
-                quantizer,
-                fold,
-                reader,
-                hist: window_size,
-                horizon,
-            };
-            self.models
-                .put(id.to_string(), TrainedModel::TimeSeries(model));
-            Some(series.len())
-        }
-
-        /// Forecast future values from a history. Greedy decode (top_k=1, mean),
-        /// denormalized to raw units. Returns the forecast vector (horizon-major).
-        pub fn forecast(&self, id: &str, history: &[f64], steps: usize) -> Vec<f64> {
-            let m = match self.models.get(&id.to_string()) {
-                Some(TrainedModel::TimeSeries(m)) => m,
-                _ => return Vec::new(),
-            };
-            if history.len() < m.hist + 1 {
-                return Vec::new();
-            }
-            let cols = vec![history.to_vec()];
-            let opt = Sampling {
-                temperature: 1.0,
-                top_k: 1,
-                count: 1,
-                seed: 123,
-                mean: true,
-            };
-            let f = m
-                .reader
-                .forecast(&m.quantizer, &cols, history.len(), steps, &opt);
-            f.steps
-                .iter()
-                .map(|step| step.first().copied().unwrap_or(0.0))
-                .collect()
-        }
-
-        /// Get the horizon for a time-series model.
-        pub fn timeseries_horizon(&self, id: &str) -> Option<usize> {
-            match self.models.get(&id.to_string()) {
-                Some(TrainedModel::TimeSeriesPending(h))
-                | Some(TrainedModel::TimeSeries(TimeSeriesModel { horizon: h, .. })) => Some(*h),
-                _ => None,
-            }
-        }
-
-        // ── Foundation (routed multi-head: direct / ridge / cast by the MDL ledger) ──
-
-        /// Register a foundation model: `season` = dominant cycle in samples, `horizon` = the longest
-        /// forecast this handle must serve. Training screens all three heads on a validation tail and
-        /// routes by `bits(M) + bits(D|M)` — see [`crate::cast::foundation`].
-        pub fn register_foundation(&mut self, id: &str, season: usize, horizon: usize) {
-            self.models.put(
-                id.to_string(),
-                TrainedModel::FoundationPending(season, horizon),
-            );
-        }
-
-        /// Train (screen + route + fit) the foundation model on a univariate series. Returns the
-        /// champion head's name, or `None` if the id isn't a registered foundation face.
-        pub fn train_foundation(&mut self, id: &str, series: &[f64]) -> Option<&'static str> {
-            let (season, horizon) = match self.models.get(&id.to_string()) {
-                Some(TrainedModel::FoundationPending(s, h)) => (*s, *h),
-                _ => return None,
-            };
-            let f = crate::cast::foundation::Foundation::fit(series, season, horizon);
-            let head = match f.head() {
-                crate::cast::foundation::Head::Direct => "direct",
-                crate::cast::foundation::Head::Ridge => "ridge",
-                crate::cast::foundation::Head::Cast => "cast",
-            };
-            self.models.put(id.to_string(), TrainedModel::Foundation(f));
-            Some(head)
-        }
-
-        /// Forecast from a trained foundation model — champion-routed, caller's units.
-        pub fn forecast_foundation(&self, id: &str, steps: usize) -> Vec<f64> {
-            match self.models.get(&id.to_string()) {
-                Some(TrainedModel::Foundation(f)) => f.forecast(steps),
-                _ => Vec::new(),
-            }
-        }
-
-        /// Residual-based break detection on the trained history (`RegimeGate`, median/MAD).
-        pub fn foundation_breaks(&self, id: &str, run_length: usize) -> Vec<usize> {
-            match self.models.get(&id.to_string()) {
-                Some(TrainedModel::Foundation(f)) => f.detect_breaks(run_length).0,
-                _ => Vec::new(),
-            }
-        }
-
-        /// Walk-forward backtest with the seasonal-naive control beside the champion's MAE.
-        pub fn foundation_backtest(
-            &self,
-            id: &str,
-            stride: usize,
-        ) -> Option<crate::cast::foundation::Backtest> {
-            match self.models.get(&id.to_string()) {
-                Some(TrainedModel::Foundation(f)) => Some(f.backtest(stride)),
-                _ => None,
-            }
-        }
-
-        /// Fold new observations into a trained foundation model (refits the champion; routing kept).
-        pub fn update_foundation(&mut self, id: &str, new_points: &[f64]) -> bool {
-            let key = id.to_string();
-            match self.models.remove(&key) {
-                Some(TrainedModel::Foundation(mut f)) => {
-                    f.update(new_points);
-                    self.models.put(key, TrainedModel::Foundation(f));
-                    true
-                }
-                Some(other) => {
-                    self.models.put(key, other);
-                    false
-                }
-                None => false,
-            }
-        }
-
         // ── JEPA (foldjepa) ──────────────────────────────────────────────────────
 
         /// Register a JEPA model: context dimension, number of discrete targets, embedding width, and
@@ -564,8 +391,8 @@ pub mod registry {
             );
         }
 
-        /// Fold a batch of (context, target) pairs, then re-freeze the reader — mirrors
-        /// `train_timeseries`'s fold-then-freeze shape, since `FoldJepaReader::predict` needs a
+        /// Fold a batch of (context, target) pairs, then re-freeze the reader — the
+        /// fold-then-freeze shape, since `FoldJepaReader::predict` needs a
         /// closed-form ridge solve that shouldn't be redone on every prediction.
         pub fn train_jepa(&mut self, id: &str, examples: &[(Vec<f32>, usize)]) -> Option<usize> {
             let mut fold = match self.models.remove(&id.to_string()) {
@@ -882,12 +709,6 @@ pub mod registry {
                     FaceConfig::Sequence { order } => {
                         self.register_sequence(&named.id, *order as usize)
                     }
-                    FaceConfig::TimeSeries { horizon } => {
-                        self.register_timeseries(&named.id, *horizon as usize)
-                    }
-                    FaceConfig::Foundation { season, horizon } => {
-                        self.register_foundation(&named.id, *season as usize, *horizon as usize)
-                    }
                     FaceConfig::TokenSequence { order, vocab } => {
                         self.register_token_sequence(&named.id, *order as usize, *vocab as usize)
                     }
@@ -992,13 +813,6 @@ pub mod registry {
         },
         Sequence {
             order: u32,
-        },
-        TimeSeries {
-            horizon: u32,
-        },
-        Foundation {
-            season: u32,
-            horizon: u32,
         },
         TokenSequence {
             order: u32,
@@ -1126,8 +940,8 @@ pub mod registry {
             let cfg = RegistryConfig {
                 models: vec![
                     NamedFaceConfig {
-                        id: "plant_l".to_string(),
-                        face: FaceConfig::TimeSeries { horizon: 10 },
+                        id: "bytes_l".to_string(),
+                        face: FaceConfig::Sequence { order: 3 },
                     },
                     NamedFaceConfig {
                         id: "triage".to_string(),
@@ -1155,10 +969,10 @@ pub mod registry {
             let json = render_surface(&cfg.to_term(), Surface::Json);
             let back = RegistryConfig::from_json(&json).expect("round-trip must parse");
             assert_eq!(back.models.len(), 3, "json: {json}");
-            assert_eq!(back.models[0].id, "plant_l");
+            assert_eq!(back.models[0].id, "bytes_l");
             assert!(matches!(
                 back.models[0].face,
-                FaceConfig::TimeSeries { horizon: 10 }
+                FaceConfig::Sequence { order: 3 }
             ));
             assert_eq!(back.models[2].id, "arm_policy");
             assert!(matches!(
@@ -1179,8 +993,13 @@ pub mod registry {
             let cfg = RegistryConfig {
                 models: vec![
                     NamedFaceConfig {
-                        id: "ts".to_string(),
-                        face: FaceConfig::TimeSeries { horizon: 5 },
+                        id: "tab".to_string(),
+                        face: FaceConfig::Tabular {
+                            object_type: "plant".to_string(),
+                            features: vec!["a".to_string()],
+                            target: "y".to_string(),
+                            ridge: 1.0,
+                        },
                     },
                     NamedFaceConfig {
                         id: "seq".to_string(),
@@ -1214,12 +1033,15 @@ pub mod registry {
             reg.apply_config(&cfg);
             assert_eq!(reg.list().len(), 5);
 
-            // time_series
-            let series: Vec<f64> = (0..200).map(|i| (i as f64 * 0.1).sin()).collect();
-            reg.train_timeseries("ts", &series, 3);
-            let fc = reg.forecast("ts", &series, 5);
-            assert_eq!(fc.len(), 5);
-            assert!(fc.iter().all(|x| x.is_finite()));
+            // tabular
+            let xs: Vec<f32> = (0..100).map(|i| i as f32).collect();
+            let ys: Vec<f32> = xs.iter().map(|&v| 2.0 * v + 1.0).collect();
+            reg.train_tabular("tab", &xs, &ys, 100);
+            let tp = reg.predict_tabular("tab", &[5.0]).expect("trained");
+            assert!(
+                (tp - 11.0).abs() < 3.0,
+                "ridge should roughly learn y = 2x+1, got {tp}"
+            );
 
             // sequence
             reg.train_sequence(
@@ -1258,7 +1080,7 @@ pub mod registry {
             let a = reg.predict_action("policy", &[1, 2]).expect("trained");
             assert!(a < 4);
 
-            assert!(reg.is_trained("ts"));
+            assert!(reg.is_trained("tab"));
             assert!(!reg.is_trained("does_not_exist"));
         }
 
@@ -1477,7 +1299,7 @@ pub mod stats {
     }
 
     /// Repeat `trial` over `trials` deterministic rotations of `items` (no RNG — a fixed-point
-    /// systematic sweep, matching `cast::harness::tune_genome_for_task`'s own `sample: (0..n).map(|i|
+    /// systematic sweep, matching the `cast` crate's `harness::tune_genome_for_task`'s own `sample: (0..n).map(|i|
     /// i*n/sample_n)` discipline rather than reaching for a random shuffle this crate has no seeded
     /// RNG primitive for), folding each trial's `(accuracy, baseline)` into two [`Moments`].
     ///
