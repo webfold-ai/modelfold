@@ -5,11 +5,7 @@ Copyright 2026 Webfold AI and modelfold contributors.
 Licensed under the Apache License, Version 2.0 (see LICENSE), EXCEPT for material that carries its own
 licence, which keeps it:
 
-- src/arch.rs, module `nautilus`: ported from NautilusTrader (Nautech Systems Pty Ltd, LGPL-3.0); the
-  notice is reproduced in that module. See ATTRIBUTION.md; counsel review needed.
-- src/cast/tirex.rs: a close port of NXAI's TiRex inference code (NXAI Community Licence);
-  see licenses/tirex/.
-- Third-party notices for the TimesFM, Chronos-2, Toto and Kronos ports: licenses/NOTICE.
+- Third-party notices for the TimesFM, Chronos-2, Toto, Kronos and GluonTS ports: licenses/NOTICE.
 
 Preview build: research code, not published to crates.io, no stability, compatibility or support guarantee,
-results not peer reviewed. Priors and unverified provenance items are listed in ATTRIBUTION.md.
+results not peer reviewed.
