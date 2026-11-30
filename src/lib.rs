@@ -47,7 +47,9 @@ pub use crate::arch::token_countlm::{FoldPhases, TokenCountLM};
 /// deleted; `bedrock::serve` reaches the same type through the re-export below.)
 // The foreign-tokenizer reader lives in the `tokenizer` crate (its `artifact` module), beside
 // the count fold: one home for "text to ids", two types because they are two laws.
-pub use tokenizer::artifact::Tokenizer;
+pub use ::tokenizer::artifact as tokenizer;
+/// The artifact tokenizer, also available through the compatibility `tokenizer` module.
+pub use tokenizer::Tokenizer;
 
 
 
@@ -80,7 +82,9 @@ pub use crate::train::ridgefold::{RidgeFold, RidgeStream};
 pub use auto::guard::{fnv1a32, Guard, Sketch};
 
 pub mod auto;
-pub mod boost;
+/// The gradient-boosting fold (leaf/split primitive) — the public crate `boost`, re-exported under
+/// the same name so every `crate::boost::…` and `modelfold::boost::…` path is unchanged.
+pub use ::boost;
 pub mod cast;
 /// Doubly-robust (AIPW) ATE/ATT/ATO estimation — cross-fit `boost::GbmModel` nuisances, one
 /// closed-form pseudo-outcome pass for the point estimate and its influence-function SE. No SGD,
@@ -108,7 +112,7 @@ pub use crate::arch::foldnet::{FoldNet, RandomLayer};
 /// JEPA (LeCun 2022) as one fold: fixed random context/target encoders (`crate::arch::foldnet::RandomLayer` +
 /// a Gaussian embedding table), a closed-form ridge predictor (`foldtrain::FoldTrainer`) between
 /// them. Countlm-shaped (`fold`/`unfold`/`merge`/`reader`); no SGD anywhere. See
-/// `ptyktos/drafts/jepa-v2-fold/paper.md` for the measured 96x/1208x speedup over an SGD/transformer   CITATION-EXEMPT: `ptyktos` drafts, a tree outside `fold`
+/// an internal research draft (not published) for an internal, unreceipted speed comparison (not a published claim) against an SGD/transformer   CITATION-EXEMPT: internal drafts, a tree outside `fold`
 /// predictor at identical accuracy — the fixed encoder is the ceiling, not the predictor.
 pub use crate::train::foldjepa::{FoldJepa, FoldJepaReader};
 
@@ -145,7 +149,7 @@ pub mod plant;
 
 
 
-/// A learned vector Lloyd codebook — the generalisation of `boostfold::quant::fit`
+/// A learned vector Lloyd codebook — the generalisation of `boost::quant::fit`
 /// (`Song/BoostKernel` (on song's unmerged branch `clay/song-boost-tabular-integer-grid`, `4dec433`)'s `lloydFit`) from a scalar to an arbitrary-dimensional feature.
 /// Built specifically to fix `fused_ocr`'s measured failure: raw, ungrouped visual quantization
 /// has no notion of "close", so real font/scan diversity explodes both the count table's memory

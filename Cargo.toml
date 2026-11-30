@@ -1,4 +1,5 @@
 [package]
+publish = false
 name = "modelfold"
 version = "0.1.0"
 edition = "2021"
@@ -14,15 +15,27 @@ x-rust-standard-profile = "L2"
 missing_docs = "warn"
 
 [dependencies]
-guardfold = { git = "https://github.com/webfold-ai/guardfold", rev = "1c40b98fd1cceae7b94696feb56eda70c29ee365" }
-tokenizer = { git = "https://github.com/webfold-ai/tokenizer", rev = "51310524325a057c933d532ffe77129558dfe5d0" }
-wirefold = { git = "https://github.com/webfold-ai/wirefold", rev = "28d875794d4541eb952d23984be411348dc3f1c0", features = ["syntax", "derive"] }
-apeiron = { git = "https://github.com/webfold-ai/apeiron", rev = "85b404b8dc89903c5c588a2cd1d10bfa5b9e64bc" }
+guardfold = { git = "https://github.com/webfold-ai/guardfold", rev = "22a206048dc7b76c0bec5b3bce9ebb343a61d624" }
+tokenizer = { git = "https://github.com/webfold-ai/tokenizer", rev = "e54d20eb33c23655da166ff2cc28331ed60ba43b" }
+wirefold = { git = "https://github.com/webfold-ai/wirefold", rev = "fdbad94b2ae9fbd9a03e5ade29fbc83529f7609f", features = ["syntax", "derive"] }
+# ONE apeiron across this crate's own graph: `apeiron::map::hashtrinity::Table<K, V>` crosses crate
+# boundaries, so two apeiron SourceIds would be two incompatible types (E0308). This rev is the one
+# `boost` (the public boosting-fold crate) pins, so boost and this crate share ONE apeiron and one
+# `Table`. b101b156 is a descendant of e8dab3e1 (4 commits: format/ + learn/count), so nothing here
+# moves backwards. `wirefold`/`tokenizer`/`transport` still name e8dab3e1 in their own manifests; see
+# the PR body for what that means for the graph.
+apeiron = { git = "https://github.com/webfold-ai/apeiron", rev = "b101b156b0924af19a8fd40dfcd5ab1ab7343ca6" }
+# The gradient-boosting fold (leaf/split primitive) — the public home of `modelfold::boost`.
+boost = { git = "https://github.com/webfold-ai/boost", rev = "90fcae36a0ec146234d875e07b0b16f72676ac73" }
 rayon = "1.12"
 libc = "0.2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+# The PNG consumer surface: `tests/transcode_png.rs` and `examples/matte_fold.rs` are live
+# consumers, so `transcode` is not example-only. Pin from current main.
+transcode = { git = "https://github.com/webfold-ai/transcode", rev = "86f18808c43789c8c43f87f7f01f040318146e06" }
 cast-cli-macro = { path = "cast-cli-macro" }
+# subsumed into apeiron::crypto
 
 [features]
 default = ["codec"]
@@ -30,5 +43,10 @@ default = ["codec"]
 # wirefold's codec — the code guarded by `#[cfg(feature = "codec")]` in these modules. On by default.
 codec = []
 # The sovereign GPU runtime (src/gpu): dlopen Vulkan device + dispatch. The kernel-gen (simt/simt_nn)
-# stays always-on; this gates the runtime that dispatches it.
+# stays always-on; this gates the runtime that dispatches it, and it forwards to the pinned
+# `apeiron/gpu` (off by default upstream) because src/gpu re-exports that runtime.
 gpu = ["apeiron/gpu"]
+# The example-only features (`s3`, `mrnet`, `vision-teachers`, `ont-tools`, `voice-tools`,
+# `diagnostic-examples`, `aubio`, `bench`), their optional dependencies (`transport`, `parquet`,
+# `arrow-array`, `arrow-schema`), the `fontdue` dev-dependency and the explicit example targets
+# moved out with the examples that used them; see MOVES.md.

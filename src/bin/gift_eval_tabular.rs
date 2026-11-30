@@ -13,7 +13,7 @@
 //!   * `tabular-sn`        — seasonal naive (the control; should land near 1.0 on the leaderboard scale)
 //!   * `tabular-ridge`     — `FoldTrainer` ridge (one accumulation, one Cholesky)
 //!   * `tabular-reservoir` — `RandomLayer` tanh expansion + ridge readout (the 24-architecture sweep winner)
-//!   * `tabular-gbm`       — boostfold gradient-boosted trees (`boost::train_gbm`)
+//!   * `tabular-gbm`       — boost gradient-boosted trees (`boost::train_gbm`)
 //!   * `tabular-select`    — per series, whichever of the four has the lowest hold-out MAE
 //!
 //! Probabilistic output: each arm's quantiles are the point forecast plus EMPIRICAL RESIDUAL

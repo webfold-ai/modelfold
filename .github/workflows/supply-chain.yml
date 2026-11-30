@@ -28,7 +28,7 @@ permissions:
 
 jobs:
   # Three coordinated gates — all must pass for the workflow to succeed.
-  # caretakers (Ptyktos/caretaker) consumes these three signals and the
+  # caretakers (an external consumer) consumes these three signals and the
   # upstream evidence JSON for the supply-chain-control decision; a red
   # signal on any of them blocks release-pr from merging.
 
@@ -36,9 +36,9 @@ jobs:
     name: cargo audit (rustsec)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: taiki-e/install-cargo-audit-action@v2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: dtolnay/rust-toolchain@89b12181fb390509a0842a86cc55eeb8eb928c1d # stable
+      - uses: taiki-e/install-cargo-audit-action@2a0bd1db7151464fb91064fd467b7504ffde6a8e # v2
       - name: Run cargo audit (BLOCKING on vulnerabilities)
         run: cargo audit --deny warnings
 
@@ -46,30 +46,30 @@ jobs:
     name: cargo deny (licenses, sources, yanked)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: dtolnay/rust-toolchain@89b12181fb390509a0842a86cc55eeb8eb928c1d # stable
       - name: Run cargo-deny (BLOCKING on policy violations)
-        uses: EmbarkStudios/cargo-deny-action@v1
+        uses: EmbarkStudios/cargo-deny-action@3f4a782664881cf5725d0ffd23969fcce89fd868 # v1
 
   sbom:
     name: SBOM + Provenance
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: dtolnay/rust-toolchain@89b12181fb390509a0842a86cc55eeb8eb928c1d # stable
       - name: Install cyclonedx-bom
         run: cargo install --locked cargo-cyclonedx
       - name: Generate CycloneDX SBOM
-        run: cargo cyclonedx --format json --output-filename ptyktos-coding-agent.sbom.json
+        run: cargo cyclonedx --format json --output-filename modelfold.sbom.json
       - name: Upload SBOM artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: ptyktos-coding-agent-sbom
-          path: ptyktos-coding-agent.sbom.json
+          name: modelfold-sbom
+          path: modelfold.sbom.json
           retention-days: 90
 
   # caretakers-specific bridge — the cross-repo compliance signal that
-  # Ptyktos/caretaker consumes. caretakers records the SBOM + the audit
+  # an external consumer reads. caretakers records the SBOM + the audit
   # + the deny result into the supply-chain evidence stream; the release
   # gate reads them at merge-time.
   evidence:
@@ -78,22 +78,22 @@ jobs:
     if: always()
     needs: [audit, deny, sbom]
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: dtolnay/rust-toolchain@89b12181fb390509a0842a86cc55eeb8eb928c1d # stable
       - name: Build evidence payload
         run: |
           mkdir -p evidence
           {
             echo "{"
-            echo "  \"event\": \"ptyktos.supply_chain.audit\","
+            echo "  \"event\": \"webfold.supply_chain.audit\","
             echo "  \"ts\": \"$(date -u +%Y-%m-%dT%H:%M:%SZ)\","
-            echo "  \"repo\": \"Ptyktos/ptyktos-coding-agent\","
+            echo "  \"repo\": \"webfold-ai/modelfold\","
             echo "  \"audit\": \"${{ needs.audit.result }}\","
             echo "  \"deny\": \"${{ needs.deny.result }}\","
-            echo "  \"sbom_path\": \"ptyktos-coding-agent.sbom.json\""
+            echo "  \"sbom_path\": \"modelfold.sbom.json\""
             echo "}"
           } > evidence/supply-chain.json
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: supply-chain-evidence
           path: evidence/supply-chain.json

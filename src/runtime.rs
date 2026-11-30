@@ -28,7 +28,7 @@ pub mod registry {
     //! | `time_series` (castfold) | [`crate::cast::model::CastFold`] | multivariate `f64` series |
     //! | `foundation` (routed) | [`crate::cast::foundation::Foundation`] — direct/ridge/cast picked by the MDL ledger | univariate `f64` series |
     //! | `jepa` (jepafold) | [`crate::train::foldjepa::FoldJepa`] | `f32` context → discrete target |
-    //! | `boost` (boostfold) | [`crate::boost::train_gbm`] | pre-binned tabular, gradient-boosted |
+    //! | `boost` | [`crate::boost::train_gbm`] | pre-binned tabular, gradient-boosted |
     //! | `auto` (autofold) | [`crate::auto::AutoUnit`] | text → admission-guarded class distillation |
     //! | `action` | [`crate::runtime::action::ActionModel`] | vision-code stream + instruction → action id |
     //!

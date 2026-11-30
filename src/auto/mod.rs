@@ -1,5 +1,5 @@
 //! autofold — "Auto: The AGI Compiler" (RightNow-AI/auto, `arxiv.org/abs/2607.04542`) restood in
-//! the fold ecosystem, with its distillation model swapped for `boostfold`'s own GBM.
+//! the fold ecosystem, with its distillation model swapped for `boost`'s own GBM.
 //!
 //! Auto's pipeline has three separable roles this crate keeps separate on purpose:
 //! 1. **The admission guard** (`crate::Guard`) — a distribution-free, exchangeability-
@@ -9,7 +9,7 @@
 //!    3-class ticket router calibrates the exact same way a binary drift-guard does.
 //! 2. **The distillation model** — Auto's own choice is a sklearn decision tree / small MLP over
 //!    hashed-trigram-bucket features (its ADR-0009 featurizer, reproduced verbatim below). THIS
-//!    is where "offload the LLM's job to a GBM" lands: `boostfold`'s joint K-class softmax engine
+//!    is where "offload the LLM's job to a GBM" lands: `boost`'s joint K-class softmax engine
 //!    (`train_gbm_multiclass`/[`MulticlassGbmModel`]) plays that role instead, across however many
 //!    classes the witness set names (Auto's own flagship task, ticket-triage, is 3-class:
 //!    billing/bug/feature — this crate is no longer binary-only, matching that shape). A joint

@@ -1997,7 +1997,7 @@ pub mod seal {
 
 pub mod veccode {
     //! `veccode` — a LEARNED discrete visual vocabulary, closed-form. The generalisation of
-    //! [`boostfold::quant::fit`] (`Song/BoostKernel` (on song's unmerged branch `clay/song-boost-tabular-integer-grid`, `4dec433`)'s `lloydFit`) from a 1-D scalar to an
+    //! [`boost::quant::fit`] (`Song/BoostKernel` (on song's unmerged branch `clay/song-boost-tabular-integer-grid`, `4dec433`)'s `lloydFit`) from a 1-D scalar to an
     //! arbitrary-dimensional feature vector: SELECT nearest centroid → ACCUMULATE per cluster →
     //! centroid = `x = B/U`, to a fixed point. Same law, same three-step closed form, no gradient,
     //! one pass over the data (plus a handful of Lloyd refinement sweeps) — not a new mechanism, the
@@ -2075,7 +2075,7 @@ pub mod veccode {
         /// **Fit a `K`-centroid codebook** to a sample of feature vectors, each `dim`-length, flat
         /// row-major `[n, dim]`. Deterministic strided-sample init (order statistics along dimension 0
         /// — a cheap stand-in for k-means++ that avoids empty clusters on skewed data better than a
-        /// uniform grid, matching `boostfold::quant::fit`'s quantile init), then Lloyd sweeps to the
+        /// uniform grid, matching `boost::quant::fit`'s quantile init), then Lloyd sweeps to the
         /// fixed point: SELECT nearest → ACCUMULATE (sum, count) → re-centre at `x = B/U`.
         ///
         /// # Panics

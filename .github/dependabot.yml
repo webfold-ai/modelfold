@@ -1,5 +1,4 @@
-# modelfold dependabot — runs alongside the Ptyktos-wide
-# `Ptyktos/caretaker` (Renovate/Dependabot equivalent).
+# modelfold dependabot configuration.
 
 version: 2
 updates:

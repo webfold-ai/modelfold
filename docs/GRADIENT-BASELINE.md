@@ -1,3 +1,5 @@
+> **Preview build. Unreviewed numbers.** Measurements in this document are not peer reviewed and are not backed by a claim row with a receipt, a control and a same-data baseline unless a link here says so. Comparisons with third-party models or published leaderboards are unverified. Research code, no stability, compatibility or support guarantee.
+
 # Gradient byte baseline (CPU, small scale)
 
 `examples/gradient_bytes.rs` trains a byte-level causal transformer by real backpropagation on CPU and prints a final

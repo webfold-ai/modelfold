@@ -1,3 +1,5 @@
+> **Preview build. Unreviewed numbers.** Measurements in this document are not peer reviewed and are not backed by a claim row with a receipt, a control and a same-data baseline unless a link here says so. Comparisons with third-party models or published leaderboards are unverified. Research code, no stability, compatibility or support guarantee.
+
 # Trainer qualification (gate 2)
 
 `examples/qualify.rs` is the set of checks that must pass whenever a model, kernel, optimiser or training or
