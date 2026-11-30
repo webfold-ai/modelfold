@@ -40,7 +40,7 @@
 //! ```
 //!
 //! and the forecast is `μ + σ·(anchor + e_last)`. This is accumulate-then-divide with a hierarchical
-//! prior — `x = B/U` at every rung, the same closed form [`boostfold::LeafStat::value`] uses for a
+//! prior — `x = B/U` at every rung, the same closed form [`boost::LeafStat::value`] uses for a
 //! leaf. No loss, no optimizer, no epoch.
 //!
 //! ## What the backoff buys that a regression does not
@@ -239,7 +239,7 @@ impl DirectFold {
     /// A model over `cfg`, with the context codebook fit to `cols`' instance-normalized training
     /// values.
     ///
-    /// The codebook is a Lloyd fit ([`boostfold::quant::fit`]) over a strided sample of normalized
+    /// The codebook is a Lloyd fit ([`boost::quant::fit`]) over a strided sample of normalized
     /// lookback values — quantile init, then SELECT-nearest / ACCUMULATE / centroid to a fixed
     /// point. Levels land where the mass is instead of on an arbitrary uniform grid.
     ///

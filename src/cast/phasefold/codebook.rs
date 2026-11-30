@@ -9,7 +9,7 @@ use super::*;
 ///
 /// The cuts are the empirical `i/k` quantiles of a strided sample of the training rows, and
 /// `levels[c]` is the **centroid** of the sampled values that landed in code `c` — quantile init
-/// plus one Lloyd step, which is exactly [`boostfold::quant::fit`](../../boostfold)'s
+/// plus one Lloyd step, which is exactly [`boost::quant::fit`]'s
 /// initialisation and this crate's own tokenizer recipe.
 ///
 /// Equal-*mass* rather than equal-*width* is forced, independently of [`DfConfig::binning`], and

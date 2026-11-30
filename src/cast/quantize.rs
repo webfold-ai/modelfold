@@ -10,7 +10,7 @@
 //! and a second token that refines it. That is obtainable in closed form. This module builds it as
 //! a **per-variable two-stage residual Lloyd codebook**:
 //!
-//! * stage 1 fits `k1` levels to the variable ([`boostfold::quant::fit`] — quantile init, then the
+//! * stage 1 fits `k1` levels to the variable ([`boost::quant::fit`] — quantile init, then the
 //!   Lloyd step SELECT-nearest → ACCUMULATE → centroid `= x = B/U`, iterated to the fixed point),
 //! * stage 2 fits `k2` levels to what stage 1 *missed*, i.e. the residual `x − level₁(x)`.
 //!
@@ -50,7 +50,7 @@ pub struct Quantizer {
 
 /// An **O(1) nearest-level assigner**: one multiply, one array read, one comparison.
 ///
-/// The obvious implementations are both worse. [`boostfold::quant::assign`] scans all `k` levels
+/// The obvious implementations are both worse. [`boost::quant::assign`] scans all `k` levels
 /// linearly (`O(k)` — 32 comparisons at our codebook size), and a binary search over the midpoints
 /// is `O(log k)`. Neither is necessary: the input has already been clipped to a known bounded
 /// range by [`crate::cast::series::Window`], and a bounded domain admits a direct index.
