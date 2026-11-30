@@ -4,6 +4,28 @@ Source rev: `4643b1db40bf507fbac0dce65cb79969ec131c0c` (webfold-ai/modelfold `ma
 
 Actions: **kept** (stays in modelfold); **archived-experiments** (copied with history to webfold-research `research/experiments/modelfold/<same path>`); **deleted-as-duplicate-of-ptyktos-experiments** (a byte-identical file already exists in the read-only Ptyktos/ptyktos-experiments, so nothing was copied).
 
+## Phase 2 — the forecast engine moves out to webfold-ai/cast
+
+Source rev: `76d8502` (webfold-ai/modelfold `main` before the move). The castfold engine and the
+permissive time-series model ports became their own crate, [webfold-ai/cast](https://github.com/webfold-ai/cast);
+the manufacturing applicative moved with it because it reads the engine. `modelfold` keeps the fold
+substrate the engine reads (the count LM, the token count LM, the closed-form ridge trainer, the
+safetensors reader) and does not depend on `cast` — the dependency runs one way only.
+
+Actions: **moved** (copied to webfold-ai/cast, deleted here); **kept** (stays in modelfold); **cut**
+(a cast-backed registry face removed with the engine).
+
+| path | action | destination | source rev | reason |
+|---|---|---|---|---|
+| `src/cast/` (45 files) | moved | webfold-ai/cast `src/` | 76d8502 | the discretize-and-generate forecast engine and the TimesFM-2.5 / Chronos-2 / Toto / Kronos ports; the module became the crate root (`src/lib.rs`) |
+| `src/plant/` (4 files) | moved | webfold-ai/cast `src/plant/` | 76d8502 | the manufacturing applicative rides the same crate as the engine it reads |
+| `cast-cli-macro/` | moved | webfold-ai/cast `cast-cli-macro/` | 76d8502 | the `#[cli::main]` proc-macro; its only user was `cast::cli` |
+| `src/bin/` (26 files) | moved | webfold-ai/cast `src/bin/` | 76d8502 | the `gift_eval_*`, `kronos_*`, `timesfm_*`, `toto_*`, `chronos2_parity` and `plantfold` runners — all of them import the engine |
+| `licenses/` | moved | webfold-ai/cast `licenses/` | 76d8502 | the upstream licence texts and notices of the moved ports, with their NOTICE lines |
+| `docs/PRETRAINED-PORTS.md` | moved | webfold-ai/cast `docs/PRETRAINED-PORTS.md` | 76d8502 | the measurement record of the moved ports |
+| `runtime::registry`'s `time_series` and `foundation` faces | cut | webfold-ai/cast (as the engine's own faces) | 76d8502 | both faces were backed by `crate::cast`; with the engine gone there is nothing here to back them |
+| `src/foldtrain.rs`, `src/countlm.rs`, `src/arch.rs`, `src/data.rs` | kept | same | 76d8502 | the count LM, the token count LM, the ridge trainer and the safetensors reader the moved engine reads |
+
 ## Directories and manifests
 
 | path | action | destination | source rev | lines | reason |

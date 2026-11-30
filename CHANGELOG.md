@@ -8,6 +8,11 @@ under [Apache-2.0](./LICENSE).
 ## [Unreleased]
 
 ### Changed
+- **The forecast engine moves out** — `src/cast/`, `src/plant/`, `cast-cli-macro/`, the 26
+  `src/bin/` runners that import the engine, `licenses/` and `docs/PRETRAINED-PORTS.md` moved to
+  [webfold-ai/cast](https://github.com/webfold-ai/cast). `modelfold` keeps the fold substrate the
+  engine reads (the count LM, the token count LM, the closed-form ridge trainer, the safetensors
+  reader) and does not depend on `cast`.
 - **Licence: Apache-2.0** (relicensed 2026-11-08). Earlier entries that mention FSL-1.1-ALv2 are historical.
 - **Caretaker pass** — `CHANGELOG.md` (this file), `CONTRIBUTING.md`,
   `SECURITY.md`, `LICENSE`, `README.md`, `.github/dependabot.yml`,

@@ -6,8 +6,12 @@
 
 Learned-model primitives for the fold substrate, in Rust: closed-form training (`foldtrain`, `ridgefold`,
 `countlm`), weight quantisation (`quant`), Vulkan SPIR-V kernels and a compute runtime (`simt`, `simt_nn`,
-`gpu`), native inference for several published time-series and language models (`cast`, `arch`), and the
+`gpu`), native inference for published models (`arch`), and the
 `auto` distillation layer.
+
+The discretize-and-generate forecast engine (`cast`) and the permissive time-series model ports
+(TimesFM-2.5, Chronos-2, Toto, Kronos, GluonTS helpers) are their own crate:
+[webfold-ai/cast](https://github.com/webfold-ai/cast).
 
 ## What is in the box
 
@@ -39,8 +43,9 @@ none is peer reviewed. Weights are never in this repository.
 
 ## Licence and attribution
 
-Apache-2.0, see [LICENSE](LICENSE) and [NOTICE](NOTICE); third-party licence texts for the model ports are in
-[licenses/](licenses/); dependency licences in [THIRD-PARTY.md](THIRD-PARTY.md). Security: [SECURITY.md](SECURITY.md).
+Apache-2.0, see [LICENSE](LICENSE) and [NOTICE](NOTICE); the model ports' third-party licence texts live in
+[webfold-ai/cast](https://github.com/webfold-ai/cast) under `licenses/`; dependency licences in
+[THIRD-PARTY.md](THIRD-PARTY.md). Security: [SECURITY.md](SECURITY.md).
 Contributing: [CONTRIBUTING.md](CONTRIBUTING.md).
 
 TiRex is not in this repository: the port lives in [webfold-ai/cast-tirex](https://github.com/webfold-ai/cast-tirex)

@@ -4,7 +4,7 @@
 //!
 //! ## Why a sibling module, not a generalized [`crate::pipeline`]
 //!
-//! The registry's 9 faces do not share one input shape — `crate::pipeline` is inherently about
+//! The registry's 7 faces do not share one input shape — `crate::pipeline` is inherently about
 //! labelled TEXT (dedup, `Rubric`, class-balanced witness interleaving mean nothing for a numeric
 //! feature row). Forcing every face through one dispatcher was tried and reversed once already
 //! this session (the "six deciders" abstraction attempt over `guard`/`switchyard`/`spec_patch`,
@@ -23,11 +23,9 @@
 //! - **`jepa` is not in this family.** Its shape (`Vec<f32>` context → discrete class id) is
 //!   classification, not regression — pooling it here would compare RMSE against accuracy, which
 //!   isn't a comparison.
-//! - **`time_series`/`foundation` are not in this family either** and don't get their own sibling:
-//!   `foundation` already internally screens {direct, ridge, cast} by MDL ledger
-//!   (`crate::cast::foundation::Foundation::fit`), and `time_series` is a strictly more
-//!   constrained special case of it (always the cast head) — comparing them would be an ablation
-//!   of `foundation`'s own routing, not a second candidate.
+//! - **The time-series faces are not in this family either.** The cast-backed `time_series` and
+//!   `foundation` registry faces moved to the `cast` crate together with the forecast engine
+//!   they read, so this crate's registry no longer carries them.
 //! - **Vision/medical/audio/plant are unreachable from here.** None of them touch the registry at
 //!   all (`RotorLM`, `convfold`, and closed-form folds driven directly) — each would need its own
 //!   new registry face before any front door could reach it, a materially bigger project.

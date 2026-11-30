@@ -1,7 +1,7 @@
 //! `auto::tune` — the direct fix for hand-specifying all eight [`DistillConfig`] fields: a small,
 //! closed-form grid search, scored by holdout accuracy against the exact baseline
 //! [`crate::auto::label::majority_baseline`] measures. Same shape as
-//! [`crate::cast::foundation::Foundation::fit`] (propose → score → keep the best) — no gradient,
+//! the `cast` crate's `foundation::Foundation::fit` (propose → score → keep the best) — no gradient,
 //! no learning-rate-over-a-learning-rate, a bounded and honestly-reported sweep.
 //!
 //! `holdout_frac`/`min_holdout_accuracy` stop being caller-facing knobs entirely: fixed
