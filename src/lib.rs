@@ -124,18 +124,7 @@ pub use crate::train::foldjepa::{FoldJepa, FoldJepaReader};
 pub mod spectral;
 pub use spectral::{Coupling, SpectralEncoder};
 
-/// The systematic-trading primitives — bars → features → forecast → signal → risk → metrics,
-/// every layer an O(1) fold, gated by the measured ρ² forecastability law.
-pub use crate::runtime::market::{
-    Bar, EquityFold, FeatureFold, ForecastHead, Moments, Pipeline, RiskModel, SignalModel,
-};
 
-/// The NautilusTrader import — bar aggregation, indicators, and analysis statistics ported from
-/// `nautechsystems/nautilus_trader` (LGPL-3.0) onto the fold's `f64`/`u64` geometry, every
-/// primitive an O(1) incremental update.
-pub use crate::arch::nautilus::{
-    Atr, BarBuilder, BarType, Bollinger, Ema, ReturnsFold, Rsi, Sma, TimeBarAggregator, Wilder,
-};
 
 /// The tabular interaction fold — full feature-tuple target statistics with Kneser–Ney backoff
 /// (the TabPFN-class primitive the trading signal layer reads; also standalone for any tabular

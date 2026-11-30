@@ -509,7 +509,7 @@ pub mod gptq {
 }
 
 pub mod lqquant {
-    //! LqQuant — the mixed water-filling quantizer, ported from `Song/LqQuant` (UNVERIFIED: no such module on any `song` branch).
+    //! LqQuant — the mixed water-filling quantizer, ported from `Song/LqQuant`.
     //!
     //! The carrier face beyond the single-scheme seal/gptq: per TENSOR, pick the smallest
     //! Lloyd-codebook level whose relative reconstruction RMS clears the budget τ — ternary

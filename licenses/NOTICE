@@ -1,4 +1,5 @@
-modelfold pretrained-model ports (src/cast/{timesfm,chronos2,tirex,toto,kronos}.rs)
+modelfold pretrained-model ports (src/cast/{timesfm,chronos2,toto,kronos}.rs) and the GluonTS evaluation
+helpers (src/cast/gluonts.rs)
 
 These files are independent Rust implementations of the inference code of the following models. They do not
 contain or distribute the models' weights. Use of the weights is governed by each publisher's licence.
@@ -11,7 +12,7 @@ contain or distribute the models' weights. Use of the weights is governed by eac
 - Kronos. Copyright (c) 2025 ShiYu. MIT License. https://github.com/shiyu-coder/Kronos. Model weights:
   NeoQuasar/Kronos-small and NeoQuasar/Kronos-Tokenizer-base (Hugging Face), MIT License. Please cite Shi et al.,
   "Kronos: A Foundation Model for the Language of Financial Markets", arXiv:2508.02739 (2025).
-- TiRex. This product includes materials developed at NXAI that are licensed under the NXAI Community License,
-  Copyright (c) NXAI GmbH, All Rights Reserved. Built with technology from NXAI. https://github.com/NX-AI/tirex
+- GluonTS evaluation helpers (src/cast/gluonts.rs). Copyright Amazon.com, Inc. or its affiliates. Apache License 2.0.
+  https://github.com/awslabs/gluonts
 
 The full licence texts are in licenses/<model>/LICENSE.

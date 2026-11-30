@@ -87,7 +87,6 @@ pub mod skill;
 pub mod stamps;
 pub mod tabular;
 pub mod timesfm;
-pub mod tirex;
 pub mod toto;
 pub mod trace;
 
