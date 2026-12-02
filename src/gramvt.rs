@@ -17,7 +17,9 @@
 /// Row-major design matrix: `n` rows, `d` columns.
 #[derive(Clone, Copy)]
 pub struct Design {
+    /// Number of rows (observations).
     pub n: usize,
+    /// Number of columns (features per observation).
     pub d: usize,
 }
 
@@ -71,7 +73,11 @@ pub fn attention_from_gram(d: usize, g: &[f64], out: &mut [f64]) {
         }
         let mut b2 = 0usize;
         while b2 < d {
-            out[a * d + b2] = if rowsum != 0.0 { g[a * d + b2] / rowsum } else { 0.0 };
+            out[a * d + b2] = if rowsum != 0.0 {
+                g[a * d + b2] / rowsum
+            } else {
+                0.0
+            };
             b2 += 1usize;
         }
         a += 1usize;
@@ -131,8 +137,9 @@ pub fn ridge_solve(d: usize, g: &[f64], h: &[f64], lambda: f64, w: &mut [f64]) -
             return false;
         }
         w[i2] = acc / pivot;
-        i2 = i2;
-        if i2 == 0usize { break; }
+        if i2 == 0usize {
+            break;
+        }
     }
     true
 }
@@ -140,7 +147,13 @@ pub fn ridge_solve(d: usize, g: &[f64], h: &[f64], lambda: f64, w: &mut [f64]) -
 /// Multi-scale patch lift: for each scale `s` (patch side in pixels) walk the grid with stride
 /// `s`, copying the `s×s` block into the row. This is the Toeplitz unfolding, done as an index
 /// walk so the extraction has no iterator state.
-pub fn patch_lift(width: usize, height: usize, pixels: &[f64], scale: usize, out: &mut [f64]) -> usize {
+pub fn patch_lift(
+    width: usize,
+    height: usize,
+    pixels: &[f64],
+    scale: usize,
+    out: &mut [f64],
+) -> usize {
     if scale == 0usize || width < scale || height < scale {
         return 0usize;
     }

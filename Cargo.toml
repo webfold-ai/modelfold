@@ -4,7 +4,7 @@ name = "modelfold"
 version = "0.1.0"
 edition = "2021"
 license = "Apache-2.0"
-description = "The ML primitives of x = B/U — emit (GPU kernel-gen), carrier (quantization), and the fold (closed-form training) — standing on the apeiron Table. The reusable substrate a serving application composes."
+description = "The ML primitives of x = B/U — carrier (quantization) and the fold (closed-form training) — standing on the apeiron Table. The reusable substrate a serving application composes."
 
 # Rust Implementation Standard clause 4.2 / Annex E.2. The gates read this field to
 # decide which controls apply; a crate with no profile has no controls above the L1 floor.
@@ -41,10 +41,6 @@ default = ["codec"]
 # The `.seed` store faces (Seal::pack/unpack, CountLM save/load, gptq chart serialization) that ride
 # wirefold's codec — the code guarded by `#[cfg(feature = "codec")]` in these modules. On by default.
 codec = []
-# The sovereign GPU runtime (src/gpu): dlopen Vulkan device + dispatch. The kernel-gen (simt/simt_nn)
-# stays always-on; this gates the runtime that dispatches it, and it forwards to the pinned
-# `apeiron/gpu` (off by default upstream) because src/gpu re-exports that runtime.
-gpu = ["apeiron/gpu"]
 # The example-only features (`s3`, `mrnet`, `vision-teachers`, `ont-tools`, `voice-tools`,
 # `diagnostic-examples`, `aubio`, `bench`), their optional dependencies (`transport`, `parquet`,
 # `arrow-array`, `arrow-schema`), the `fontdue` dev-dependency and the explicit example targets
