@@ -6134,7 +6134,6 @@ pub mod moe {
     }
 }
 
-
 pub mod speclane {
     //! Spectral κ — the **distributional** resonance code that recalls by MEANING, not spelling.
     //!

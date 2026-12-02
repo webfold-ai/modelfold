@@ -1,10 +1,10 @@
-
+//! Learned-model primitives: closed-form training, count language models, quantisation,
+//! CPU inference, and distillation over the Apeiron fold substrate.
 
 /// The spectral lane — a position-aware embedding via `SpectralFold` (co-occurrence
 /// accumulate → top eigenmodes → per-node coordinate), the semantic key that makes
 /// king/monarch relations recoverable in closed form.
 pub use crate::arch::speclane::{agree, band_code, cosine, SpectralEmbed, SpectralLane};
-
 
 /// Semantic storage — the surface-token position index built over `crate::runtime::finder::ColdStore`.
 pub use crate::runtime::finder::{ColdStore, ContinuationFinder};
@@ -12,7 +12,6 @@ pub use crate::runtime::finder::{ColdStore, ContinuationFinder};
 /// Byte-level BPE — the GPT-2/Llama scheme HuggingFace ships, lifted from
 /// `tokenizer.json` through wirefold's own JSON parser.   CITATION-EXEMPT: HuggingFace `tokenizers` artifact, a data file, not a repo path
 pub use crate::text::bpe::{Bpe, Merge};
-
 
 /// The Table's *learning* face — `CountLM`, a byte LM trained by the count/accumulate merge (exact,
 /// order-free, exactly unfoldable), read by Kneser–Ney. The hashmap used as a learner.
@@ -26,12 +25,9 @@ pub use crate::data::dna::{base_bits, DnaFold, DnaReader};
 /// is the unit of generalization. Sparse (vocab ~50k) KNx read + the session two-table `genDistKN`.
 pub use countlm::{resonance_canon, resonance_code, CountLM, ResonanceLane};
 
-
-
 /// Token-ID CountLM decoder for arbitrary vocabularies — the same count/freeze/generate path for
 /// ViT patch tokens, image codes, or any other `u32` token stream.
 pub use crate::arch::token_countlm::{FoldPhases, TokenCountLM};
-
 
 /// Byte-level BPE — the GPT-2/Llama scheme HuggingFace ships, lifted from `tokenizer.json` through   CITATION-EXEMPT: HuggingFace `tokenizers` artifact, a data file, not a repo path
 /// wirefold's own JSON parser. A *model* primitive, not a serving one: every token stream this
@@ -48,12 +44,8 @@ pub use ::tokenizer::artifact as tokenizer;
 /// The artifact tokenizer, also available through the compatibility `tokenizer` module.
 pub use tokenizer::Tokenizer;
 
-
-
 pub use crate::train::finetune::FoldAdapter;
 pub mod quant;
-
-
 
 /// Nemotron-H 30B-A3B hybrid (Mamba2 + MoE + Attention) — the `.nht` seed format, the lift from
 /// a sharded BF16 safetensors checkpoint, and the CPU forward. Lowered to the q20 carrier.
@@ -61,17 +53,9 @@ pub mod quant;
 /// does not. Semantics read from a working reference, not inferred; see the module doc.
 pub mod text;
 
-pub use crate::train::crossmoment::{CrossEncoder, CrossMoment};
 pub use crate::train::cca::{Cca, CcaEncoder, LdaEncoder};
+pub use crate::train::crossmoment::{CrossEncoder, CrossMoment};
 pub use crate::train::ridgefold::{RidgeFold, RidgeStream};
-
-
-
-
-
-
-
-
 
 /// Closed-form ridge head adapter — `RidgeFold`, the weight-update finetune: accumulate the ridge
 /// normal equations over a domain and solve the anchored head in closed form (`Train.lean`), exact
@@ -98,8 +82,6 @@ pub use crate::runtime::registry::{
 };
 pub use foldtrain::{fit_logistic, one_hot, CpuBackend, FoldTrainer, GramBackend, LinearHead};
 
-
-
 /// The fold-trained NullSeed — `foldlm`: suffix one-hots + a seed-regenerable random mix, the
 /// ridge readout solved closed-form, ternary-collapsed by `gptq` on the trainer's own drag. No
 /// gradients anywhere; fit time is a reported metric (`Train.lean`, `TrainingCollapse.lean`).
@@ -120,14 +102,10 @@ pub use crate::train::foldjepa::{FoldJepa, FoldJepaReader};
 pub mod spectral;
 pub use spectral::{Coupling, SpectralEncoder};
 
-
-
 /// The tabular interaction fold — full feature-tuple target statistics with Kneser–Ney backoff
 /// (the TabPFN-class primitive the trading signal layer reads; also standalone for any tabular
 /// task where the exact interaction is the signal).
 pub use crate::data::tabular::TabFold;
-
-
 
 /// A learned vector Lloyd codebook — the generalisation of `boost::quant::fit`
 /// (`Song/BoostKernel` (on song's unmerged branch `clay/song-boost-tabular-integer-grid`, `4dec433`)'s `lloydFit`) from a scalar to an arbitrary-dimensional feature.
@@ -154,7 +132,6 @@ pub mod gramvt;
 pub mod integrity;
 pub use crate::data::column::{Column, ColumnField};
 
-
 pub mod arch;
 pub mod data;
 pub mod runtime;
@@ -163,4 +140,3 @@ pub mod runtime;
 /// architecture, applied to a new input type.
 pub mod text_embed;
 pub mod train;
-
