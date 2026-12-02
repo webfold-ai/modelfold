@@ -28,11 +28,11 @@ pub mod gptq {
     //!
     //! **Two consumptions of the one code set** (a library supports both):
     //! - **Path A — the affine code chart.** [`Quant::codes`] + [`Quant::scale`] IS the `(code, d, m)`
-    //!   chart the DP4A carriers read (`w ≈ d·c`, the same shape as [`crate::quant::seal`] / [`crate::simt::Carrier`]);
+    //!   chart the DP4A carriers read (`w ≈ d·c`, the same shape as [`crate::quant::seal`] / `apeiron::gpu::simt::Carrier`);
     //!   the 27 levels ride a wide carrier and the dot is an integer multiply-accumulate.
     //! - **Path B — the balanced-trit planes.** [`Quant::trit_planes`] splits each code
     //!   `c = Σ_k tₖ·3ᵏ`, `tₖ ∈ {−1,0,+1}` (`TernaryDP4A.balanced_ternary_lossless`), into `L` planes. Each plane is
-    //!   a [`crate::simt::Carrier::Q2`] chart (`{0,1,2}` codes, `w = place·s·(q−1)`), so the dot is the
+    //!   an `apeiron::gpu::simt::Carrier::Q2` chart (`{0,1,2}` codes, `w = place·s·(q−1)`), so the dot is the
     //!   multiply-free `Σ₊ − Σ₋` (`TernaryDP4A.ternary_dot_two_mask`) and the planes recombine by place value
     //!   (`TernaryDP4A.dot_plane_sum`). Same numbers as Path A; the multiply-free win is realized on multiplier-poor /
     //!   energy-bound substrates (`InstructionEnergy.transport_is_majority`) and the transport floor is
@@ -76,7 +76,7 @@ pub mod gptq {
         }
     }
 
-    /// One balanced-ternary plane in the [`crate::simt::Carrier::Q2`] chart: `{0,1,2}` codes with
+    /// One balanced-ternary plane in the `apeiron::gpu::simt::Carrier::Q2` chart: `{0,1,2}` codes with
     /// per-(row, group) `(d, m) = (place·s, −place·s)`, so `d·q + m = place·s·(q−1) = place·s·t`.
     pub struct Q2Plane {
         /// Place value `3ᵏ` for plane `k` — how this plane's ternary dot recombines with the others.
@@ -418,7 +418,7 @@ pub mod gptq {
     }
 
     /// The carrier's asymmetric affine chart — codes `q ∈ 0..=levels`, per-(row, group) `(d, lo)`,
-    /// dequant `w ≈ d·q + lo`. Exactly [`crate::simt::Carrier`]'s DP4A chart, but the codes carry
+    /// dequant `w ≈ d·q + lo`. Exactly `apeiron::gpu::simt::Carrier`'s DP4A chart, but the codes carry
     /// GPTQ error-feedback instead of a naive per-block min/max fit.
     pub struct AffineChart {
         /// Codes `q ∈ 0..=levels`, row-major `[out, n]`.
@@ -1566,7 +1566,7 @@ pub mod seal {
     //!
     //! This module ports the proven core — `aware_scale` + the importance-weighted affine block fit
     //! (`fit_blocks`) — producing the (code, d, m) chart the GPU gemv already consumes
-    //! ([`crate::simt::Carrier`]). The further refinements in `seal.py` (the Hadamard rotor, the   CITATION-EXEMPT: upstream SEAL, a tree outside `fold`
+    //! (`apeiron::gpu::simt::Carrier`). The further refinements in `seal.py` (the Hadamard rotor, the   CITATION-EXEMPT: upstream SEAL, a tree outside `fold`
     //! water-fill bit dials, recursive scale quantization) are follow-ons, not yet ported.
     //!
     //! **Quantization is one face of the `.seed` collapse `x = B/U`** (`theory/SEED_SPEC.md`: one

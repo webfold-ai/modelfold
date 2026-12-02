@@ -2,6 +2,10 @@
 
 # Trainer qualification (gate 2)
 
+Historical qualification record: the SIMT-specific NullSeed GPU offload and `gpu` feature
+mentioned below have since been removed. NullSeed retains its CPU training path; the old GPU
+exclusions are not instructions for building the current crate.
+
 `examples/qualify.rs` is the set of checks that must pass whenever a model, kernel, optimiser or training or
 distributed code changes, and before any real run. It prints one `PASS` / `FAIL` / `NOT RUN` line per check with the
 measured deviation and the tolerance it was judged against, exits nonzero if any check FAILs, and with

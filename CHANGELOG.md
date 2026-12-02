@@ -8,6 +8,12 @@ under [Apache-2.0](./LICENSE).
 ## [Unreleased]
 
 ### Changed
+- **Redundant SIMT surfaces removed** — removed `simt`, `simt_nn`, the `gpu` re-export and feature,
+  the standalone SPIR-V validator tests, and NullSeed's SIMT-specific GPU offload. NullSeed's
+  forward/backward now call the existing CPU GEMMs directly; GPU primitives remain owned by
+  `apeiron::gpu`. Medical modules were already removed in `04bd9f9`; plant already moved with
+  the forecast engine in `8e93576` (PR #47), including its `surface` caller. No implementations
+  are copied or moved in this removal.
 - **The forecast engine moves out** — `src/cast/`, `src/plant/`, `cast-cli-macro/`, the 26
   `src/bin/` runners that import the engine, `licenses/` and `docs/PRETRAINED-PORTS.md` moved to
   [webfold-ai/cast](https://github.com/webfold-ai/cast). `modelfold` keeps the fold substrate the

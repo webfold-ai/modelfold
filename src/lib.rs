@@ -1,7 +1,4 @@
 
-pub mod simt;
-#[path = "simt_nn/mod.rs"]
-pub mod simt_nn;
 
 /// The spectral lane — a position-aware embedding via `SpectralFold` (co-occurrence
 /// accumulate → top eigenmodes → per-node coordinate), the semantic key that makes
@@ -150,12 +147,8 @@ pub use crate::quant::veccode::VecCodebook;
 /// free of a `bedrock` dep — the cycle `bedrock → modelfold → bedrock` would otherwise form).
 /// The downstream `impl LorelakeApi for bedrock::iotadb::Lorelake` bridge is a one-liner outside
 /// this crate.
-/// The GPU runtime (device / buffer / pipeline / dispatch) that dispatches the `simt`/`simt_nn`
-/// kernel builders — the device-side parallel of the apeiron Table. Sovereign dlopen Vulkan FFI.
 pub mod checkpoint;
 pub mod gramvt;
-#[cfg(feature = "gpu")]
-pub mod gpu;
 /// The shared defence of the persisted formats against truncated and corrupted input: the trailing
 /// checksum the new format versions end in, and a bounds-checked reader for untrusted bytes.
 pub mod integrity;
@@ -164,7 +157,6 @@ pub use crate::data::column::{Column, ColumnField};
 
 pub mod arch;
 pub mod data;
-/// Medical model folds and their domain-specific image/volume lifts.
 pub mod runtime;
 /// Fold-native text embedding — hash-trick n-gram counts through `arch::RandomLayer`'s fixed
 /// random projection. See the module doc for why this is the `REG-4` baseline, not a new

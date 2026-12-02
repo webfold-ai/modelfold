@@ -5,8 +5,7 @@
 > **Preview build.** Research code, not published to crates.io (`publish = false`), no stability, compatibility or support guarantee, results not peer reviewed.
 
 Learned-model primitives for the fold substrate, in Rust: closed-form training (`foldtrain`, `ridgefold`,
-`countlm`), weight quantisation (`quant`), Vulkan SPIR-V kernels and a compute runtime (`simt`, `simt_nn`,
-`gpu`), native inference for published models (`arch`), and the
+`countlm`), weight quantisation (`quant`), native CPU inference for published models (`arch`), and the
 `auto` distillation layer.
 
 The discretize-and-generate forecast engine (`cast`) and the permissive time-series model ports
@@ -18,9 +17,9 @@ The discretize-and-generate forecast engine (`cast`) and the permissive time-ser
 - **Fold training.** Training as an order-free accumulate: a closed-form ridge solve over the Gram matrix
   (the standard mathematical term; the platform's kernel for building it is the syrk / wsyrk family), exactly
   removable (`unfold`), shard-mergeable. `countlm` is a count-based language model.
-- **Quantisation and kernels.** GPTQ-style quantisation (`quant`), `seal`, quantised GEMV and DP4A kernels,
-  and a runtime that `dlopen`s `libvulkan.so.1` and dispatches SPIR-V (feature `gpu`). The runtime paths are
-  re-exported from the pinned `apeiron::gpu`; the kernel builders stay local.
+- **Quantisation.** GPTQ-style quantisation (`quant`) and `seal`. GPU runtime and SIMT primitives
+  belong to `apeiron::gpu`, not this crate; the local transformer glue kernels and NullSeed GPU offload
+  have been removed. NullSeed training uses the existing CPU GEMMs.
 
 
 ## Build
@@ -32,7 +31,7 @@ cargo test --release
 
 The crate has pinned git dependencies on `webfold-ai/guardfold`, `tokenizer`, `wirefold`, `apeiron`, `boost` and
 `transcode`; all must be readable by you for the build to succeed (`guardfold` is private at the time of this
-audit). The `gpu` feature forwards to the pinned `apeiron/gpu`. Build with
+audit). Build with
 `RUSTFLAGS="-C target-cpu=native"` for the dense kernels.
 
 ## Claims and results

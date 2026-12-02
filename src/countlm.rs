@@ -1,6 +1,6 @@
 //! `CountLM` — the fold-model: a byte language model whose entire state IS a [`apeiron::map::hashtrinity::Table`].
 //!
-//! The Table's CPU face is a hashmap; its GPU face (`crate::gpu`) is quantized compute; this is its
+//! The Table's CPU face is a hashmap; its GPU face (`apeiron::gpu`) is quantized compute; this is its
 //! **learning** face. Training is the count/accumulate merge over the suffix filtration (one pass,
 //! `+`, no SGD, no backprop); the read is modified Kneser–Ney with continuation counts (KNx), whose
 //! discounts are read off the table's own count-of-counts (zero tuned parameters). Because the

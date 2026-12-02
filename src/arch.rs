@@ -3473,12 +3473,7 @@ pub mod nht {
 }
 
 pub mod nullseed {
-    //! nullseed — merged module.
-    //!
-    //! Was 2 sibling files (nullseed.rs, nullseed_gpu.rs). They were one
-    //! subsystem split across near-identical names, which is the shape nobody can hold in
-    //! their head and the shape an agent picks the wrong member of. Each is now an inline
-    //! submodule: `crate::arch::nullseed::<name>`, same items, same tests, one file.
+    //! NullSeed's CPU trainer. Forward and backward use the pool-parallel GEMMs in [`core`].
 
     pub mod core {
         //! `NullSeed` — the native-ternary from-scratch trainer: the six-ops cell
@@ -3931,7 +3926,7 @@ pub mod nullseed {
         /// uses — the iterative middle rung of the fold's exact inverse-sqrt (`Runtime.Model.zcaMatrix`), pointed
         /// at the gradient's Gram instead of the data's. Frobenius pre-scale puts `σ_max≤1` into the quintic's
         /// basin; we work the SMALLER dimension's Gram (transpose if `m>n`) so the `r×r` matmuls are `min(m,n)²`.
-        /// Returns `O`, same `m×n` shape. All matmuls are `gemm_nt`/`gemm_nn` — pool-parallel, GPU-liftable.
+        /// Returns `O`, same `m×n` shape. All matmuls are `gemm_nt`/`gemm_nn` — pool-parallel.
         pub fn newton_schulz(b: &[f32], m: usize, n: usize) -> Vec<f32> {
             const STEPS: usize = 5;
             const A: f32 = 3.4445;
@@ -3977,22 +3972,6 @@ pub mod nullseed {
             } else {
                 x
             }
-        }
-
-        /// `NS_GPU=1` on a build WITHOUT `--features gpu` used to run the CPU path in silence — three
-        /// round-robin passes were measured against a binary that had no GPU code in it before the missing
-        /// "offloading the 3 GEMMs to …" line was noticed. A flag that is read and ignored is a silent
-        /// failure; say so, once.
-        #[cfg(not(feature = "gpu"))]
-        fn warn_gpu_feature_off() {
-            static W: std::sync::OnceLock<()> = std::sync::OnceLock::new();
-            W.get_or_init(|| {
-                if std::env::var("NS_GPU").ok().as_deref() == Some("1") {
-                    eprintln!(
-                    "NS_GPU=1 but this binary was built WITHOUT `--features gpu`; running on CPU"
-                );
-                }
-            });
         }
 
         /// Optimizer select: `NS_OPT=muon` → the native whitening optimizer; else AdamW. Read once.
@@ -4291,14 +4270,6 @@ pub mod nullseed {
             adam_v: Vec<f32>,
             /// AdamW step count.
             pub t: u64,
-            /// The GPU offload context (the three GEMMs on the 5080) — `Some` only when `NS_GPU=1` (or
-            /// [`NullSeed::enable_gpu`]) succeeded. `RefCell` because `forward`/`backward` are `&self` but
-            /// the offload mutates its pipeline caches; touched only from the sequential matmul sites.
-            #[cfg(feature = "gpu")]
-            gpu: Option<std::cell::RefCell<crate::arch::nullseed::gpu::GpuOffload>>,
-            /// Whether GPU init has been attempted (so a failed bring-up isn't retried every step).
-            #[cfg(feature = "gpu")]
-            gpu_tried: bool,
         }
 
         /// A tiny deterministic RNG (the house xorshift) with uniform and Box–Muller normal draws.
@@ -4377,10 +4348,6 @@ pub mod nullseed {
                     adam_m: vec![0f32; np],
                     adam_v: vec![0f32; np],
                     t: 0,
-                    #[cfg(feature = "gpu")]
-                    gpu: None,
-                    #[cfg(feature = "gpu")]
-                    gpu_tried: false,
                 }
             }
 
@@ -4410,78 +4377,6 @@ pub mod nullseed {
                         }
                     }
                 }
-            }
-
-            /// Force the three GEMMs onto the GPU, buffers sized for `m = bsz·block` rows. `Err` = device
-            /// bring-up failed (caller falls back to CPU). Bypasses the `NS_GPU` env gate — the direct
-            /// handle the correctness check uses to put one model on GPU and another on CPU in one process.
-            #[cfg(feature = "gpu")]
-            pub fn enable_gpu(&mut self, m: usize) -> Result<(), String> {
-                let g = crate::arch::nullseed::gpu::GpuOffload::new(&self.cfg, m)?;
-                self.gpu = Some(std::cell::RefCell::new(g));
-                self.gpu_tried = true;
-                Ok(())
-            }
-
-            /// Lazily route to the GPU when `NS_GPU=1` (once — a failed bring-up is not retried). Prints a
-            /// single line on success or on the graceful fallback.
-            #[cfg(feature = "gpu")]
-            fn maybe_init_gpu(&mut self, m: usize) {
-                if self.gpu_tried {
-                    return;
-                }
-                self.gpu_tried = true;
-                if std::env::var("NS_GPU").ok().as_deref() != Some("1") {
-                    return;
-                }
-                match crate::arch::nullseed::gpu::GpuOffload::new(&self.cfg, m) {
-                    Ok(g) => {
-                        eprintln!("NS_GPU: offloading the 3 GEMMs to {}", g.device_name());
-                        self.gpu = Some(std::cell::RefCell::new(g));
-                    }
-                    Err(e) => eprintln!("NS_GPU=1 but GPU unavailable ({e}); running on CPU"),
-                }
-            }
-
-            /// `gemm_nt` — GPU when the offload is live, else the CPU kernel.
-            #[inline]
-            fn mm_nt(&self, a: &[f32], b: &[f32], out: &mut [f32], m: usize, n: usize, k: usize) {
-                #[cfg(feature = "gpu")]
-                if let Some(g) = &self.gpu {
-                    g.borrow_mut().gemm_nt(a, b, out, m, n, k);
-                    return;
-                }
-                gemm_nt(a, b, out, m, n, k);
-            }
-
-            /// `gemm_nn` — GPU when the offload is live, else the CPU kernel.
-            #[inline]
-            fn mm_nn(&self, a: &[f32], b: &[f32], out: &mut [f32], m: usize, n: usize, l: usize) {
-                #[cfg(feature = "gpu")]
-                if let Some(g) = &self.gpu {
-                    g.borrow_mut().gemm_nn(a, b, out, m, n, l);
-                    return;
-                }
-                gemm_nn(a, b, out, m, n, l);
-            }
-
-            /// `gemm_tn_add` — GPU when the offload is live, else the CPU kernel.
-            #[inline]
-            fn mm_tn_add(
-                &self,
-                a: &[f32],
-                b: &[f32],
-                out: &mut [f32],
-                m: usize,
-                n: usize,
-                k: usize,
-            ) {
-                #[cfg(feature = "gpu")]
-                if let Some(g) = &self.gpu {
-                    g.borrow_mut().gemm_tn_add(a, b, out, m, n, k);
-                    return;
-                }
-                gemm_tn_add(a, b, out, m, n, k);
             }
 
             /// Forward pass over a batch (`idx.len() = bsz·block` tokens, row-major sequences). Fills the
@@ -4529,7 +4424,7 @@ pub mod nullseed {
                     if a8 {
                         a8_quant(&mut w.h1[l], m, c);
                     }
-                    self.mm_nt(
+                    gemm_nt(
                         &w.h1[l],
                         &deq[qkv..qkv + 3 * c * c],
                         &mut w.qkv[l],
@@ -4541,7 +4436,7 @@ pub mod nullseed {
                     if a8 {
                         a8_quant(&mut w.att[l], m, c);
                     }
-                    self.mm_nt(&w.att[l], &deq[proj..proj + c * c], &mut w.tmp, m, c, c);
+                    gemm_nt(&w.att[l], &deq[proj..proj + c * c], &mut w.tmp, m, c, c);
                     add(xin, &w.tmp[..m * c], &mut w.xmid[l]);
                     rmsnorm_fwd(
                         &w.xmid[l],
@@ -4554,7 +4449,7 @@ pub mod nullseed {
                     if a8 {
                         a8_quant(&mut w.h2[l], m, c);
                     }
-                    self.mm_nt(
+                    gemm_nt(
                         &w.h2[l],
                         &deq[up..up + 4 * c * c],
                         &mut w.up[l],
@@ -4566,7 +4461,7 @@ pub mod nullseed {
                     if a8 {
                         a8_quant(&mut w.s[l], m, 4 * c);
                     }
-                    self.mm_nt(
+                    gemm_nt(
                         &w.s[l],
                         &deq[down..down + 4 * c * c],
                         &mut w.tmp,
@@ -4578,7 +4473,7 @@ pub mod nullseed {
                 }
                 let gf = cfg.gf_off();
                 rmsnorm_fwd(&w.x[ll], &deq[gf..gf + c], &mut w.hf, &mut w.rf, m, c);
-                self.mm_nt(
+                gemm_nt(
                     &w.hf,
                     &deq[cfg.head_off()..cfg.head_off() + v * c],
                     &mut w.logits,
@@ -4622,8 +4517,8 @@ pub mod nullseed {
                         axpy(1.0, &w.logits[r * v..(r + 1) * v], &mut g[bo..bo + v]);
                     }
                 }
-                self.mm_tn_add(&w.logits, &w.hf, &mut g[ho..ho + v * c], m, v, c);
-                self.mm_nn(&w.logits, &deq[ho..ho + v * c], &mut w.dh, m, c, v);
+                gemm_tn_add(&w.logits, &w.hf, &mut g[ho..ho + v * c], m, v, c);
+                gemm_nn(&w.logits, &deq[ho..ho + v * c], &mut w.dh, m, c, v);
                 let gf = cfg.gf_off();
                 w.dx[..m * c].fill(0.0);
                 {
@@ -4642,7 +4537,7 @@ pub mod nullseed {
                 for l in (0..ll).rev() {
                     let (g1o, g2o, qkvo, projo, upo, downo) = cfg.loff(l);
                     // xout = xmid + s·Wdownᵀ : dx is d(xout); residual passes dx to xmid.
-                    self.mm_tn_add(
+                    gemm_tn_add(
                         &w.dx,
                         &w.s[l],
                         &mut g[downo..downo + 4 * c * c],
@@ -4650,7 +4545,7 @@ pub mod nullseed {
                         c,
                         4 * c,
                     );
-                    self.mm_nn(
+                    gemm_nn(
                         &w.dx,
                         &deq[downo..downo + 4 * c * c],
                         &mut w.ds,
@@ -4659,8 +4554,8 @@ pub mod nullseed {
                         c,
                     );
                     silu_bwd(&mut w.ds[..m * 4 * c], &w.up[l]);
-                    self.mm_tn_add(&w.ds, &w.h2[l], &mut g[upo..upo + 4 * c * c], m, 4 * c, c);
-                    self.mm_nn(&w.ds, &deq[upo..upo + 4 * c * c], &mut w.dh, m, c, 4 * c);
+                    gemm_tn_add(&w.ds, &w.h2[l], &mut g[upo..upo + 4 * c * c], m, 4 * c, c);
+                    gemm_nn(&w.ds, &deq[upo..upo + 4 * c * c], &mut w.dh, m, c, 4 * c);
                     rmsnorm_bwd(
                         &w.dh[..m * c],
                         &w.xmid[l],
@@ -4672,8 +4567,8 @@ pub mod nullseed {
                         c,
                     );
                     // xmid = xin + att·Wprojᵀ : dx now d(xmid); residual passes to xin.
-                    self.mm_tn_add(&w.dx, &w.att[l], &mut g[projo..projo + c * c], m, c, c);
-                    self.mm_nn(&w.dx, &deq[projo..projo + c * c], &mut w.datt, m, c, c);
+                    gemm_tn_add(&w.dx, &w.att[l], &mut g[projo..projo + c * c], m, c, c);
+                    gemm_nn(&w.dx, &deq[projo..projo + c * c], &mut w.datt, m, c, c);
                     w.dqkv[..m * 3 * c].fill(0.0);
                     attention_bwd(
                         &w.datt,
@@ -4686,7 +4581,7 @@ pub mod nullseed {
                         h,
                         hd,
                     );
-                    self.mm_tn_add(
+                    gemm_tn_add(
                         &w.dqkv,
                         &w.h1[l],
                         &mut g[qkvo..qkvo + 3 * c * c],
@@ -4694,7 +4589,7 @@ pub mod nullseed {
                         3 * c,
                         c,
                     );
-                    self.mm_nn(
+                    gemm_nn(
                         &w.dqkv,
                         &deq[qkvo..qkvo + 3 * c * c],
                         &mut w.dh,
@@ -4725,10 +4620,6 @@ pub mod nullseed {
             /// One training step: refresh the dequant, forward, backward, AdamW. Returns the batch mean
             /// nll (nats) — the spec's train loss.
             pub fn step(&mut self, w: &mut Work, idx: &[usize], targets: &[usize], lr: f32) -> f64 {
-                #[cfg(feature = "gpu")]
-                self.maybe_init_gpu(idx.len());
-                #[cfg(not(feature = "gpu"))]
-                warn_gpu_feature_off();
                 self.refresh();
                 let loss = self.forward(w, idx, Some(targets), true);
                 w.grad.fill(0.0);
@@ -5107,10 +4998,6 @@ pub mod nullseed {
                             adam_m: vec![0f32; np],
                             adam_v: vec![0f32; np],
                             t: 0,
-                            #[cfg(feature = "gpu")]
-                            gpu: None,
-                            #[cfg(feature = "gpu")]
-                            gpu_tried: false,
                         },
                         chars,
                     ))
@@ -5216,10 +5103,6 @@ pub mod nullseed {
                     adam_m: take(1),
                     adam_v: take(2),
                     t,
-                    #[cfg(feature = "gpu")]
-                    gpu: None,
-                    #[cfg(feature = "gpu")]
-                    gpu_tried: false,
                 })
             }
         }
@@ -5790,33 +5673,6 @@ pub mod nullseed {
                 );
             }
 
-            /// THE GATE, on the GPU path: the same finite-difference gradient check with the three GEMMs
-            /// offloaded to the device. Skips gracefully if no Vulkan device is present. The analytic
-            /// gradient (GPU backward) must match central differences of the GPU forward, per tensor type.
-            #[cfg(feature = "gpu")]
-            #[test]
-            fn grad_check_gpu() {
-                let (cfg, idx, tgt) = tiny();
-                let mut m = NullSeed::new(cfg, Mode::Fp, 0xabc);
-                if m.enable_gpu(idx.len()).is_err() {
-                    eprintln!("grad_check_gpu: no GPU, skipping");
-                    return;
-                }
-                let mut w = Work::new(&cfg, 2);
-                m.refresh();
-                m.forward(&mut w, &idx, Some(&tgt), true);
-                w.grad.fill(0.0);
-                m.backward(&mut w, &idx);
-                let g = w.grad.clone();
-                // same NaN-propagating reduction as the CPU gate — a device that returns a NaN buffer is at
-                // least as likely as a wrong one, and used to read as `max_rel == 0.0`.
-                let max_rel = max_rel_grad_err(&mut m, &mut w, &idx, &tgt, &g, &grad_probes(&cfg));
-                assert!(
-                    max_rel < 3e-2,
-                    "GPU-path gradient mismatch, max rel err {max_rel:.2e}"
-                );
-            }
-
             /// The STE surface: in ternary mode the forward runs on the dequant, and `dW` lands on the
             /// float shadow — check the DIRECTIONAL derivative against finite differences along a random
             /// direction of the fp (non-quantized) parameters, where the loss is differentiable.
@@ -5896,638 +5752,6 @@ pub mod nullseed {
                         last < l0 - 0.3,
                         "{mode:?}: loss must descend on a memorizable batch: {l0:.3} → {last:.3}"
                     );
-                }
-            }
-        }
-    }
-
-    // Carries the `#[cfg(feature = "gpu")]` this module had at its declaration site in lib.rs.
-    // Inlining a cfg-gated module silently drops the gate — the code then always compiles and
-    // reaches for `crate::gpu`, which is itself gated, so it fails only under the default feature
-    // set. The attribute belongs on the item now that the declaration is gone.
-    #[cfg(feature = "gpu")]
-    pub mod gpu {
-        //! GPU offload for the `nullseed` trainer's three heavy f32 GEMMs — the emit face wired into the
-        //! training step. `forward`/`backward` funnel every matmul through `gemm_nt` / `gemm_nn` /
-        //! `gemm_tn_add` (nullseed.rs); this module mirrors those three signatures and dispatches them to
-        //! the RTX 5080.
-        //!
-        //! **Two GPU paths** (fallback → tensor cores):
-        //! * MILESTONE 2 — the batched GEMV ([`crate::simt::gemv_batch_bytes`]) + the dW reduction
-        //!   ([`crate::simt::gemm_dw_bytes`]): numerically EXACT (f32), but memory-bound — the GEMV re-reads
-        //!   the weight per batch row (O(m·n·k) traffic), so it loses to the CPU. The validated default.
-        //! * MILESTONE 3 — the cooperative-matrix tiled GEMM ([`crate::simt::coopmat_gemm_bytes`]): the
-        //!   16×16×16 tensor-core MMA, f16 operands / f32 accumulate. Compute-bound; beats the CPU. Enabled
-        //!   with `NS_COOPMAT=1`. Each of the three trainer GEMMs maps to the canonical `C[M,N] (+)= A·B`
-        //!   with per-operand row/col-major flags (no host transpose — the layout flag reads source order)
-        //!   and a padded-to-16 buffer (zero pad = exact; extra rows/cols discarded on readback).
-        //!
-        //! **The buffer discipline** — [`crate::gpu::Gpu::upload`] leaks a fresh buffer per call, so
-        //! [`GpuOffload`] allocates persistent buffers once (sized to the largest operand across the whole
-        //! model geometry) and reuses them; pipelines + descriptor sets are cached per distinct shape.
-        //!
-        //! f32 master weights throughout: the trits are the *weight representation*; operands the matmul
-        //! sees are the fp shadow / activations (kept f32 on the host, cast to f16 only at the coopmat
-        //! buffer boundary — the AdamW moments never see f16).
-
-        use crate::arch::nullseed::core::{gemm_nn, gemm_nt, gemm_tn_add, NullSeedCfg};
-        use crate::gpu::{Buffer, DescriptorSet, Dispatch, Gpu, Pipeline};
-        use crate::simt::{coopmat_gemm_bytes, f16_from_f32, gemm_dw_bytes, gemv_batch_bytes};
-        use apeiron::map::hashtrinity::par::{Pool, SendPtr};
-        use apeiron::map::hashtrinity::Table;
-
-        /// Workgroup width for the batched-GEMV path — matches `gpu_gemm_check` (256, the GEMV block).
-        const LOCAL: u32 = 256;
-
-        // ── the profile (`NS_PROF`) — where a GPU step's wall time actually goes ─────────────────────────
-        //
-        // The offload's cost is four terms, and only one of them is arithmetic. `NS_PROF=1` accumulates
-        // them per phase and prints on drop; `NS_PROF=2` additionally re-times each dispatch with device
-        // timestamps ([`Gpu::time`]) so GPU-ACTIVE is separated from upload+drain — the number that decides
-        // "transfer-bound" vs "compute-bound". Timing is unconditional (3 `Instant::now` per GEMM against a
-        // ~4 ms GEMM); only the print is gated, so a profiled run and a shipped run are the same code path.
-
-        use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
-
-        static P_FILL: AtomicU64 = AtomicU64::new(0);
-        static P_UPDISP: AtomicU64 = AtomicU64::new(0);
-        static P_READ: AtomicU64 = AtomicU64::new(0);
-        static P_ACTIVE: AtomicU64 = AtomicU64::new(0);
-        static P_BYTES_UP: AtomicU64 = AtomicU64::new(0);
-        static P_BYTES_DOWN: AtomicU64 = AtomicU64::new(0);
-        static P_CALLS: AtomicU64 = AtomicU64::new(0);
-        static P_MACS: AtomicU64 = AtomicU64::new(0);
-
-        /// `NS_PROF` level: 0 off, 1 phase wall-clock, 2 + device-timestamped GPU-active (one extra
-        /// dispatch per GEMM — the timed run is a re-run, so it costs ~2× and reports the same result).
-        fn prof_level() -> u32 {
-            static L: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
-            *L.get_or_init(|| {
-                std::env::var("NS_PROF")
-                    .ok()
-                    .and_then(|s| s.parse().ok())
-                    .unwrap_or(0)
-            })
-        }
-
-        /// Elapsed nanoseconds since `t`, into `c`.
-        #[inline]
-        fn tick(c: &AtomicU64, t: std::time::Instant) {
-            c.fetch_add(t.elapsed().as_nanos() as u64, Relaxed);
-        }
-
-        /// Round up to the next multiple of 16 (the coopmat tile edge).
-        #[inline]
-        fn pad16(x: usize) -> usize {
-            x.div_ceil(16) * 16
-        }
-
-        /// Reinterpret an f16 slice as bytes for the staging upload.
-        #[inline]
-        fn as_bytes(v: &[u16]) -> &[u8] {
-            unsafe { std::slice::from_raw_parts(v.as_ptr().cast::<u8>(), std::mem::size_of_val(v)) }
-        }
-
-        /// A GPU offload context: one device + persistent buffers + per-shape pipeline caches. Holds the
-        /// mapped output pointer for readback. Not `Sync` (raw pointers + the Vulkan device); the trainer
-        /// touches it only from the sequential parts of `forward`/`backward`, never inside a pool closure.
-        pub struct GpuOffload {
-            gpu: Gpu,
-            /// Device-local operand A (the GEMV weight column-major, or the dW `A[m,n]`).
-            in0: Buffer,
-            /// Device-local operand B (the GEMV activation batch, or the dW `B[m,k]`).
-            in1: Buffer,
-            /// Host-visible output (GEMV `Y`, or the read-modify-write dW `OUT`), mapped for CPU read/seed.
-            out: Buffer,
-            out_ptr: *mut u8,
-            /// The largest single operand (elements) any matmul touches — the buffer capacity guard.
-            max_elems: usize,
-            /// CPU scratch for the `gemm_nt` weight transpose ([n,k] row-major → [k,n] column-major).
-            wt: Vec<f32>,
-            /// GEMV pipelines keyed by (M, K) — serves both `gemm_nt` and `gemm_nn`. The key is the crate's
-            /// own tuple fold (`c ← c·PHI ⊕ xᵢ`, `Coord for (A, B)`), not a hand-packed integer: nothing to
-            /// prove injective, and both components stay `u32` at their full range.
-            gemv: Table<(u32, u32), (Pipeline, DescriptorSet)>,
-            /// dW pipelines keyed by (m, n, k) — `gemm_tn_add`. Same tuple fold, three deep.
-            dw: Table<(u32, u32, u32), (Pipeline, DescriptorSet)>,
-
-            // ── coopmat (MILESTONE 3) ──
-            /// Route the three GEMMs through the tensor-core coopmat kernel (`NS_COOPMAT=1`).
-            coopmat: bool,
-            /// Device-local f16 operand A / B (padded to 16), and host-visible f32 C (seed + readback).
-            af16: Buffer,
-            bf16: Buffer,
-            cf32: Buffer,
-            cf32_ptr: *mut u8,
-            /// Host staging for the f16 casts (padded, reused).
-            stage_a: Vec<u16>,
-            stage_b: Vec<u16>,
-            /// Padded-buffer element capacity guard for the coopmat path.
-            max_pad: usize,
-            /// Coopmat pipelines keyed by ((Mp, Np, Kp), variant) — variant 0=nt, 1=nn, 2=tn_add. The crate
-            /// folds tuples to arity 3, so the flat 4-tuple is NESTED as (shape, variant) rather than packed
-            /// into a `u64`: the nested fold is the same `c ← c·PHI ⊕ xᵢ` applied once more and owes no
-            /// injectivity argument, where a bit-packing would owe one on every field's range.
-            cm: Table<((u32, u32, u32), u32), (Pipeline, DescriptorSet)>,
-        }
-
-        impl GpuOffload {
-            /// Bring up the device and allocate the persistent buffers sized for a model of geometry `cfg`
-            /// run at `m = bsz·block` rows. `Err` on any device-bringup failure (honest skip → CPU).
-            pub fn new(cfg: &NullSeedCfg, m: usize) -> Result<GpuOffload, String> {
-                let gpu = Gpu::new()?;
-                let c = cfg.n_embd;
-                // Largest operand across every matmul: activations reach m·4C (the MLP width), weights 4C²,
-                // logits m·vocab. Size all three buffers (and the readback) to the max.
-                let max_elems = (m * 4 * c).max(4 * c * c).max(m * cfg.vocab).max(1);
-                let in0 = gpu.device_buffer(max_elems * 4);
-                let in1 = gpu.device_buffer(max_elems * 4);
-                // HOST_CACHED, not plain host-visible: `read_out` copies the whole result back every GEMM,
-                // and a write-combined mapping reads at ~0.3 GB/s. Measured on the batched-GEMV path
-                // (`NS_PROF=2`, 561 GEMMs, 4655 MB down): readback 16332.8 ms = 84% of the offload, i.e.
-                // 285 MB/s — the exact figure `host_read_buffer`'s own doc predicts. The coopmat C buffer
-                // already used the cached mapping; this one did not.
-                let (out, out_ptr) = gpu.host_read_buffer(max_elems * 4);
-
-                // Coopmat padded capacity: the same operands with each factor rounded up to 16.
-                let coopmat = std::env::var("NS_COOPMAT").ok().as_deref() == Some("1");
-                let max_pad = (pad16(m) * pad16(4 * c))
-                    .max(pad16(4 * c) * pad16(4 * c))
-                    .max(pad16(m) * pad16(cfg.vocab))
-                    .max(pad16(m) * pad16(3 * c))
-                    .max(1);
-                // f16 operands: 2 bytes; f32 accumulator/readback: 4 bytes. C is host-CACHED — the readback
-                // (up to 48 MB/GEMM) is the coopmat step's dominant cost on a write-combined mapping.
-                let af16 = gpu.device_buffer(max_pad * 2);
-                let bf16 = gpu.device_buffer(max_pad * 2);
-                let (cf32, cf32_ptr) = gpu.host_read_buffer(max_pad * 4);
-
-                Ok(GpuOffload {
-                    gpu,
-                    in0,
-                    in1,
-                    out,
-                    out_ptr,
-                    max_elems,
-                    wt: vec![0f32; 4 * c * c],
-                    // Presized: the distinct-shape count is bounded by the geometry, not by the run length —
-                    // measured 5 GEMV / 5 dW / 15 coopmat shapes for a 2-layer model, and a deeper model
-                    // reuses the same shapes per layer. Presizing keeps the build off the grow path.
-                    gemv: Table::with_capacity(16),
-                    dw: Table::with_capacity(16),
-                    coopmat,
-                    af16,
-                    bf16,
-                    cf32,
-                    cf32_ptr,
-                    stage_a: Vec::new(),
-                    stage_b: Vec::new(),
-                    max_pad,
-                    cm: Table::with_capacity(32),
-                })
-            }
-
-            /// The device name (for the one-time "offloading to …" print).
-            pub fn device_name(&self) -> &str {
-                self.gpu.device_name()
-            }
-
-            /// Whether the tensor-core coopmat path is active (`NS_COOPMAT=1`).
-            pub fn coopmat(&self) -> bool {
-                self.coopmat
-            }
-
-            /// Cached GEMV pipeline + descriptor set for output width `mm`, contraction `kk`. Bound once
-            /// against the three persistent buffers (W=in0, X=in1, Y=out) and reused every step.
-            fn gemv_pipe(&mut self, mm: u32, kk: u32) -> (Pipeline, DescriptorSet) {
-                // `get_exact`, not `get`: plain `get` trusts the 64-bit coordinate as identity, and a wrong
-                // hit here would dispatch a kernel compiled for a DIFFERENT shape. `get_exact` also compares
-                // the one key in the located slot (8/12/16 bytes, `Stored` keeps it anyway), which makes the
-                // guarantee unconditional instead of 2⁻⁶⁴. Measured cost: still 3.5–3.8× faster per probe
-                // than the std map it replaces (`examples/trinity_gpu_cache.rs`).   CITATION-EXEMPT: deleted by `d84bda3`, 25 crates → 12
-                if let Some(&p) = self.gemv.get_exact(&(mm, kk)) {
-                    return p;
-                }
-                let pipe = self.gpu.pipeline(&gemv_batch_bytes(mm, kk, LOCAL), 3);
-                let ds = self.gpu.bind(&pipe, &[&self.in0, &self.in1, &self.out]);
-                self.gemv.put((mm, kk), (pipe, ds));
-                (pipe, ds)
-            }
-
-            /// Cached dW pipeline + descriptor set for shape (m, n, k). Bound (A=in0, B=in1, OUT=out).
-            fn dw_pipe(&mut self, m: u32, n: u32, k: u32) -> (Pipeline, DescriptorSet) {
-                if let Some(&p) = self.dw.get_exact(&(m, n, k)) {
-                    return p;
-                }
-                let pipe = self.gpu.pipeline(&gemm_dw_bytes(m, n, k, LOCAL), 3);
-                let ds = self.gpu.bind(&pipe, &[&self.in0, &self.in1, &self.out]);
-                self.dw.put((m, n, k), (pipe, ds));
-                (pipe, ds)
-            }
-
-            /// Cached coopmat pipeline + descriptor set (A=af16, B=bf16, C=cf32) for a padded shape.
-            fn cm_pipe(
-                &mut self,
-                mp: u32,
-                np: u32,
-                kp: u32,
-                variant: u32,
-            ) -> (Pipeline, DescriptorSet) {
-                if let Some(&p) = self.cm.get_exact(&((mp, np, kp), variant)) {
-                    return p;
-                }
-                let (a_col, b_col, acc) = match variant {
-                    0 => (false, true, false),  // gemm_nt : A row, B col (bᵀ)
-                    1 => (false, false, false), // gemm_nn : A row, B row
-                    _ => (true, false, true),   // gemm_tn_add : A col (aᵀ), B row, accumulate
-                };
-                let pipe = self
-                    .gpu
-                    .pipeline(&coopmat_gemm_bytes(mp, np, kp, a_col, b_col, acc), 3);
-                let ds = self.gpu.bind(&pipe, &[&self.af16, &self.bf16, &self.cf32]);
-                self.cm.put(((mp, np, kp), variant), (pipe, ds));
-                (pipe, ds)
-            }
-
-            /// Cast a row-major f32 source `[rows, cols]` into the padded f16 host buffer `[rp, cp]` (rp/cp
-            /// multiples of 16), zero-filling the pad. Parallel over rows. Upload is deferred to the fused
-            /// [`Gpu::staged_dispatch`] so a GEMM's two operand uploads + its dispatch cost ONE queue drain.
-            fn fill_f16(
-                dst: &mut Vec<u16>,
-                src: &[f32],
-                rows: usize,
-                cols: usize,
-                rp: usize,
-                cp: usize,
-            ) {
-                let padded = rp != rows || cp != cols;
-                if dst.len() != rp * cp {
-                    dst.clear();
-                    dst.resize(rp * cp, 0);
-                } else if padded {
-                    dst.iter_mut().for_each(|x| *x = 0);
-                }
-                let dptr = SendPtr(dst.as_mut_ptr());
-                let nt = Pool::global().width().min(rows).max(1);
-                let per = rows.div_ceil(nt);
-                Pool::global().dispatch(nt, |t| {
-                    let (r0, r1) = (t * per, ((t + 1) * per).min(rows));
-                    for r in r0..r1 {
-                        let s = &src[r * cols..r * cols + cols];
-                        let d = unsafe { std::slice::from_raw_parts_mut(dptr.add(r * cp), cols) };
-                        for (o, &v) in d.iter_mut().zip(s) {
-                            *o = f16_from_f32(v);
-                        }
-                    }
-                });
-            }
-
-            /// `out[m,n] = a[m,k] · b[n,k]ᵀ` (forward). GPU when the offload is live; falls back to CPU when
-            /// an operand exceeds the buffer capacity.
-            pub fn gemm_nt(
-                &mut self,
-                a: &[f32],
-                b: &[f32],
-                out: &mut [f32],
-                m: usize,
-                n: usize,
-                k: usize,
-            ) {
-                if self.coopmat {
-                    let (mp, np, kp) = (pad16(m), pad16(n), pad16(k));
-                    if mp * np <= self.max_pad && mp * kp <= self.max_pad && np * kp <= self.max_pad
-                    {
-                        // A = a[m,k] row-major; B = b[n,k] staged row-major, read COL-major as bᵀ = [k,n].
-                        let mut sa = std::mem::take(&mut self.stage_a);
-                        let mut sb = std::mem::take(&mut self.stage_b);
-                        let t = std::time::Instant::now();
-                        Self::fill_f16(&mut sa, &a[..m * k], m, k, mp, kp);
-                        Self::fill_f16(&mut sb, &b[..n * k], n, k, np, kp);
-                        tick(&P_FILL, t);
-                        let (pipe, dset) = self.cm_pipe(mp as u32, np as u32, kp as u32, 0);
-                        let d = Dispatch {
-                            pipe,
-                            dset,
-                            groups: ((np / 16) as u32, (mp / 16) as u32),
-                        };
-                        let t = std::time::Instant::now();
-                        self.gpu.staged_dispatch(
-                            &[
-                                (&self.af16, as_bytes(&sa[..mp * kp])),
-                                (&self.bf16, as_bytes(&sb[..np * kp])),
-                            ],
-                            &[d],
-                        );
-                        tick(&P_UPDISP, t);
-                        self.note(2 * (mp * kp + np * kp), 4 * m * n, m * n * k, d);
-                        self.stage_a = sa;
-                        self.stage_b = sb;
-                        let t = std::time::Instant::now();
-                        self.read_c_padded(out, m, n, np);
-                        tick(&P_READ, t);
-                        return;
-                    }
-                }
-                if (m * n).max(m * k).max(n * k) > self.max_elems {
-                    return gemm_nt(a, b, out, m, n, k);
-                }
-                // wcm[kk·n + r] = b[r·k + kk] — b is [n,k] row-major → [k,n] column-major.
-                let t = std::time::Instant::now();
-                {
-                    let wt = &mut self.wt;
-                    for r in 0..n {
-                        let brow = &b[r * k..(r + 1) * k];
-                        for (kk, &v) in brow.iter().enumerate() {
-                            wt[kk * n + r] = v;
-                        }
-                    }
-                }
-                tick(&P_FILL, t);
-                let (pipe, dset) = self.gemv_pipe(n as u32, k as u32);
-                let d = Dispatch {
-                    pipe,
-                    dset,
-                    groups: ((n as u32).div_ceil(LOCAL), m as u32),
-                };
-                let t = std::time::Instant::now();
-                self.gpu.write_into(&self.in0, &self.wt[..n * k]);
-                self.gpu.write_into(&self.in1, &a[..m * k]);
-                self.gpu.run(&[d]);
-                tick(&P_UPDISP, t);
-                self.note(4 * (n * k + m * k), 4 * m * n, m * n * k, d);
-                let t = std::time::Instant::now();
-                self.read_out(&mut out[..m * n]);
-                tick(&P_READ, t);
-            }
-
-            /// `out[m,n] = a[m,l] · b[l,n]` (backward dX). `b` is [l,n] row-major — already the canonical
-            /// row-major B, no transpose.
-            pub fn gemm_nn(
-                &mut self,
-                a: &[f32],
-                b: &[f32],
-                out: &mut [f32],
-                m: usize,
-                n: usize,
-                l: usize,
-            ) {
-                if self.coopmat {
-                    let (mp, np, kp) = (pad16(m), pad16(n), pad16(l));
-                    if mp * np <= self.max_pad && mp * kp <= self.max_pad && np * kp <= self.max_pad
-                    {
-                        // A = a[m,l] row-major; B = b[l,n] row-major.
-                        let mut sa = std::mem::take(&mut self.stage_a);
-                        let mut sb = std::mem::take(&mut self.stage_b);
-                        let t = std::time::Instant::now();
-                        Self::fill_f16(&mut sa, &a[..m * l], m, l, mp, kp);
-                        Self::fill_f16(&mut sb, &b[..l * n], l, n, kp, np);
-                        tick(&P_FILL, t);
-                        let (pipe, dset) = self.cm_pipe(mp as u32, np as u32, kp as u32, 1);
-                        let d = Dispatch {
-                            pipe,
-                            dset,
-                            groups: ((np / 16) as u32, (mp / 16) as u32),
-                        };
-                        let t = std::time::Instant::now();
-                        self.gpu.staged_dispatch(
-                            &[
-                                (&self.af16, as_bytes(&sa[..mp * kp])),
-                                (&self.bf16, as_bytes(&sb[..kp * np])),
-                            ],
-                            &[d],
-                        );
-                        tick(&P_UPDISP, t);
-                        self.note(2 * (mp * kp + kp * np), 4 * m * n, m * n * l, d);
-                        self.stage_a = sa;
-                        self.stage_b = sb;
-                        let t = std::time::Instant::now();
-                        self.read_c_padded(out, m, n, np);
-                        tick(&P_READ, t);
-                        return;
-                    }
-                }
-                if (m * n).max(m * l).max(l * n) > self.max_elems {
-                    return gemm_nn(a, b, out, m, n, l);
-                }
-                let (pipe, dset) = self.gemv_pipe(n as u32, l as u32);
-                let d = Dispatch {
-                    pipe,
-                    dset,
-                    groups: ((n as u32).div_ceil(LOCAL), m as u32),
-                };
-                let t = std::time::Instant::now();
-                self.gpu.write_into(&self.in0, &b[..l * n]);
-                self.gpu.write_into(&self.in1, &a[..m * l]);
-                self.gpu.run(&[d]);
-                tick(&P_UPDISP, t);
-                self.note(4 * (l * n + m * l), 4 * m * n, m * n * l, d);
-                let t = std::time::Instant::now();
-                self.read_out(&mut out[..m * n]);
-                tick(&P_READ, t);
-            }
-
-            /// `out[n,k] += a[m,n]ᵀ · b[m,k]` (backward dW). Canonical C[M=n, N=k] += A[M,K]·B[K,N] with
-            /// K=m: A = a read COL-major (aᵀ), B = b row-major, and the current `out` seeds the accumulator.
-            pub fn gemm_tn_add(
-                &mut self,
-                a: &[f32],
-                b: &[f32],
-                out: &mut [f32],
-                m: usize,
-                n: usize,
-                k: usize,
-            ) {
-                if self.coopmat {
-                    // canonical dims: M=n, N=k, K=m
-                    let (mp, np, kp) = (pad16(n), pad16(k), pad16(m));
-                    if mp * np <= self.max_pad && kp * mp <= self.max_pad && kp * np <= self.max_pad
-                    {
-                        // A = a[m,n] staged row-major [kp, mp], read COL-major → [n,m] = aᵀ.
-                        // B = b[m,k] staged row-major [kp, np].
-                        let mut sa = std::mem::take(&mut self.stage_a);
-                        let mut sb = std::mem::take(&mut self.stage_b);
-                        let t = std::time::Instant::now();
-                        Self::fill_f16(&mut sa, &a[..m * n], m, n, kp, mp);
-                        Self::fill_f16(&mut sb, &b[..m * k], m, k, kp, np);
-                        tick(&P_FILL, t);
-                        // seed C (padded [mp, np], stride np) with the running gradient (the += accumuland);
-                        // a host write to the coherent buffer — visible to the shader at submit.
-                        let t = std::time::Instant::now();
-                        self.seed_c_padded(out, n, k, np);
-                        tick(&P_READ, t);
-                        let (pipe, dset) = self.cm_pipe(mp as u32, np as u32, kp as u32, 2);
-                        let d = Dispatch {
-                            pipe,
-                            dset,
-                            groups: ((np / 16) as u32, (mp / 16) as u32),
-                        };
-                        let t = std::time::Instant::now();
-                        self.gpu.staged_dispatch(
-                            &[
-                                (&self.af16, as_bytes(&sa[..kp * mp])),
-                                (&self.bf16, as_bytes(&sb[..kp * np])),
-                            ],
-                            &[d],
-                        );
-                        tick(&P_UPDISP, t);
-                        if prof_level() >= 2 {
-                            self.seed_c_padded(out, n, k, np); // re-seed so the timed re-run lands on the same C
-                        }
-                        self.note(2 * (kp * mp + kp * np), 4 * n * k, m * n * k, d);
-                        self.stage_a = sa;
-                        self.stage_b = sb;
-                        let t = std::time::Instant::now();
-                        self.read_c_padded(out, n, k, np);
-                        tick(&P_READ, t);
-                        return;
-                    }
-                }
-                if (m * n).max(m * k).max(n * k) > self.max_elems {
-                    return gemm_tn_add(a, b, out, m, n, k);
-                }
-                let (pipe, dset) = self.dw_pipe(m as u32, n as u32, k as u32);
-                let d = Dispatch {
-                    pipe,
-                    dset,
-                    groups: ((k as u32).div_ceil(LOCAL), n as u32),
-                };
-                let t = std::time::Instant::now();
-                self.gpu.write_into(&self.in0, &a[..m * n]);
-                self.gpu.write_into(&self.in1, &b[..m * k]);
-                // seed OUT with the running gradient (the += accumuland)
-                unsafe {
-                    std::ptr::copy_nonoverlapping(out.as_ptr(), self.out_ptr.cast::<f32>(), n * k)
-                };
-                self.gpu.run(&[d]);
-                tick(&P_UPDISP, t);
-                if prof_level() >= 2 {
-                    unsafe {
-                        std::ptr::copy_nonoverlapping(
-                            out.as_ptr(),
-                            self.out_ptr.cast::<f32>(),
-                            n * k,
-                        )
-                    };
-                }
-                self.note(4 * (m * n + m * k), 4 * n * k, m * n * k, d);
-                let t = std::time::Instant::now();
-                self.read_out(&mut out[..n * k]);
-                tick(&P_READ, t);
-            }
-
-            /// Record one GEMM's traffic + arithmetic, and at `NS_PROF=2` re-time its dispatch alone with
-            /// device timestamps (the GPU-ACTIVE term). The re-run is idempotent: `nt`/`nn` overwrite C, and
-            /// the `tn_add` caller re-seeds C first, so the profiled result equals the unprofiled one.
-            fn note(&self, up_bytes: usize, down_bytes: usize, macs: usize, d: Dispatch) {
-                P_CALLS.fetch_add(1, Relaxed);
-                P_BYTES_UP.fetch_add(up_bytes as u64, Relaxed);
-                P_BYTES_DOWN.fetch_add(down_bytes as u64, Relaxed);
-                P_MACS.fetch_add(macs as u64, Relaxed);
-                if prof_level() >= 2 {
-                    let us = self.gpu.time(&[d]);
-                    if us.is_finite() {
-                        P_ACTIVE.fetch_add((us * 1e3) as u64, Relaxed);
-                    }
-                }
-            }
-
-            /// Copy `len` f32 out of the mapped batched-GEMV/dW output buffer (coherent after `run`'s wait).
-            /// Pool-parallel: this moves up to 48 MB per GEMM and a single-threaded memcpy caps at one
-            /// core's DRAM read.
-            fn read_out(&self, dst: &mut [f32]) {
-                let n = dst.len();
-                let (d, s) = (
-                    SendPtr(dst.as_mut_ptr()),
-                    SendPtr(self.out_ptr.cast::<f32>()),
-                );
-                let nt = Pool::global().width().min(n.div_ceil(1 << 16)).max(1);
-                let per = n.div_ceil(nt);
-                Pool::global().dispatch(nt, |t| {
-                    let (i0, i1) = (t * per, ((t + 1) * per).min(n));
-                    if i0 < i1 {
-                        unsafe {
-                            std::ptr::copy_nonoverlapping(
-                                s.add(i0) as *const f32,
-                                d.add(i0),
-                                i1 - i0,
-                            )
-                        };
-                    }
-                });
-            }
-
-            /// Row-parallel strided copy `rows × cols` between a padded buffer (stride `np`) and a packed
-            /// one (stride `cols`), in the direction `pad → packed` (`down`) or `packed → pad`. The C
-            /// tensor crosses this twice per accumulating GEMM and reaches 48 MB, so it is a bandwidth
-            /// kernel, not bookkeeping: single-threaded it measured 4.65 GB/s of the 19M step's 279 ms.
-            fn copy_padded(
-                &self,
-                packed: *mut f32,
-                rows: usize,
-                cols: usize,
-                np: usize,
-                down: bool,
-            ) {
-                let (p, c) = (SendPtr(packed), SendPtr(self.cf32_ptr.cast::<f32>()));
-                let nt = Pool::global().width().min(rows.div_ceil(16)).max(1);
-                let per = rows.div_ceil(nt);
-                Pool::global().dispatch(nt, |t| {
-                    let (r0, r1) = (t * per, ((t + 1) * per).min(rows));
-                    for i in r0..r1 {
-                        let (pk, pd) = unsafe { (p.add(i * cols), c.add(i * np)) };
-                        let (src, dst) = if down { (pd, pk) } else { (pk, pd) };
-                        unsafe { std::ptr::copy_nonoverlapping(src as *const f32, dst, cols) };
-                    }
-                });
-            }
-
-            /// Read the valid `[rows, cols]` sub-block out of the padded coopmat C buffer (row stride `np`).
-            fn read_c_padded(&self, out: &mut [f32], rows: usize, cols: usize, np: usize) {
-                self.copy_padded(out.as_mut_ptr(), rows, cols, np, true);
-            }
-
-            /// Seed the padded coopmat C buffer (`[rows, cols]` at stride `np`) from `out` for the `+=`.
-            fn seed_c_padded(&self, out: &[f32], rows: usize, cols: usize, np: usize) {
-                self.copy_padded(out.as_ptr().cast_mut(), rows, cols, np, false);
-            }
-        }
-
-        /// `NS_PROF` report — the four terms of a GPU step, printed once when the offload is dropped.
-        /// GPU-ACTIVE is present only at `NS_PROF=2`; `others` is whatever the process spent outside the
-        /// offload (attention, rmsNorm, silu, CE, AdamW, embed scatter — all still CPU).
-        impl Drop for GpuOffload {
-            fn drop(&mut self) {
-                if prof_level() == 0 {
-                    return;
-                }
-                let ms = |c: &AtomicU64| c.load(Relaxed) as f64 / 1e6;
-                let (fill, updisp, read) = (ms(&P_FILL), ms(&P_UPDISP), ms(&P_READ));
-                let (calls, macs) = (P_CALLS.load(Relaxed), P_MACS.load(Relaxed));
-                let (up, down) = (
-                    P_BYTES_UP.load(Relaxed) as f64,
-                    P_BYTES_DOWN.load(Relaxed) as f64,
-                );
-                let active = ms(&P_ACTIVE);
-                let tot = fill + updisp + read;
-                eprintln!(
-                "NS_PROF: {calls} GEMMs | fill(f32→f16/transpose) {fill:.1} ms {:.0}% | upload+dispatch+drain {updisp:.1} ms {:.0}% | readback+seed {read:.1} ms {:.0}% | offload total {tot:.1} ms",
-                100.0 * fill / tot,
-                100.0 * updisp / tot,
-                100.0 * read / tot
-            );
-                eprintln!(
-                "NS_PROF: traffic up {:.1} MB · down {:.1} MB | arithmetic {:.1} GFLOP ⇒ offload {:.0} GFLOP/s",
-                up / 1e6,
-                down / 1e6,
-                2.0 * macs as f64 / 1e9,
-                2.0 * macs as f64 / 1e9 / (tot / 1e3)
-            );
-                if active > 0.0 {
-                    eprintln!(
-                    "NS_PROF: GPU-ACTIVE (device timestamps, dispatch alone) {active:.1} ms = {:.1}% of the offload ⇒ {:.1} TFLOP/s at the kernel",
-                    100.0 * active / tot,
-                    2.0 * macs as f64 / 1e12 / (active / 1e3)
-                );
                 }
             }
         }
