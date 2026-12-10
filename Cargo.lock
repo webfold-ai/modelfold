@@ -5,6 +5,14 @@ version = 4
 [[package]]
 name = "apeiron"
 version = "0.1.0"
+source = "git+https://github.com/webfold-ai/apeiron?tag=v0.1.0#71bafb5e7faaabf9913bf8540edb419b2bc07dfd"
+dependencies = [
+ "libc",
+]
+
+[[package]]
+name = "apeiron"
+version = "0.1.0"
 source = "git+https://github.com/webfold-ai/apeiron?rev=b101b156b0924af19a8fd40dfcd5ab1ab7343ca6#b101b156b0924af19a8fd40dfcd5ab1ab7343ca6"
 dependencies = [
  "libc",
@@ -85,7 +93,7 @@ checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
 name = "modelfold"
 version = "0.1.0"
 dependencies = [
- "apeiron 0.1.0 (git+https://github.com/webfold-ai/apeiron?rev=b101b156b0924af19a8fd40dfcd5ab1ab7343ca6)",
+ "apeiron 0.1.0 (git+https://github.com/webfold-ai/apeiron?tag=v0.1.0)",
  "boost",
  "guardfold",
  "libc",
