@@ -100,6 +100,8 @@ pub use crate::train::foldjepa::{FoldJepa, FoldJepaReader};
 /// `cone_fraction`, the cheap diagnostic for whether a dataset has learnable structure at all —
 /// run it before optimising, since one whole plateau class turned out to be datasets with no headroom.
 pub mod spectral;
+/// The SDK facade: one session over the primitives, one run handle over a sink.
+pub mod session;
 pub use spectral::{Coupling, SpectralEncoder};
 
 /// The tabular interaction fold — full feature-tuple target statistics with Kneser–Ney backoff
