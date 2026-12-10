@@ -24,7 +24,7 @@ wirefold = { git = "https://github.com/webfold-ai/wirefold", rev = "fdbad94b2ae9
 # `Table`. b101b156 is a descendant of e8dab3e1 (4 commits: format/ + learn/count), so nothing here
 # moves backwards. `wirefold`/`tokenizer`/`transport` still name e8dab3e1 in their own manifests; see
 # the PR body for what that means for the graph.
-apeiron = { git = "https://github.com/webfold-ai/apeiron", rev = "b101b156b0924af19a8fd40dfcd5ab1ab7343ca6" }
+apeiron = { git = "https://github.com/webfold-ai/apeiron", tag = "v0.1.0" }
 # The gradient-boosting fold (leaf/split primitive) — the public home of `modelfold::boost`.
 boost = { git = "https://github.com/webfold-ai/boost", rev = "90fcae36a0ec146234d875e07b0b16f72676ac73" }
 rayon = "1.12"
