@@ -67,6 +67,7 @@ pub mod route;
 pub mod scorecard;
 pub mod select;
 pub mod sft_curate;
+pub mod source;
 pub mod switchyard;
 pub mod synth;
 pub mod template;
@@ -76,6 +77,7 @@ pub mod tune;
 pub mod witness;
 
 pub use dual::{ConsensusVerdict, DualConfig, DualEngine, OrderReaders};
+pub use source::{witnesses_from_votes, SourceEstimate, SourceWeights};
 
 /// One recorded observation: the request/response text and which of `n_classes` outcomes the
 /// reference (an LLM call, a human reaction, whatever recorded it) resolved to — Auto's
@@ -84,6 +86,22 @@ pub use dual::{ConsensusVerdict, DualConfig, DualEngine, OrderReaders};
 pub struct Witness {
     pub text: String,
     pub class: usize,
+}
+
+impl Witness {
+    /// Build a witness from several sources' votes on one text, each source counted at its
+    /// estimated reliability ([`SourceWeights`]). None when no weighted source voted.
+    #[must_use]
+    pub fn from_source_votes(
+        text: impl Into<String>,
+        votes: &[Option<usize>],
+        weights: &SourceWeights,
+    ) -> Option<Self> {
+        weights.consensus(votes).map(|class| Witness {
+            text: text.into(),
+            class,
+        })
+    }
 }
 
 /// Hyperparameters for both the featurizer and the GBM — all the values this crate used to
