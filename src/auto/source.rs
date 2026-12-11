@@ -198,9 +198,12 @@ impl Rubric {
     /// voted on, or where every voter has zero weight, are dropped rather than defaulted to class
     /// 0 — the guard would otherwise be taught a class nobody named.
     ///
-    /// `Err(VoteError::ClassOutOfRange)` when a vote names a class at or beyond the declared
-    /// class count, in either the weights' declared count or `class_names.len()`. A witness is
-    /// never dropped to make the call succeed.
+    /// `Err(VoteError::ClassOutOfRange)` when a vote names a class at or beyond the weights'
+    /// declared class count (`weights.classes`, bounds-checked for every vote), or when the
+    /// resulting consensus class is at or beyond `class_names.len()`. A vote naming a class the
+    /// taxonomy does not declare that does not win the plurality is counted in the consensus and
+    /// is not refused; the class emitted is always below `class_names.len()`. A witness is never
+    /// dropped to make the call succeed.
     pub fn from_sources(
         name: impl Into<String>,
         class_names: &[&str],
