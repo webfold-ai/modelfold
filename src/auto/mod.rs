@@ -77,7 +77,7 @@ pub mod tune;
 pub mod witness;
 
 pub use dual::{ConsensusVerdict, DualConfig, DualEngine, OrderReaders};
-pub use source::{witnesses_from_votes, SourceEstimate, SourceWeights};
+pub use source::{witnesses_from_votes, SourceEstimate, SourceWeights, VoteError};
 
 /// One recorded observation: the request/response text and which of `n_classes` outcomes the
 /// reference (an LLM call, a human reaction, whatever recorded it) resolved to — Auto's
@@ -90,16 +90,21 @@ pub struct Witness {
 
 impl Witness {
     /// Build a witness from several sources' votes on one text, each source counted at its
-    /// estimated reliability ([`SourceWeights`]). None when no weighted source voted.
-    #[must_use]
+    /// estimated reliability ([`SourceWeights`]).
+    ///
+    /// `Ok(None)` when no weighted source voted. `Err(VoteError::ClassOutOfRange)` when a vote
+    /// names a class at or beyond the weights' declared class count — a witness is never emitted
+    /// carrying a class index the rest of `auto` cannot index by.
     pub fn from_source_votes(
         text: impl Into<String>,
         votes: &[Option<usize>],
         weights: &SourceWeights,
-    ) -> Option<Self> {
-        weights.consensus(votes).map(|class| Witness {
-            text: text.into(),
-            class,
+    ) -> Result<Option<Self>, VoteError> {
+        weights.consensus(votes).map(|class| {
+            class.map(|class| Witness {
+                text: text.into(),
+                class,
+            })
         })
     }
 }

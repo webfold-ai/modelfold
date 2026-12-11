@@ -15,9 +15,38 @@
 //! statfold reports, so the statistics stay in the statistics crate and this stays a thin adapter.
 //! The join is by value on purpose: modelfold does not depend on statfold, and a commit pin between
 //! two public repositories is exactly what the dependency policy forbids.
+//!
+//! ## What the seam refuses
+//!
+//! An agreement estimator can only report what the sample identifies, so the seam carries the
+//! estimator's own verdict across: [`SourceEstimate::converged`] and [`SourceEstimate::labelled`].
+//! An estimate that did not converge (a label-flipped mode, a boundary fit) or that was never
+//! measured is weighted at zero however high its accuracy reads — a flipped-mode fit reports a
+//! below-chance source as better than chance.
+//!
+//! A vote naming a class outside the declared taxonomy is an error ([`VoteError`]), never a
+//! silently dropped witness and never a `Witness` carrying a class index the rest of `auto`
+//! cannot index by.
 
 use crate::auto::label::{LabelClass, Rubric};
 use crate::auto::Witness;
+
+/// Why a vote vector could not be resolved to a class.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum VoteError {
+    /// A source named a class index at or beyond the declared class count.
+    ///
+    /// The taxonomy declares how many classes exist; a vote outside that range is a caller bug,
+    /// not a witness to drop quietly.
+    ClassOutOfRange {
+        /// Index of the source whose vote was out of range.
+        source: usize,
+        /// The class index it named.
+        class: usize,
+        /// The declared number of classes it must be below.
+        classes: usize,
+    },
+}
 
 /// One source's fitted reliability, shaped like `statfold::reliability::SourceReliability`.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -26,13 +55,23 @@ pub struct SourceEstimate {
     pub accuracy: f64,
     /// Witnesses the source labelled when the estimate was fitted. Zero means no estimate.
     pub labelled: u64,
+    /// Whether the estimator reached a stationary point on an identifiable sample.
+    ///
+    /// `false` means the fit hit its iteration cap or a boundary — the label-flipped mode, where
+    /// sources planted below chance are reported as better than chance. Such an estimate is
+    /// weighted at zero whatever `accuracy` reads.
+    pub converged: bool,
 }
 
 impl SourceEstimate {
-    /// An estimate from an accuracy and its denominator.
+    /// An estimate from an accuracy, its denominator and the estimator's convergence verdict.
     #[must_use]
-    pub fn new(accuracy: f64, labelled: u64) -> Self {
-        SourceEstimate { accuracy, labelled }
+    pub fn new(accuracy: f64, labelled: u64, converged: bool) -> Self {
+        SourceEstimate {
+            accuracy,
+            labelled,
+            converged,
+        }
     }
 }
 
@@ -44,6 +83,8 @@ impl SourceEstimate {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct SourceWeights {
     weights: Vec<f64>,
+    /// The declared class count every vote is bounds-checked against.
+    classes: usize,
 }
 
 impl SourceWeights {
@@ -51,6 +92,8 @@ impl SourceWeights {
     ///
     /// Total by construction: a non-finite accuracy is read as no better than chance, and every
     /// accuracy is clamped to `[0, 1]` before the skill is taken.
+    ///
+    /// `classes` is also the bound every vote is checked against by [`Self::consensus`].
     #[must_use]
     pub fn from_accuracy(accuracies: &[f64], classes: usize) -> Self {
         let k = classes.max(2) as f64;
@@ -66,16 +109,23 @@ impl SourceWeights {
                     ((k * a - 1.0) / (k - 1.0)).max(0.0)
                 })
                 .collect(),
+            classes,
         }
     }
 
-    /// From statfold's fitted estimates: the same skill, but a source with no labels carries no
-    /// weight whatever accuracy the estimator initialised it with.
+    /// From statfold's fitted estimates: the same skill, but a source with no labels — or one
+    /// whose fit did not converge — carries no weight whatever accuracy the estimator reported.
     #[must_use]
     pub fn from_estimates(estimates: &[SourceEstimate], classes: usize) -> Self {
         let measured: Vec<f64> = estimates
             .iter()
-            .map(|e| if e.labelled == 0 { 0.0 } else { e.accuracy })
+            .map(|e| {
+                if e.labelled == 0 || !e.converged {
+                    0.0
+                } else {
+                    e.accuracy
+                }
+            })
             .collect();
         Self::from_accuracy(&measured, classes)
     }
@@ -86,14 +136,36 @@ impl SourceWeights {
         &self.weights
     }
 
+    /// The declared class count votes are bounds-checked against.
+    #[must_use]
+    pub fn classes(&self) -> usize {
+        self.classes
+    }
+
     /// The weighted plurality of one witness's votes: each class scores the sum of the weights of
     /// the sources that named it.
     ///
-    /// Ties resolve to the lowest class index, so the result is deterministic. `None` when no
-    /// source voted, or when every voter has zero weight — that witness carries no supported class
-    /// and must not be guessed at.
-    #[must_use]
-    pub fn consensus(&self, votes: &[Option<usize>]) -> Option<usize> {
+    /// Ties resolve to the lowest class index, so the result is deterministic. `Ok(None)` when no
+    /// source voted, or when every voter has zero weight — that witness carries no supported
+    /// class and must not be guessed at.
+    ///
+    /// `Err(VoteError::ClassOutOfRange)` when any vote names a class at or beyond the declared
+    /// class count. The vote is never dropped to make the call succeed.
+    ///
+    /// A [`SourceWeights::default`] declares no classes, so every vote is out of range: build one
+    /// with [`Self::from_accuracy`] or [`Self::from_estimates`].
+    pub fn consensus(&self, votes: &[Option<usize>]) -> Result<Option<usize>, VoteError> {
+        for (source, vote) in votes.iter().enumerate() {
+            if let Some(class) = *vote {
+                if class >= self.classes {
+                    return Err(VoteError::ClassOutOfRange {
+                        source,
+                        class,
+                        classes: self.classes,
+                    });
+                }
+            }
+        }
         let mut scores: Vec<(usize, f64)> = Vec::new();
         for (source, vote) in votes.iter().enumerate() {
             let Some(class) = *vote else { continue };
@@ -114,7 +186,7 @@ impl SourceWeights {
                 best = Some((class, score));
             }
         }
-        best.map(|(class, _)| class)
+        Ok(best.map(|(class, _)| class))
     }
 }
 
@@ -125,13 +197,16 @@ impl Rubric {
     /// `class_names` is the taxonomy's declared classes, indexed like a vote. Texts no source
     /// voted on, or where every voter has zero weight, are dropped rather than defaulted to class
     /// 0 — the guard would otherwise be taught a class nobody named.
-    #[must_use]
+    ///
+    /// `Err(VoteError::ClassOutOfRange)` when a vote names a class at or beyond the declared
+    /// class count, in either the weights' declared count or `class_names.len()`. A witness is
+    /// never dropped to make the call succeed.
     pub fn from_sources(
         name: impl Into<String>,
         class_names: &[&str],
         votes: &[(String, Vec<Option<usize>>)],
         weights: &SourceWeights,
-    ) -> Self {
+    ) -> Result<Self, VoteError> {
         let mut classes: Vec<LabelClass> = class_names
             .iter()
             .map(|n| LabelClass {
@@ -140,36 +215,48 @@ impl Rubric {
             })
             .collect();
         for (text, per_source) in votes {
-            let Some(class) = weights.consensus(per_source) else {
+            let Some(class) = weights.consensus(per_source)? else {
                 continue;
             };
-            if let Some(slot) = classes.get_mut(class) {
-                slot.seeds.push(text.clone());
+            if class >= classes.len() {
+                let source = per_source
+                    .iter()
+                    .position(|v| *v == Some(class))
+                    .unwrap_or(0);
+                return Err(VoteError::ClassOutOfRange {
+                    source,
+                    class,
+                    classes: classes.len(),
+                });
             }
+            classes[class].seeds.push(text.clone());
         }
-        Rubric {
+        Ok(Rubric {
             name: name.into(),
             classes,
-        }
+        })
     }
 }
 
 /// The witness set of a multi-source corpus under the weights: what [`Rubric::witnesses`] would
 /// emit, without a rubric in between.
-#[must_use]
+///
+/// `Err(VoteError::ClassOutOfRange)` when a vote names a class at or beyond the weights' declared
+/// class count; no witness is emitted for a vote the seam could not resolve.
 pub fn witnesses_from_votes(
     votes: &[(String, Vec<Option<usize>>)],
     weights: &SourceWeights,
-) -> Vec<Witness> {
-    votes
-        .iter()
-        .filter_map(|(text, per_source)| {
-            weights.consensus(per_source).map(|class| Witness {
+) -> Result<Vec<Witness>, VoteError> {
+    let mut out = Vec::new();
+    for (text, per_source) in votes {
+        if let Some(class) = weights.consensus(per_source)? {
+            out.push(Witness {
                 text: text.clone(),
                 class,
-            })
-        })
-        .collect()
+            });
+        }
+    }
+    Ok(out)
 }
 
 #[cfg(test)]
@@ -192,41 +279,133 @@ mod tests {
         assert!((w.weights()[2] - 0.5).abs() < 1e-12);
         // Below chance cannot do better than no weight - the sign of b is a convention.
         assert_eq!(SourceWeights::from_accuracy(&[0.1], 3).weights()[0], 0.0);
-        // Total on non-finite input: no panic, no NaN weight.
+        // Total on non-finite input: no panic, no NaN weight. The documented contract is
+        // "a non-finite accuracy is read as no better than chance", so both NaN and infinity
+        // carry zero weight.
         assert_eq!(
             SourceWeights::from_accuracy(&[f64::NAN, f64::INFINITY], 2).weights(),
-            &[0.0, 1.0]
+            &[0.0, 0.0]
         );
     }
 
     #[test]
     fn an_unmeasured_source_carries_no_weight() {
-        let measured = SourceEstimate::new(0.9, 500);
-        let unmeasured = SourceEstimate::new(0.7, 0);
+        let measured = SourceEstimate::new(0.9, 500, true);
+        let unmeasured = SourceEstimate::new(0.7, 0, true);
         let w = SourceWeights::from_estimates(&[measured, unmeasured], 2);
         assert!(w.weights()[0] > 0.0);
         assert_eq!(w.weights()[1], 0.0);
         // Its vote cannot decide a witness on its own.
-        assert_eq!(w.consensus(&[Some(0), Some(1)]), Some(0));
-        assert_eq!(w.consensus(&[None, Some(1)]), None);
+        assert_eq!(w.consensus(&[Some(0), Some(1)]), Ok(Some(0)));
+        assert_eq!(w.consensus(&[None, Some(1)]), Ok(None));
+    }
+
+    #[test]
+    fn a_non_converged_estimate_carries_no_weight() {
+        // A flipped-mode fit reports a below-chance source as better than chance (0.30 planted,
+        // 0.71 reported). The seam refuses it whatever the accuracy reads.
+        let converged = SourceEstimate::new(0.9, 500, true);
+        let flipped = SourceEstimate::new(0.71, 4_000, false);
+        let w = SourceWeights::from_estimates(&[converged, flipped], 2);
+        assert!(w.weights()[0] > 0.0);
+        assert_eq!(w.weights()[1], 0.0);
+        // The non-converged source cannot decide a witness the converged one also voted on.
+        assert_eq!(w.consensus(&[Some(0), Some(1)]), Ok(Some(0)));
+        // Nor on its own.
+        assert_eq!(w.consensus(&[None, Some(1)]), Ok(None));
     }
 
     #[test]
     fn consensus_counts_reliability_not_votes() {
         // Two weak sources say class 0, one strong source says class 1.
         let w = SourceWeights::from_accuracy(&[0.4, 0.4, 0.95], 2);
-        assert_eq!(w.consensus(&[Some(0), Some(0), Some(1)]), Some(1));
+        assert_eq!(w.consensus(&[Some(0), Some(0), Some(1)]), Ok(Some(1)));
         // Abstentions are not votes.
-        assert_eq!(w.consensus(&[Some(0), None, Some(1)]), Some(1));
+        assert_eq!(w.consensus(&[Some(0), None, Some(1)]), Ok(Some(1)));
         // Nothing voted, or only zero-weight voters: no class, never a default.
-        assert_eq!(w.consensus(&[None, None]), None);
-        assert_eq!(w.consensus(&[Some(0), Some(1)]), None);
+        assert_eq!(w.consensus(&[None, None]), Ok(None));
+        assert_eq!(w.consensus(&[Some(0), Some(1)]), Ok(None));
     }
 
     #[test]
     fn consensus_ties_resolve_to_the_lowest_class() {
+        let w = SourceWeights::from_accuracy(&[0.9, 0.9], 3);
+        assert_eq!(w.consensus(&[Some(2), Some(1)]), Ok(Some(1)));
+    }
+
+    #[test]
+    fn an_out_of_range_class_is_an_error_not_a_dropped_vote() {
         let w = SourceWeights::from_accuracy(&[0.9, 0.9], 2);
-        assert_eq!(w.consensus(&[Some(2), Some(1)]), Some(1));
+        // Class 5 does not exist in a two-class taxonomy: the call fails and says which vote.
+        assert_eq!(
+            w.consensus(&[Some(0), Some(5)]),
+            Err(VoteError::ClassOutOfRange {
+                source: 1,
+                class: 5,
+                classes: 2
+            })
+        );
+        // The boundary itself is out of range: `classes == 2` means indices 0 and 1.
+        assert_eq!(
+            w.consensus(&[Some(2), Some(0)]),
+            Err(VoteError::ClassOutOfRange {
+                source: 0,
+                class: 2,
+                classes: 2
+            })
+        );
+        // A default SourceWeights declares no classes at all, so every vote is refused.
+        assert_eq!(
+            SourceWeights::default().consensus(&[Some(0)]),
+            Err(VoteError::ClassOutOfRange {
+                source: 0,
+                class: 0,
+                classes: 0
+            })
+        );
+
+        // The consumers propagate the error rather than emitting a witness with a bad class.
+        let rows = votes(&[&[Some(0), Some(5)]]);
+        assert_eq!(
+            Rubric::from_sources("t", &["a", "b"], &rows, &w).err(),
+            Some(VoteError::ClassOutOfRange {
+                source: 1,
+                class: 5,
+                classes: 2
+            })
+        );
+        assert_eq!(
+            witnesses_from_votes(&rows, &w).err(),
+            Some(VoteError::ClassOutOfRange {
+                source: 1,
+                class: 5,
+                classes: 2
+            })
+        );
+        assert_eq!(
+            Witness::from_source_votes("text 0", &[Some(0), Some(5)], &w).err(),
+            Some(VoteError::ClassOutOfRange {
+                source: 1,
+                class: 5,
+                classes: 2
+            })
+        );
+    }
+
+    #[test]
+    fn from_sources_rejects_a_class_the_taxonomy_does_not_declare() {
+        // The weights allow three classes but the rubric declares two: the mismatch is an error,
+        // not a silently discarded seed.
+        let w = SourceWeights::from_accuracy(&[0.9, 0.9], 3);
+        let rows = votes(&[&[Some(2), Some(2)]]);
+        assert_eq!(
+            Rubric::from_sources("t", &["a", "b"], &rows, &w).err(),
+            Some(VoteError::ClassOutOfRange {
+                source: 0,
+                class: 2,
+                classes: 2
+            })
+        );
     }
 
     #[test]
@@ -238,7 +417,7 @@ mod tests {
             &[Some(0), Some(0)], // both agree: class 0
             &[None, None],       // nobody voted: dropped
         ]);
-        let rubric = Rubric::from_sources("t", &["a", "b"], &rows, &w);
+        let rubric = Rubric::from_sources("t", &["a", "b"], &rows, &w).expect("all votes in range");
         let witnesses = rubric.witnesses();
         assert_eq!(witnesses.len(), 3);
         assert_eq!(
@@ -247,6 +426,7 @@ mod tests {
         );
         assert_eq!(
             witnesses_from_votes(&rows, &w)
+                .expect("all votes in range")
                 .iter()
                 .map(|w| w.text.clone())
                 .collect::<Vec<_>>(),
@@ -269,7 +449,7 @@ mod tests {
                 )
             })
             .collect();
-        let rubric = Rubric::from_sources("t", &["a", "b"], &rows, &w);
+        let rubric = Rubric::from_sources("t", &["a", "b"], &rows, &w).expect("all votes in range");
         assert!(rubric
             .compile(&crate::auto::DistillConfig::default())
             .is_ok());
