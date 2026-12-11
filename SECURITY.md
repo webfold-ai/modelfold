@@ -36,3 +36,7 @@ for a suspected vulnerability.
 ## License
 
 This policy applies to `modelfold` under [Apache-2.0](./LICENSE).
+
+## Contact
+
+Security: security@webfold.ai. Privacy requests: privacy@webfold.ai.
