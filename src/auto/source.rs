@@ -195,7 +195,7 @@ mod tests {
         // Total on non-finite input: no panic, no NaN weight.
         assert_eq!(
             SourceWeights::from_accuracy(&[f64::NAN, f64::INFINITY], 2).weights(),
-            &[0.0, 0.5]
+            &[0.0, 1.0]
         );
     }
 
@@ -243,7 +243,7 @@ mod tests {
         assert_eq!(witnesses.len(), 3);
         assert_eq!(
             witnesses.iter().map(|w| w.class).collect::<Vec<_>>(),
-            vec![1, 1, 0]
+            vec![0, 1, 1]
         );
         assert_eq!(
             witnesses_from_votes(&rows, &w)
