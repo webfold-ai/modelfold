@@ -26,6 +26,7 @@
 #![allow(missing_docs)]
 
 use crate::auto::label::{majority_baseline, Baseline};
+use crate::auto::search::{CemSampler, Direction, Pbt, PbtConfig, SearchStudy, TrialOutcome};
 use crate::auto::{AutoUnit, DistillConfig, DistillError, Witness};
 
 /// What the search tried and what won — the three columns (`REG-1`): `tried` is the speed proxy
@@ -43,6 +44,10 @@ const N_BUCKETS_GRID: [usize; 2] = [64, 256];
 const MAX_DEPTH_GRID: [u32; 3] = [3, 4, 6];
 const N_ROUNDS_GRID: [u32; 2] = [30, 60];
 const ALPHA_MILLI_GRID: [u32; 2] = [100, 200];
+
+/// The four swept knobs, in the order [`candidates`] varies them. The unit-cube encoding below
+/// has exactly this many dimensions.
+const SWEPT_DIMS: usize = 4;
 
 /// Every candidate the grid names. `n_bins`/`learning_rate` stay at Auto's own ADR defaults —
 /// not swept, since tree depth/rounds/bucket count are the levers that matter for a one-vs-rest
@@ -143,6 +148,191 @@ pub fn tune_distill_config(
     }
 }
 
+/// Encodes a config into the unit cube over the four swept knobs (the encoding the ask/tell and
+/// PBT surfaces search). Unswept fields are not represented.
+#[must_use]
+pub fn encode_distill_config(cfg: &DistillConfig) -> Vec<f64> {
+    fn index_of<T: PartialEq>(grid: &[T], value: &T) -> f64 {
+        let position = grid.iter().position(|g| g == value).unwrap_or(0);
+        if grid.len() <= 1 {
+            0.0
+        } else {
+            position as f64 / (grid.len() - 1) as f64
+        }
+    }
+    vec![
+        index_of(&N_BUCKETS_GRID, &cfg.n_buckets),
+        index_of(&MAX_DEPTH_GRID, &cfg.max_depth),
+        index_of(&N_ROUNDS_GRID, &cfg.n_rounds),
+        index_of(&ALPHA_MILLI_GRID, &cfg.alpha_milli),
+    ]
+}
+
+/// Decodes a unit-cube point back to the nearest grid config, keeping the unswept fields at the
+/// same fixed values [`candidates`] uses.
+#[must_use]
+pub fn decode_distill_config(point: &[f64]) -> DistillConfig {
+    fn pick<T: Copy>(grid: &[T], value: f64) -> T {
+        if grid.len() <= 1 {
+            return grid[0];
+        }
+        let index = (value.clamp(0.0, 1.0) * (grid.len() - 1) as f64).round() as usize;
+        grid[index.min(grid.len() - 1)]
+    }
+    let at = |i: usize| point.get(i).copied().unwrap_or(0.0);
+    DistillConfig {
+        alpha_milli: pick(&ALPHA_MILLI_GRID, at(3)),
+        n_buckets: pick(&N_BUCKETS_GRID, at(0)),
+        n_bins: 16,
+        max_depth: pick(&MAX_DEPTH_GRID, at(1)),
+        n_rounds: pick(&N_ROUNDS_GRID, at(2)),
+        learning_rate: 0.1,
+        holdout_frac: 0.2,
+        min_holdout_accuracy: 0.0,
+    }
+}
+
+struct BestTrial {
+    unit: AutoUnit,
+    cfg: DistillConfig,
+    accuracy: f64,
+    baseline: Baseline,
+    margin: f64,
+}
+
+fn evaluate_config(
+    witnesses: &[Witness],
+    cfg: &DistillConfig,
+) -> Result<(AutoUnit, f64, Baseline, f64), DistillError> {
+    let baseline = majority_baseline(witnesses, cfg);
+    let unit = AutoUnit::distill(witnesses, cfg)?;
+    let accuracy = unit.holdout_accuracy().unwrap_or(0.0);
+    let margin = accuracy - baseline.rate;
+    Ok((unit, accuracy, baseline, margin))
+}
+
+fn report(
+    best: Option<BestTrial>,
+    last_err: Option<DistillError>,
+    tried: usize,
+) -> Result<(AutoUnit, TuneReport), DistillError> {
+    match best {
+        Some(b) => Ok((
+            b.unit,
+            TuneReport {
+                tried,
+                best: b.cfg,
+                best_holdout_accuracy: b.accuracy,
+                best_baseline: b.baseline,
+            },
+        )),
+        None => Err(last_err.unwrap_or(DistillError::FewerThanTwoClasses)),
+    }
+}
+
+/// [`tune_distill_config`]'s ask/tell form: each call asks for the next `DistillConfig`, evaluates
+/// it, and tells the study the margin (holdout accuracy over its own baseline). Enqueued configs
+/// can be seeded ahead of the sampler.
+///
+/// A failed candidate is told as a failure, not dropped: the study records it and keeps going,
+/// and only a search where EVERY candidate failed returns the last error.
+///
+/// `witnesses` must already be class-interleaved, for the same positional-holdout reason as
+/// [`tune_distill_config`].
+pub fn tune_distill_config_ask_tell(
+    witnesses: &[Witness],
+    budget: u32,
+    seed: u64,
+) -> Result<(AutoUnit, TuneReport), DistillError> {
+    let mut study = SearchStudy::new(
+        SWEPT_DIMS,
+        Direction::Maximize,
+        Box::new(CemSampler::default()),
+        seed,
+    );
+    let mut best: Option<BestTrial> = None;
+    let mut last_err = None;
+    let mut tried = 0usize;
+
+    for _ in 0..budget.max(1) {
+        let point = study.ask();
+        let cfg = decode_distill_config(&point);
+        tried += 1;
+        match evaluate_config(witnesses, &cfg) {
+            Ok((unit, accuracy, baseline, margin)) => {
+                study.tell(point, TrialOutcome::Complete { objective: margin });
+                if best.as_ref().is_none_or(|b| margin > b.margin) {
+                    best = Some(BestTrial {
+                        unit,
+                        cfg,
+                        accuracy,
+                        baseline,
+                        margin,
+                    });
+                }
+            }
+            Err(error) => {
+                study.tell(
+                    point,
+                    TrialOutcome::Failed {
+                        reason: format!("{error:?}"),
+                    },
+                );
+                last_err = Some(error);
+            }
+        }
+    }
+    report(best, last_err, tried)
+}
+
+/// [`tune_distill_config`] driven by population-based training instead of the grid sweep.
+///
+/// Each generation evaluates the population, tells every member its margin, and lets
+/// [`Pbt::step`] exploit the top performers on the configured horizon. `budget` bounds the total
+/// number of candidates evaluated, not the number of generations.
+pub fn tune_distill_config_pbt(
+    witnesses: &[Witness],
+    budget: u32,
+    config: PbtConfig,
+) -> Result<(AutoUnit, TuneReport), DistillError> {
+    let limit = budget.max(1) as usize;
+    let mut pbt = Pbt::new(SWEPT_DIMS, config);
+    let mut best: Option<BestTrial> = None;
+    let mut last_err = None;
+    let mut tried = 0usize;
+
+    'generations: while tried < limit {
+        let proposals = pbt.proposals();
+        for (index, point) in proposals.into_iter().enumerate() {
+            if tried >= limit {
+                break 'generations;
+            }
+            tried += 1;
+            let cfg = decode_distill_config(&point);
+            match evaluate_config(witnesses, &cfg) {
+                Ok((unit, accuracy, baseline, margin)) => {
+                    pbt.tell(index, margin);
+                    if best.as_ref().is_none_or(|b| margin > b.margin) {
+                        best = Some(BestTrial {
+                            unit,
+                            cfg,
+                            accuracy,
+                            baseline,
+                            margin,
+                        });
+                    }
+                }
+                Err(error) => {
+                    pbt.tell(index, f64::NEG_INFINITY);
+                    last_err = Some(error);
+                }
+            }
+        }
+        pbt.step();
+    }
+    report(best, last_err, tried)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -240,5 +430,66 @@ mod tests {
             .err()
             .expect("one class must refuse, not tune nothing");
         assert_eq!(err, DistillError::FewerThanTwoClasses);
+    }
+
+    fn clean_corpus() -> Vec<Witness> {
+        witnesses(
+            &[
+                "refund my order please",
+                "I was charged twice for this order",
+                "please refund the duplicate charge",
+            ],
+            &[
+                "the app crashes when I click save",
+                "save button crashes the application",
+                "crash on save, every time",
+            ],
+        )
+    }
+
+    #[test]
+    fn enqueued_configs_come_back_in_order_before_suggestions() {
+        use crate::auto::search::GridSampler;
+
+        let sampler_point = vec![0.5, 0.5, 0.5, 0.5];
+        let mut study = SearchStudy::new(
+            SWEPT_DIMS,
+            Direction::Maximize,
+            Box::new(GridSampler::new(vec![sampler_point.clone()])),
+            1,
+        );
+        let first = decode_distill_config(&[0.0, 0.0, 0.0, 0.0]);
+        let second = decode_distill_config(&[1.0, 1.0, 1.0, 1.0]);
+        study.enqueue(encode_distill_config(&first));
+        study.enqueue(encode_distill_config(&second));
+
+        assert_eq!(decode_distill_config(&study.ask()), first);
+        assert_eq!(decode_distill_config(&study.ask()), second);
+        assert_eq!(
+            decode_distill_config(&study.ask()),
+            decode_distill_config(&sampler_point),
+            "the sampler is only consulted once the enqueue queue is empty"
+        );
+    }
+
+    #[test]
+    fn ask_tell_tuning_reports_the_true_tried_count() {
+        let ws = clean_corpus();
+        let (_unit, report) = tune_distill_config_ask_tell(&ws, 6, 11)
+            .expect("a clean corpus must tune through ask/tell");
+        assert_eq!(report.tried, 6, "the report counts every asked candidate");
+    }
+
+    #[test]
+    fn pbt_tuning_runs_within_budget() {
+        let ws = clean_corpus();
+        let config = PbtConfig {
+            population: 4,
+            horizon: 1,
+            ..PbtConfig::default()
+        };
+        let (_unit, report) =
+            tune_distill_config_pbt(&ws, 6, config).expect("a clean corpus must tune through PBT");
+        assert_eq!(report.tried, 6, "PBT stops at the evaluation budget");
     }
 }

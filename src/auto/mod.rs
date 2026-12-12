@@ -65,6 +65,7 @@ pub mod recursive_sft;
 pub mod resolve;
 pub mod route;
 pub mod scorecard;
+pub mod search;
 pub mod select;
 pub mod sft_curate;
 pub mod source;
@@ -112,7 +113,7 @@ impl Witness {
 /// Hyperparameters for both the featurizer and the GBM — all the values this crate used to
 /// hardcode, now declared once and overridable, matching Auto's own "the contract declares the
 /// budgets/thresholds, the mechanism doesn't bake them in" discipline.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct DistillConfig {
     /// Split-conformal guard alpha, in thousandths (Auto's default `100` = alpha 0.1).
     pub alpha_milli: u32,
