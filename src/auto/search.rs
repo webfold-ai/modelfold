@@ -17,9 +17,10 @@
 //!
 //! Everything is a point in the unit cube `[0, 1]^d`, so one ask/tell implementation serves any
 //! parameter space (a [`crate::auto::tune`] `DistillConfig` is encoded/decoded by the caller).
-//! A [`SearchStudy`] keeps no per-call state of its own: trials, enqueued points and the
-//! sampler's derived state live in a [`StudyRecord`], which is the seam an application adapts
-//! to `iotadb::experiment` (modelfold itself may not depend on iotadb).
+//! A [`SearchStudy`] keeps no per-call state of its own beyond the sampler and the RNG: trials
+//! and enqueued points live in a [`StudyRecord`], which is the seam an application adapts to
+//! `iotadb::experiment` (modelfold itself may not depend on iotadb). The record is a trial log
+//! plus the enqueue queue, not a resumable snapshot of the sampler.
 //!
 //! ```
 //! use modelfold::auto::search::{CemSampler, Direction, SearchStudy, TrialOutcome};
@@ -104,16 +105,19 @@ pub struct TrialRecord {
     pub outcome: TrialOutcome,
 }
 
-/// The study's durable state: every trial plus the enqueue queue.
+/// The study's durable trial log: every trial, the enqueue queue, and the enqueued point most
+/// recently handed to [`SearchStudy::ask`] until its `tell`.
 ///
 /// This is deliberately a plain value (not a trait) in this crate: an application that needs a
 /// database record adapts it at the edge (for example by writing each [`TrialRecord`] into an
-/// `iotadb::experiment` row) without modelfold depending on that database. Keeping the state in
-/// this record is what makes [`SearchStudy::ask`]/[`SearchStudy::tell`] stateless per call.
+/// `iotadb::experiment` row) without modelfold depending on that database. The sampler and RNG
+/// are not in here - they live in [`SearchStudy`] - so this makes `ask`/`tell` stateless per
+/// call, not resumable.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct StudyRecord {
     trials: Vec<TrialRecord>,
     enqueued: VecDeque<Vec<f64>>,
+    pending: Option<Vec<f64>>,
 }
 
 impl StudyRecord {
@@ -141,13 +145,25 @@ impl StudyRecord {
         self.enqueued.push_back(point);
     }
 
-    /// Pops the next enqueued point, if any.
+    /// Pops the next enqueued point, if any, remembering it as pending until it is told.
     pub fn take_enqueued(&mut self) -> Option<Vec<f64>> {
-        self.enqueued.pop_front()
+        let point = self.enqueued.pop_front();
+        self.pending = point.clone();
+        point
+    }
+
+    /// The enqueued point most recently returned by [`SearchStudy::ask`] and not yet told.
+    ///
+    /// This is the trace a crash between `ask` and `tell` leaves behind; the queue alone would
+    /// have lost the point silently.
+    #[must_use]
+    pub fn pending(&self) -> Option<&Vec<f64>> {
+        self.pending.as_ref()
     }
 
     /// Records a trial and returns its number.
     pub fn push_trial(&mut self, point: Vec<f64>, outcome: TrialOutcome) -> u64 {
+        self.pending = None;
         let number = self.trials.len() as u64;
         self.trials.push(TrialRecord {
             number,
@@ -215,6 +231,10 @@ pub struct CemSampler {
     pub initial_sigma: f64,
     /// Minimum completed trials before the elite set is trusted.
     pub min_history: usize,
+    /// How many of the most recent completed trials form the generation the elite set is read
+    /// from. Keeping this a window (rather than the whole history) is what lets the spread
+    /// contract: an elite set over all history only ever grows.
+    pub window: usize,
 }
 
 impl Default for CemSampler {
@@ -224,6 +244,7 @@ impl Default for CemSampler {
             sigma_floor: 0.002,
             initial_sigma: 0.3,
             min_history: 5,
+            window: 20,
         }
     }
 }
@@ -247,6 +268,13 @@ impl Sampler for CemSampler {
         if scored.len() < self.min_history {
             return (0..dims).map(|_| rng.next_f64()).collect();
         }
+        let completed = scored.len();
+        // CEM regenerates from the latest generation, not from every trial ever seen. Keeping
+        // the whole history makes the elite set grow without bound and its spread never
+        // contract; the window is the generation.
+        if scored.len() > self.window {
+            scored.drain(..scored.len() - self.window);
+        }
         scored.sort_by(|a, b| {
             if direction.is_better(a.1, b.1) {
                 std::cmp::Ordering::Less
@@ -258,6 +286,12 @@ impl Sampler for CemSampler {
         });
         let elite_n = ((scored.len() as f64 * self.elite_frac).ceil() as usize).max(2);
         let elites = &scored[..elite_n.min(scored.len())];
+        // The elite spread alone collapses prematurely when a small elite set happens to be
+        // tight, freezing the search in the wrong basin. An annealed exploration floor keeps
+        // the early generations wide and lets the late ones refine.
+        let generation = (completed / self.window.max(1)) as i32;
+        let annealed = self.initial_sigma * 0.8f64.powi(generation);
+        let sigma_floor = self.sigma_floor.max(annealed);
         (0..dims)
             .map(|d| {
                 let n = elites.len() as f64;
@@ -270,7 +304,7 @@ impl Sampler for CemSampler {
                     })
                     .sum::<f64>()
                     / n;
-                let sigma = var.sqrt().max(self.sigma_floor);
+                let sigma = var.sqrt().max(sigma_floor);
                 (mean + sigma * rng.next_normal()).clamp(0.0, 1.0)
             })
             .collect()
@@ -356,6 +390,10 @@ impl SearchStudy {
     }
 
     /// Returns the next candidate point.
+    ///
+    /// An enqueued point leaves the queue here and is recorded in [`StudyRecord::trials`] only
+    /// when [`SearchStudy::tell`] is called; [`StudyRecord::pending`] keeps it visible between
+    /// the two.
     pub fn ask(&mut self) -> Vec<f64> {
         if let Some(point) = self.record.take_enqueued() {
             return point;
@@ -437,6 +475,9 @@ pub struct PbtMember {
 }
 
 /// Population-based training over the unit cube.
+///
+/// Scores are **maximised**: a higher score is always better. A caller with a loss passes its
+/// negation (there is no `Direction` field here).
 ///
 /// The two operations are separate methods so each can be tested (and reasoned about) on its
 /// own: [`Pbt::exploit`] copies the top performers' state into the bottom of the population
@@ -541,6 +582,8 @@ impl Pbt {
             }
             let point = self.members[from].point.clone();
             self.members[to].point = point;
+            // The destination's old score describes the point it no longer has.
+            self.members[to].score = None;
             pairs.push((from, to));
         }
         pairs
@@ -561,10 +604,17 @@ impl Pbt {
         }
     }
 
-    /// Advances one generation: exploit+explore when the horizon is due, then clear the scores.
+    /// Advances one generation: exploit when the horizon is due, a local explore step, then
+    /// clear the scores.
     ///
-    /// Returns `true` when the exploit/explore step ran. Scores are cleared either way: members
-    /// must be re-evaluated before they can be ranked again.
+    /// Note that `horizon` gates only the *copy*: every generation perturbs all non-incumbent
+    /// members and anneals the scale (`scale *= 0.9`), so with `horizon > 1` the population
+    /// still moves each generation and the scale anneals `horizon` times per exploit event.
+    /// That is a deliberate deviation from canonical PBT, where the horizon gates the whole
+    /// event; here a generation without motion would only re-evaluate identical points.
+    ///
+    /// Returns `true` when the exploit step ran. Scores are cleared either way: members must be
+    /// re-evaluated before they can be ranked again.
     pub fn step(&mut self) -> bool {
         if !self.all_scored() {
             return false;
@@ -640,29 +690,48 @@ impl SplitMix64 {
 mod tests {
     use super::*;
 
-    // Written BEFORE the run, per the task: the ask/tell loop must land within this distance
-    // of the quadratic's optimum.
-    const QUADRATIC_TOLERANCE: f64 = 1e-2;
+    // Written BEFORE the run, per the task. Tolerance derivation, not a measured number: the
+    // sampler's spread floor is 2e-3 per dimension, so a sample sits within ~2 sigma of the
+    // optimum and the quadratic's value is at most `dims * (2 * sigma_floor)^2` =
+    // `2 * (4e-3)^2` = 3.2e-5; 1e-4 is that bound rounded up. The sweep is 30 seeds so a single
+    // lucky seed cannot carry the test, and the quadratic is the test landscape (not the
+    // defect): a correct CEM must dominate uniform random on it.
+    const QUADRATIC_TOLERANCE: f64 = 1e-4;
     const QUADRATIC_BUDGET: usize = 400;
+    const QUADRATIC_SEEDS: u64 = 30;
 
     fn quadratic(point: &[f64]) -> f64 {
         (point[0] - 0.3).powi(2) + (point[1] - 0.8).powi(2)
     }
 
     #[test]
-    fn ask_then_tell_converges_on_a_quadratic() {
-        let mut study =
-            SearchStudy::new(2, Direction::Minimize, Box::new(CemSampler::default()), 42);
-        for _ in 0..QUADRATIC_BUDGET {
-            let point = study.ask();
-            let objective = quadratic(&point);
-            study.tell(point, TrialOutcome::Complete { objective });
+    fn ask_then_tell_converges_on_a_quadratic_across_30_seeds() {
+        let mut over_tolerance = Vec::new();
+        for seed in 0..QUADRATIC_SEEDS {
+            let mut study = SearchStudy::new(
+                2,
+                Direction::Minimize,
+                Box::new(CemSampler::default()),
+                seed,
+            );
+            for _ in 0..QUADRATIC_BUDGET {
+                let point = study.ask();
+                let objective = quadratic(&point);
+                study.tell(point, TrialOutcome::Complete { objective });
+            }
+            let objective = study
+                .best()
+                .expect("the study ran trials")
+                .outcome
+                .objective()
+                .unwrap();
+            if objective > QUADRATIC_TOLERANCE {
+                over_tolerance.push((seed, objective));
+            }
         }
-        let best = study.best().expect("the study ran trials");
-        let objective = best.outcome.objective().unwrap();
         assert!(
-            objective <= QUADRATIC_TOLERANCE,
-            "best objective {objective} must be within {QUADRATIC_TOLERANCE} after {QUADRATIC_BUDGET} trials"
+            over_tolerance.is_empty(),
+            "seeds over the {QUADRATIC_TOLERANCE:e} tolerance: {over_tolerance:?}"
         );
     }
 
