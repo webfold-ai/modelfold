@@ -1,7 +1,7 @@
 [package]
 publish = false
 name = "modelfold"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2021"
 license = "Apache-2.0"
 description = "The ML primitives of x = B/U — carrier (quantization) and the fold (closed-form training) — standing on the apeiron Table. The reusable substrate a serving application composes."
