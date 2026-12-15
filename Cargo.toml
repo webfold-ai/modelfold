@@ -15,25 +15,25 @@ x-rust-standard-profile = "L2"
 missing_docs = "warn"
 
 [dependencies]
-guardfold = { git = "https://github.com/webfold-ai/guardfold", rev = "22a206048dc7b76c0bec5b3bce9ebb343a61d624" }
-tokenizer = { git = "https://github.com/webfold-ai/tokenizer", rev = "e54d20eb33c23655da166ff2cc28331ed60ba43b" }
-wirefold = { git = "https://github.com/webfold-ai/wirefold", rev = "fdbad94b2ae9fbd9a03e5ade29fbc83529f7609f", features = ["syntax", "derive"] }
+guardfold = { git = "https://github.com/webfold-ai/guardfold", tag = "v0.1.1" }
+tokenizer = { git = "https://github.com/webfold-ai/tokenizer", tag = "v0.1.2" }
+wirefold = { git = "https://github.com/webfold-ai/wirefold", tag = "v0.2.1", features = ["syntax", "derive"] }
 # ONE apeiron across this crate's own graph: `apeiron::map::hashtrinity::Table<K, V>` crosses crate
 # boundaries, so two apeiron SourceIds would be two incompatible types (E0308). This rev is the one
 # `boost` (the public boosting-fold crate) pins, so boost and this crate share ONE apeiron and one
 # `Table`. b101b156 is a descendant of e8dab3e1 (4 commits: format/ + learn/count), so nothing here
 # moves backwards. `wirefold`/`tokenizer`/`transport` still name e8dab3e1 in their own manifests; see
 # the PR body for what that means for the graph.
-apeiron = { git = "https://github.com/webfold-ai/apeiron", tag = "v0.1.0" }
+apeiron = { git = "https://github.com/webfold-ai/apeiron", tag = "v0.2.0" }
 # The gradient-boosting fold (leaf/split primitive) — the public home of `modelfold::boost`.
-boost = { git = "https://github.com/webfold-ai/boost", rev = "90fcae36a0ec146234d875e07b0b16f72676ac73" }
+boost = { git = "https://github.com/webfold-ai/boost", tag = "v0.1.1" }
 rayon = "1.12"
 libc = "0.2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # The PNG consumer surface: `tests/transcode_png.rs` and `examples/matte_fold.rs` are live
 # consumers, so `transcode` is not example-only. Pin from current main.
-transcode = { git = "https://github.com/webfold-ai/transcode", rev = "86f18808c43789c8c43f87f7f01f040318146e06" }
+transcode = { git = "https://github.com/webfold-ai/transcode", tag = "v0.2.0" }
 # subsumed into apeiron::crypto
 
 [features]

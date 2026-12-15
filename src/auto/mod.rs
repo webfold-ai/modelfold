@@ -526,7 +526,7 @@ impl AutoUnit {
         if pos + model_len > bytes.len() {
             return Err("AutoUnit::from_bytes: truncated model bytes".to_string());
         }
-        let model = MulticlassGbmModel::from_bytes(&bytes[pos..pos + model_len])?;
+        let model = MulticlassGbmModel::from_bytes(&bytes[pos..pos + model_len]).map_err(|e| e.to_string())?;
         pos += model_len;
 
         let n_edge_cols = read_u32(bytes, &mut pos)? as usize;
