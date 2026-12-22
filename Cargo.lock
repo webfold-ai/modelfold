@@ -52,8 +52,8 @@ checksum = "252afb9ae5eaa683babdc6a068b3f5726eb19e05070c731f9b2a23a7c3e8ed34"
 
 [[package]]
 name = "guardfold"
-version = "0.1.1"
-source = "git+https://github.com/webfold-ai/guardfold?tag=v0.1.1#8388e4e1331d7c741b98971514f33bf30a192d16"
+version = "0.1.2"
+source = "git+https://github.com/webfold-ai/guardfold?tag=v0.1.2#8cda03e3b3a7f2b693ae1b075b398629eda6c3e2"
 
 [[package]]
 name = "itoa"
