@@ -15,7 +15,7 @@ x-rust-standard-profile = "L2"
 missing_docs = "warn"
 
 [dependencies]
-guardfold = { git = "https://github.com/webfold-ai/guardfold", tag = "v0.1.1" }
+guardfold = { git = "https://github.com/webfold-ai/guardfold", tag = "v0.1.2" }
 tokenizer = { git = "https://github.com/webfold-ai/tokenizer", tag = "v0.1.2" }
 wirefold = { git = "https://github.com/webfold-ai/wirefold", tag = "v0.2.1", features = ["syntax", "derive"] }
 # ONE apeiron across this crate's own graph: `apeiron::map::hashtrinity::Table<K, V>` crosses crate
