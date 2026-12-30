@@ -72,3 +72,12 @@ those names should cite these files only for the statements in the table above.
   sufficient-statistics identity is claimed.
 * **The `WorkModel` assumptions themselves.** The `K·N·P` lower bound for SGD and the `N·d²` Gram count are modeling choices;
   the fold and the SGD model may be fitting different things (a head on fixed features versus the whole network).
+
+### Cloud check
+
+With an Apeiron checkout containing `tools/cloud-proof/core`, set `APEIRON_HOME`
+to its absolute path. Run `proof/check-core.sh --install` once, then
+`proof/check-core.sh` offline. With the pinned Lean already on PATH,
+`proof/check-core.sh --local` runs the same sequential checks.
+This checks the core models only. It does not establish a Rust refinement.
+The core check includes FoldExact, GramExact and WorkModel. GramVt needs Mathlib.
