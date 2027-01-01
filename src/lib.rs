@@ -74,6 +74,8 @@ pub mod causal;
 /// The same monoid-accumulate as the four faces, over the normal equations — order-free, exactly
 /// unfoldable, shard-mergeable. Port of Sanguine paper 1's `Train.lean` (`proof/THEOREMS.md`).
 pub mod foldtrain;
+pub mod rl;
+pub mod rl_backend;
 pub mod pipeline;
 pub mod pipeline_numeric;
 pub use crate::runtime::registry::{
